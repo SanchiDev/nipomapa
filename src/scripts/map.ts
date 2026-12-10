@@ -75,15 +75,21 @@ class RegionJumpControl implements IControl {
     this.container = null;
   }
 }
-const FALLBACK_COLOR = '#1c1c1c';
+/** Tinta neutra: puntos sin rama conocida y clusters con el filtro "Todos". */
+const INK = '#1c1c1c';
 
-function colorExpression(categories: MapCategory[]): ExpressionSpecification {
-  const pairs = categories.flatMap((c) => [c.slug, c.color]);
-  return ['match', ['get', 'c'], ...pairs, FALLBACK_COLOR] as unknown as ExpressionSpecification;
+/** Color de punto por rama principal ('r'): las subcategorías nunca usan color propio. */
+function colorExpression(rootColors: Map<string, string>): ExpressionSpecification {
+  const pairs = [...rootColors].flat();
+  if (pairs.length === 0) return INK as unknown as ExpressionSpecification;
+  return ['match', ['get', 'r'], ...pairs, INK] as unknown as ExpressionSpecification;
 }
 
 export async function createMap({ container, categories, onSelect, initialFilter }: MapOptions) {
   const rootOf = new Map(categories.map((c) => [c.slug, c.root]));
+  /** Color de cada rama principal (el de la categoría raíz en Supabase). */
+  const rootColors = new Map(categories.filter((c) => c.slug === c.root).map((c) => [c.slug, c.color]));
+  const clusterColor = (filter: string | null): string => (filter ? rootColors.get(rootOf.get(filter) ?? filter) ?? INK : INK);
   let all: PlacesCollection = { type: 'FeatureCollection', features: [] };
   let activeFilter = initialFilter;
 
@@ -140,11 +146,14 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const data = filtered();
     source.setData(data);
     container.dataset['visible'] = String(data.features.length);
+    if (map.getLayer('clusters')) map.setPaintProperty('clusters', 'circle-color', clusterColor(activeFilter));
     if (activeFilter && data.features.length === 0) cartoSay('map:empty');
   }
 
   map.on('load', async () => {
     all = await dataPromise;
+    // Garantiza 'r' en todos los puntos (API antigua sin 'r': se deduce de la jerarquía).
+    for (const ft of all.features) ft.properties.r ??= rootOf.get(ft.properties.c) ?? ft.properties.c;
     const byRoot = new Map<string, number>();
     for (const ft of all.features) {
       const r = rootOfPoint(ft.properties);
@@ -168,7 +177,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
       source: 'places',
       filter: ['has', 'point_count'],
       paint: {
-        'circle-color': ['step', ['get', 'point_count'], '#1f4e79', 25, '#c8102e', 150, '#1c1c1c'],
+        // Un solo color: tinta con "Todos", o el de la rama activa. El tamaño indica la cantidad.
+        'circle-color': clusterColor(activeFilter),
         'circle-radius': ['step', ['get', 'point_count'], 16, 25, 21, 150, 27],
         'circle-stroke-width': 3,
         'circle-stroke-color': '#f7f4ee',
@@ -192,7 +202,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
       source: 'places',
       filter: ['!', ['has', 'point_count']],
       paint: {
-        'circle-color': colorExpression(categories),
+        'circle-color': colorExpression(rootColors),
         'circle-radius': ['case', ['has', 'f'], 9, 7],
         'circle-stroke-width': ['case', ['has', 'f'], 3, 2],
         'circle-stroke-color': ['case', ['has', 'f'], '#b8860b', '#ffffff'],
