@@ -39,9 +39,12 @@ const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const PENINSULA_BOUNDS: LngLatBoundsLike = [[-9.6, 35.8], [4.5, 43.9]];
 /** Islas Canarias. */
 const CANARIAS_BOUNDS: LngLatBoundsLike = [[-18.25, 27.6], [-13.35, 29.45]];
-/** Límite de navegación: España completa (Península, Baleares, Canarias, Ceuta y Melilla). */
-const SPAIN_MAX_BOUNDS: LngLatBoundsLike = [[-19.5, 26.5], [5.5, 44.5]];
-const MIN_ZOOM = 3.5;
+/**
+ * Límite de navegación holgado alrededor de España (Península, Baleares, Canarias,
+ * Ceuta y Melilla): deja margen para centrar marcadores costeros sin topar con el borde.
+ */
+const SPAIN_MAX_BOUNDS: LngLatBoundsLike = [[-24.0, 23.0], [11.0, 48.0]];
+const MIN_ZOOM = 4;
 
 /** Control discreto para saltar entre Península y Canarias. */
 class RegionJumpControl implements IControl {
