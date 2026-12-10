@@ -26,5 +26,8 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // MapLibre 6 carga su web worker con una URL relativa a import.meta.url;
+    // el pre-bundling de Vite rompe esa ruta en desarrollo (mapa en negro).
+    optimizeDeps: { exclude: ['maplibre-gl'] },
   },
 });
