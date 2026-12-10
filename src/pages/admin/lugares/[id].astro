@@ -1,0 +1,193 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { loadCategories } from '../../../lib/categories';
+import { PLACE_COLUMNS } from '../../../lib/places';
+import { lngLat, toEwkt } from '../../../lib/geo';
+import { slugify } from '../../../lib/slug';
+import type { FeaturedType, Place, PlaceOperational, PublishStatus } from '../../../lib/types';
+
+export const prerender = false;
+
+/** Campos que una reimportación de OSM/Overture podría sobrescribir. */
+const IMPORTABLE = ['name', 'location', 'address_street', 'address_postcode', 'phone', 'website', 'opening_hours', 'wikidata_qid'] as const;
+const STATUSES: PublishStatus[] = ['draft', 'published', 'archived'];
+const OPERATIONAL: PlaceOperational[] = ['open', 'temporarily_closed', 'permanently_closed'];
+const FEATURED: FeaturedType[] = ['editorial', 'sponsored'];
+
+const db = Astro.locals.db!;
+const user = Astro.locals.user!;
+const id = Astro.params['id'] ?? 'nuevo';
+const isNew = id === 'nuevo';
+const tree = await loadCategories(db);
+
+let place: Place | null = null;
+if (!isNew) {
+  const { data } = await db.from('places').select(PLACE_COLUMNS).eq('id', id).maybeSingle<Place>();
+  if (!data) return new Response('No existe', { status: 404 });
+  place = data;
+}
+
+// Prefill desde una sugerencia aceptada.
+const suggestionId = Astro.url.searchParams.get('sugerencia');
+let prefill: Record<string, string> = {};
+if (isNew && suggestionId) {
+  const { data } = await db.from('suggestions').select('payload,message').eq('id', suggestionId).maybeSingle<{ payload: Record<string, string>; message: string | null }>();
+  if (data) prefill = { ...data.payload, summary_es: data.message ?? '' };
+}
+
+let errors: string[] = [];
+let saved = Astro.url.searchParams.get('guardado') === '1';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const text = (k: string, max = 2000): string | null => {
+    const v = f.get(k);
+    const t = typeof v === 'string' ? v.trim() : '';
+    return t ? t.slice(0, max) : null;
+  };
+  const name = text('name', 160);
+  const slug = slugify(text('slug', 120) ?? name ?? '');
+  const lat = Number(text('lat', 20));
+  const lng = Number(text('lng', 20));
+  const categoryId = Number(text('primary_category_id', 6));
+  const status = STATUSES.find((s) => s === text('status', 20)) ?? 'draft';
+  const operational = OPERATIONAL.find((s) => s === text('operational_status', 30)) ?? 'open';
+  const featured = FEATURED.find((s) => s === text('featured_type', 20)) ?? null;
+  const priceRaw = Number(text('price_level', 1));
+
+  if (!name) errors.push('El nombre es obligatorio.');
+  if (slug.length < 2) errors.push('El slug no es válido.');
+  if (!tree.byId.has(categoryId)) errors.push('Elige una categoría.');
+  let location: string | null = null;
+  try {
+    location = toEwkt(lng, lat);
+  } catch (e) {
+    errors.push(e instanceof Error ? e.message : 'Coordenadas no válidas.');
+  }
+
+  const record = {
+    name,
+    slug,
+    name_ja: text('name_ja', 160),
+    summary_es: text('summary_es', 300),
+    description_es: text('description_es', 20000),
+    primary_category_id: categoryId,
+    status,
+    operational_status: operational,
+    location,
+    address_street: text('address_street', 200),
+    address_postcode: text('address_postcode', 5),
+    phone: text('phone', 30),
+    website: text('website', 300),
+    opening_hours: text('opening_hours', 300),
+    price_level: priceRaw >= 1 && priceRaw <= 4 ? priceRaw : null,
+    wikidata_qid: text('wikidata_qid', 20),
+    is_verified: f.get('is_verified') === 'on',
+    featured_type: featured,
+  };
+
+  if (errors.length === 0) {
+    // Bloquea frente a reimportaciones los campos importables editados a mano.
+    const previous = place ? { ...place, location: place.location } : null;
+    const changed = IMPORTABLE.filter((k) => {
+      if (!previous) return record[k] !== null;
+      if (k === 'location') {
+        const prev = lngLat(previous.location);
+        return !prev || Math.abs(prev[0] - lng) > 1e-6 || Math.abs(prev[1] - lat) > 1e-6;
+      }
+      return (previous[k] ?? null) !== record[k];
+    });
+    const locked = [...new Set([...(place?.locked_fields ?? []), ...changed])];
+
+    const result = isNew
+      ? await db.from('places').insert({ ...record, locked_fields: locked, created_by: user.id }).select('id').single<{ id: string }>()
+      : await db.from('places').update({ ...record, locked_fields: locked }).eq('id', id).select('id').single<{ id: string }>();
+
+    if (result.error) {
+      errors.push(result.error.code === '23505' ? 'Ya existe un lugar con ese slug.' : result.error.message);
+    } else {
+      const placeId = result.data.id;
+      await db.from('place_categories').upsert({ place_id: placeId, category_id: categoryId }, { ignoreDuplicates: true });
+      if (isNew) {
+        await db.from('place_sources').insert({ place_id: placeId, source: 'manual', external_id: `manual/${placeId}`, license: 'propia', attribution: 'NipoMapa' });
+      }
+      const fromSuggestion = text('suggestion_id', 36);
+      if (fromSuggestion) {
+        await db.from('suggestions').update({ status: 'accepted', place_id: placeId, reviewed_by: user.id, reviewed_at: new Date().toISOString() }).eq('id', fromSuggestion);
+      }
+      return Astro.redirect(`/admin/lugares/${placeId}?guardado=1`, 303);
+    }
+  }
+  saved = false;
+}
+
+const coords = place ? lngLat(place.location) : null;
+const v = (k: keyof Place | string): string => {
+  const fromPlace = place ? (place as unknown as Record<string, unknown>)[k] : undefined;
+  if (fromPlace !== undefined && fromPlace !== null) return String(fromPlace);
+  return prefill[k] ?? '';
+};
+---
+<AdminLayout title={isNew ? 'Nuevo lugar' : `Editar: ${place?.name}`}>
+  {saved && <p class="mb-4 rounded bg-matcha/10 p-2 text-sm text-matcha" role="status">Guardado.</p>}
+  {errors.length > 0 && <ul class="mb-4 rounded bg-beni/10 p-2 text-sm text-beni" role="alert">{errors.map((e) => <li>{e}</li>)}</ul>}
+  {place?.status === 'published' && <p class="mb-4 text-sm"><a class="text-ai underline" href={`/sitio/${place.slug}`} target="_blank">Ver ficha pública ↗</a></p>}
+
+  <form method="post" class="grid gap-4 rounded-xl bg-white p-4 shadow-sm sm:grid-cols-2">
+    {suggestionId && <input type="hidden" name="suggestion_id" value={suggestionId} />}
+    <label class="lbl">Nombre *<input name="name" required value={v('name')} class="fld" /></label>
+    <label class="lbl">Slug (URL)<input name="slug" value={v('slug')} placeholder="se genera del nombre" class="fld" /></label>
+    <label class="lbl">Nombre en japonés<input name="name_ja" value={v('name_ja')} lang="ja" class="fld" /></label>
+    <label class="lbl">Categoría principal *
+      <select name="primary_category_id" required class="fld">
+        <option value="">—</option>
+        {tree.roots.map((root) => (
+          <optgroup label={root.name_es}>
+            {tree.all.filter((c) => c.parent_id === root.id).map((c) => (
+              <option value={c.id} selected={place?.primary_category_id === c.id || prefill['category'] === c.slug}>{c.name_es}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+    <label class="lbl sm:col-span-2">Resumen (meta description, máx. 300)<textarea name="summary_es" maxlength="300" rows="2" class="fld">{v('summary_es')}</textarea></label>
+    <label class="lbl sm:col-span-2">Descripción editorial<textarea name="description_es" rows="6" class="fld">{v('description_es')}</textarea></label>
+    <label class="lbl">Latitud *<input name="lat" required inputmode="decimal" value={coords ? String(coords[1]) : ''} class="fld" /></label>
+    <label class="lbl">Longitud *<input name="lng" required inputmode="decimal" value={coords ? String(coords[0]) : ''} class="fld" /></label>
+    <label class="lbl">Dirección<input name="address_street" value={v('address_street') || prefill['address'] || ''} class="fld" /></label>
+    <label class="lbl">Código postal<input name="address_postcode" pattern="[0-5][0-9]{4}" value={v('address_postcode')} class="fld" /></label>
+    <label class="lbl">Teléfono<input name="phone" value={v('phone')} class="fld" /></label>
+    <label class="lbl">Web<input name="website" type="url" value={v('website')} class="fld" /></label>
+    <label class="lbl">Horario (formato OSM)<input name="opening_hours" value={v('opening_hours')} placeholder="Tu-Su 13:00-16:00,20:00-23:30" class="fld" /></label>
+    <label class="lbl">Precio
+      <select name="price_level" class="fld">
+        <option value="">—</option>
+        {[1, 2, 3, 4].map((n) => <option value={n} selected={place?.price_level === n}>{'€'.repeat(n)}</option>)}
+      </select>
+    </label>
+    <label class="lbl">Wikidata<input name="wikidata_qid" pattern="Q[0-9]+" value={v('wikidata_qid')} class="fld" /></label>
+    <label class="lbl">Estado editorial
+      <select name="status" class="fld">{STATUSES.map((s) => <option value={s} selected={(place?.status ?? 'draft') === s}>{s}</option>)}</select>
+    </label>
+    <label class="lbl">Estado del local
+      <select name="operational_status" class="fld">{OPERATIONAL.map((s) => <option value={s} selected={(place?.operational_status ?? 'open') === s}>{s}</option>)}</select>
+    </label>
+    <label class="lbl">Destacado
+      <select name="featured_type" class="fld">
+        <option value="">No</option>
+        {FEATURED.map((s) => <option value={s} selected={place?.featured_type === s}>{s === 'editorial' ? 'Editorial' : 'Patrocinado'}</option>)}
+      </select>
+    </label>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_verified" checked={place?.is_verified ?? false} /> Verificado a mano (curado)</label>
+    {place && place.locked_fields.length > 0 && (
+      <p class="text-xs text-nezumi sm:col-span-2">Protegido frente a reimportaciones: {place.locked_fields.join(', ')}</p>
+    )}
+    <div class="sm:col-span-2"><button class="rounded-full bg-sumi px-5 py-2 text-white">Guardar</button></div>
+  </form>
+</AdminLayout>
+
+<style>
+  @reference "../../../styles/global.css";
+  .lbl { @apply block text-sm font-medium; }
+  .fld { @apply mt-1 block w-full rounded border border-sumi/20 bg-white px-3 py-2 font-normal; }
+</style>

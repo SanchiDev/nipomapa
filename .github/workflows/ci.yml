@@ -1,0 +1,25 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      PUBLIC_SUPABASE_URL: https://example.supabase.co
+      PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+      PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      IP_HASH_SALT: ci-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build

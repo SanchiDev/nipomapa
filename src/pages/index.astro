@@ -1,0 +1,190 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CartoChan from '../components/CartoChan.astro';
+import { publicClient } from '../lib/supabase';
+import { loadCategories } from '../lib/categories';
+import { websiteJsonLd } from '../lib/seo';
+import { cache } from '../lib/http';
+import type { MapCategory } from '../scripts/map';
+
+export const prerender = false;
+
+const tree = await loadCategories(publicClient());
+const mapCategories: MapCategory[] = tree.all.map((c) => {
+  const root = tree.bySlug.get(tree.rootSlugOf[c.slug] ?? c.slug);
+  return { slug: c.slug, name: c.name_es, color: c.color ?? root?.color ?? '#1c1c1c', root: root?.slug ?? c.slug };
+});
+const requested = Astro.url.searchParams.get('categoria');
+const initialFilter = requested && tree.bySlug.has(requested) ? requested : null;
+
+Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
+const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
+---
+<BaseLayout
+  title="NipoMapa"
+  description="Mapa de la cultura japonesa en España: restaurantes, ramen, matcha, tiendas de manga y anime, supermercados asiáticos, jardines, museos y consulados."
+  canonicalPath="/"
+  jsonLd={[websiteJsonLd(site)]}
+  fullBleed
+>
+  <main class="relative h-dvh w-full">
+    <h1 class="sr-only">NipoMapa: mapa de la cultura japonesa en España</h1>
+
+    <!-- Barra superior: búsqueda + filtros -->
+    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4">
+      <div class="pointer-events-auto flex items-center gap-2">
+        <a href="/" class="shrink-0 rounded-full bg-white px-3 py-2 font-serif text-lg shadow-md">
+          <span class="text-beni">●</span><span class="ml-1 hidden sm:inline">NipoMapa</span>
+        </a>
+        <form id="search" class="flex min-w-0 flex-1 items-center rounded-full bg-white shadow-md sm:max-w-sm" role="search">
+          <label for="q" class="sr-only">Buscar un sitio</label>
+          <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, jardín…" autocomplete="off"
+            class="w-full rounded-full bg-transparent px-4 py-2 text-sm outline-none" />
+        </form>
+      </div>
+      <nav id="filters" aria-label="Filtrar por categoría"
+        class="pointer-events-auto -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        <button type="button" data-cat="" aria-pressed={initialFilter === null ? 'true' : 'false'}
+          class="chip">Todo</button>
+        {tree.roots.map((root) => (
+          <button type="button" data-cat={root.slug} aria-pressed={initialFilter === root.slug ? 'true' : 'false'} class="chip">
+            <span class="inline-block size-2 rounded-full" style={`background:${root.color ?? '#1c1c1c'}`}></span>
+            {root.name_es}
+          </button>
+        ))}
+        {tree.all.filter((c) => c.parent_id !== null).map((sub) => (
+          <button type="button" data-cat={sub.slug} aria-pressed={initialFilter === sub.slug ? 'true' : 'false'} class="chip chip-sub">
+            {sub.name_es}
+          </button>
+        ))}
+      </nav>
+    </div>
+
+    <div id="map" class="absolute inset-0" role="region" aria-label="Mapa interactivo"></div>
+
+    <!-- Ficha rápida: hoja inferior en móvil, panel lateral en escritorio -->
+    <aside id="quick" hidden aria-live="polite"
+      class="absolute inset-x-2 bottom-2 z-20 max-h-[55dvh] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:inset-x-auto sm:top-28 sm:right-4 sm:bottom-auto sm:w-80">
+      <button type="button" id="quick-close" class="absolute top-2 right-2 size-8 rounded-full text-xl text-nezumi hover:bg-washi" aria-label="Cerrar ficha">×</button>
+      <div id="quick-body"></div>
+    </aside>
+
+    <noscript>
+      <p class="absolute inset-x-4 top-32 rounded bg-white p-4 shadow">El mapa necesita JavaScript.</p>
+    </noscript>
+  </main>
+
+  <CartoChan />
+
+  <script type="application/json" id="map-config" set:html={JSON.stringify({ categories: mapCategories, initialFilter }).replace(/</g, '\\u003c')} />
+</BaseLayout>
+
+<style>
+  @reference "../styles/global.css";
+  .chip {
+    @apply inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sumi/10 bg-white px-3 py-1.5 text-sm shadow-sm transition;
+  }
+  .chip[aria-pressed='true'] { @apply border-sumi bg-sumi text-white; }
+  .chip-sub { @apply hidden; }
+  #filters[data-expanded] .chip-sub { @apply inline-flex; }
+</style>
+
+<script>
+  import type { MapCategory } from '../scripts/map';
+
+  interface QuickPlace {
+    slug: string;
+    name: string;
+    name_ja: string | null;
+    summary: string | null;
+    address: string;
+    website: string | null;
+    operational_status: 'open' | 'temporarily_closed' | 'permanently_closed';
+    is_verified: boolean;
+    featured_type: 'editorial' | 'sponsored' | null;
+  }
+
+  const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
+    categories: MapCategory[];
+    initialFilter: string | null;
+  };
+  const container = document.getElementById('map');
+  const quick = document.getElementById('quick');
+  const quickBody = document.getElementById('quick-body');
+  const filters = document.getElementById('filters');
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  async function showQuick(slug: string): Promise<void> {
+    if (!quick || !quickBody) return;
+    quickBody.replaceChildren(el('p', 'text-sm text-nezumi', 'Cargando…'));
+    quick.hidden = false;
+    const res = await fetch(`/api/sitio/${encodeURIComponent(slug)}.json`);
+    if (!res.ok) {
+      quickBody.replaceChildren(el('p', 'text-sm text-beni', 'No se pudo cargar este sitio.'));
+      return;
+    }
+    const p = (await res.json()) as QuickPlace;
+    const nodes: HTMLElement[] = [];
+    const badges = el('div', 'mb-1 flex flex-wrap gap-1 text-[11px] font-medium uppercase tracking-wide');
+    if (p.featured_type === 'sponsored') badges.append(el('span', 'rounded bg-kin/15 px-1.5 py-0.5 text-kin', 'Patrocinado'));
+    else if (p.featured_type === 'editorial') badges.append(el('span', 'rounded bg-kin/15 px-1.5 py-0.5 text-kin', 'Selección NipoMapa'));
+    if (p.is_verified) badges.append(el('span', 'rounded bg-matcha/15 px-1.5 py-0.5 text-matcha', 'Verificado'));
+    if (p.operational_status !== 'open') badges.append(el('span', 'rounded bg-beni/10 px-1.5 py-0.5 text-beni', p.operational_status === 'temporarily_closed' ? 'Cerrado temporalmente' : 'Cerrado'));
+    if (badges.childElementCount) nodes.push(badges);
+    nodes.push(el('h2', 'pr-8 font-serif text-xl leading-tight', p.name));
+    if (p.name_ja) nodes.push(el('p', 'text-sm text-nezumi', p.name_ja));
+    if (p.summary) nodes.push(el('p', 'mt-2 text-sm', p.summary));
+    if (p.address) nodes.push(el('p', 'mt-2 text-sm text-nezumi', p.address));
+    const link = el('a', 'mt-3 inline-block rounded-full bg-sumi px-4 py-2 text-sm text-white', 'Ver ficha completa');
+    link.href = `/sitio/${p.slug}`;
+    nodes.push(link);
+    quickBody.replaceChildren(...nodes);
+    if (p.operational_status !== 'open') {
+      const { cartoSay } = await import('../lib/carto-chan');
+      cartoSay('place:closed');
+    }
+  }
+
+  document.getElementById('quick-close')?.addEventListener('click', () => {
+    if (quick) quick.hidden = true;
+  });
+
+  if (container) {
+    const { createMap } = await import('../scripts/map');
+    const map = await createMap({ container, categories: config.categories, onSelect: showQuick, initialFilter: config.initialFilter });
+
+    filters?.addEventListener('click', (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-cat]');
+      if (!button) return;
+      const slug = button.dataset['cat'] || null;
+      for (const b of filters.querySelectorAll<HTMLButtonElement>('button[data-cat]')) {
+        b.setAttribute('aria-pressed', String(b === button));
+      }
+      // Al elegir una categoría raíz se muestran sus subcategorías.
+      const root = config.categories.find((c) => c.slug === slug);
+      filters.toggleAttribute('data-expanded', Boolean(slug));
+      for (const b of filters.querySelectorAll<HTMLButtonElement>('.chip-sub')) {
+        const sub = config.categories.find((c) => c.slug === b.dataset['cat']);
+        b.hidden = !root || sub?.root !== root.root;
+      }
+      map.setFilter(slug);
+      const url = new URL(location.href);
+      if (slug) url.searchParams.set('categoria', slug);
+      else url.searchParams.delete('categoria');
+      history.replaceState(null, '', url);
+    });
+
+    document.getElementById('search')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('q') as HTMLInputElement | null;
+      const hit = map.search(input?.value ?? '');
+      if (hit) void showQuick(hit.s);
+    });
+  }
+</script>

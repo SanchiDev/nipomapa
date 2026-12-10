@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* Paleta inspirada en colores tradicionales japoneses. */
+@theme {
+  --color-washi: #f7f4ee;   /* papel */
+  --color-sumi: #1c1c1c;    /* tinta */
+  --color-nezumi: #6b6b6b;  /* gris ratón */
+  --color-beni: #c8102e;    /* rojo carmín */
+  --color-ai: #1f4e79;      /* índigo */
+  --color-matcha: #3a7d44;
+  --color-kin: #b8860b;     /* dorado: destacados */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Hiragino Mincho ProN", "Noto Serif JP", Georgia, serif;
+}
+
+@layer base {
+  html { @apply bg-washi text-sumi antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ai; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

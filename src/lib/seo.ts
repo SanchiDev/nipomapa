@@ -1,0 +1,86 @@
+import type { Category, Place, PlaceAttribution, Region } from './types';
+import { lngLat } from './geo';
+
+const SITE_NAME = 'NipoMapa';
+
+/** Tipo schema.org según la categoría principal o su padre. */
+const SCHEMA_TYPE_BY_CATEGORY: Record<string, string> = {
+  gastronomia: 'Restaurant',
+  'cafeterias-matcha': 'CafeOrCoffeeShop',
+  'pastelerias-japonesas': 'Bakery',
+  tiendas: 'Store',
+  'manga-anime': 'BookStore',
+  'supermercados-asiaticos': 'GroceryStore',
+  museos: 'Museum',
+  cultura: 'TouristAttraction',
+  'artes-marciales': 'SportsActivityLocation',
+  naturaleza: 'Park',
+  'embajada-consulados': 'Embassy',
+  oficial: 'GovernmentOffice',
+};
+
+export function schemaTypeFor(category: Category, parent: Category | null): string {
+  return SCHEMA_TYPE_BY_CATEGORY[category.slug] ?? (parent ? SCHEMA_TYPE_BY_CATEGORY[parent.slug] : undefined) ?? 'LocalBusiness';
+}
+
+interface PlaceJsonLdInput {
+  place: Place;
+  category: Category;
+  parent: Category | null;
+  municipality: Region | null;
+  url: string;
+  image?: string | undefined;
+}
+
+export function placeJsonLd({ place, category, parent, municipality, url, image }: PlaceJsonLdInput): Record<string, unknown> {
+  const coords = lngLat(place.location);
+  const sameAs = [place.website, place.wikidata_qid ? `https://www.wikidata.org/wiki/${place.wikidata_qid}` : null, ...Object.values(place.social)]
+    .filter((v): v is string => typeof v === 'string' && v.length > 0);
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': schemaTypeFor(category, parent),
+    '@id': `${url}#lugar`,
+    name: place.name,
+    ...(place.name_ja ? { alternateName: place.name_ja } : {}),
+    ...(place.summary_es ? { description: place.summary_es } : {}),
+    url,
+    ...(image ? { image } : {}),
+    ...(place.phone ? { telephone: place.phone } : {}),
+    address: {
+      '@type': 'PostalAddress',
+      ...(place.address_street ? { streetAddress: place.address_street } : {}),
+      ...(place.address_postcode ? { postalCode: place.address_postcode } : {}),
+      ...(municipality ? { addressLocality: municipality.name } : {}),
+      addressCountry: 'ES',
+    },
+    ...(coords ? { geo: { '@type': 'GeoCoordinates', longitude: coords[0], latitude: coords[1] } } : {}),
+    ...(place.price_level ? { priceRange: '€'.repeat(place.price_level) } : {}),
+    ...(sameAs.length ? { sameAs } : {}),
+    // Sin aggregateRating: Google ignora (y penaliza) las reseñas propias en LocalBusiness.
+  };
+}
+
+export function breadcrumbJsonLd(items: { name: string; url: string }[]): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, i) => ({ '@type': 'ListItem', position: i + 1, name: item.name, item: item.url })),
+  };
+}
+
+export function websiteJsonLd(site: string): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE_NAME,
+    url: site,
+    inLanguage: 'es-ES',
+    description: 'Mapa y directorio de la cultura japonesa en España.',
+  };
+}
+
+/** Texto de atribución agregado (pie de ficha y mapa). */
+export function attributionText(sources: PlaceAttribution[]): string[] {
+  return [...new Set(sources.map((s) => s.attribution))];
+}

@@ -1,0 +1,70 @@
+---
+/**
+ * Carto-chan: guía contextual no intrusiva.
+ * - Se carga en reposo (requestIdleCallback) tras el primer render.
+ * - Nunca tapa los controles del mapa; se puede minimizar y lo recuerda.
+ */
+---
+<div id="carto-chan" class="pointer-events-none fixed bottom-4 left-3 z-20 hidden max-w-[17rem] items-end gap-2 sm:bottom-6 sm:left-4" aria-live="polite">
+  <button
+    type="button"
+    id="carto-toggle"
+    class="pointer-events-auto size-12 shrink-0 rounded-full border border-sumi/10 bg-white shadow-md transition hover:scale-105"
+    aria-label="Mostrar u ocultar a Carto-chan"
+    aria-expanded="true"
+  >
+    <img id="carto-face" src="/carto-chan/saludo.svg" alt="" width="48" height="48" class="size-full" />
+  </button>
+  <div id="carto-bubble" class="pointer-events-auto relative rounded-2xl rounded-bl-sm border border-sumi/10 bg-white px-3 py-2 text-sm leading-snug shadow-md">
+    <p id="carto-text"></p>
+    <button type="button" id="carto-close" class="absolute -top-2 -right-2 size-6 rounded-full bg-sumi text-xs text-white" aria-label="Cerrar mensaje">×</button>
+  </div>
+</div>
+
+<script>
+  import { CARTO_TIPS, type CartoContext } from '../lib/carto-chan';
+
+  const STORAGE_KEY = 'nipomapa:carto-chan';
+  const root = document.getElementById('carto-chan');
+  const face = document.getElementById('carto-face') as HTMLImageElement | null;
+  const bubble = document.getElementById('carto-bubble');
+  const text = document.getElementById('carto-text');
+  const toggle = document.getElementById('carto-toggle');
+  const close = document.getElementById('carto-close');
+  const seen = new Set<CartoContext>();
+
+  function setOpen(open: boolean): void {
+    bubble?.classList.toggle('hidden', !open);
+    toggle?.setAttribute('aria-expanded', String(open));
+  }
+
+  function say(context: CartoContext): void {
+    if (localStorage.getItem(STORAGE_KEY) === 'muted' || seen.has(context)) return;
+    seen.add(context);
+    const tip = CARTO_TIPS[context];
+    if (face) face.src = `/carto-chan/${tip.expression}.svg`;
+    if (text) text.textContent = tip.text;
+    setOpen(true);
+  }
+
+  function start(): void {
+    if (!root) return;
+    root.classList.remove('hidden');
+    root.classList.add('flex');
+    setOpen(false);
+    document.addEventListener('carto:say', (e) => say((e as CustomEvent<CartoContext>).detail));
+    close?.addEventListener('click', () => {
+      setOpen(false);
+      localStorage.setItem(STORAGE_KEY, 'muted');
+    });
+    toggle?.addEventListener('click', () => {
+      const isOpen = !bubble?.classList.contains('hidden');
+      if (!isOpen) localStorage.removeItem(STORAGE_KEY);
+      setOpen(!isOpen);
+    });
+    document.dispatchEvent(new CustomEvent('carto:ready'));
+  }
+
+  if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 3000 });
+  else setTimeout(start, 1500);
+</script>

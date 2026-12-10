@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Carto-chan (saludo)">
+  <!-- Marcador de posición: sustituir por la ilustración final (WebP/SVG). -->
+  <path d="M5 14 q0-11 11-11 q11 0 11 11 v6 h-22z" fill="#1c1c1c"/>
+  <circle cx="16" cy="17" r="9" fill="#ffe9dc"/>
+  <path d="M7 12 q9-6 18 0 v-2 q-9-6-18 0z" fill="#1c1c1c"/>
+  <circle cx="25" cy="8" r="2.5" fill="#c8102e"/>
+  <circle cx="12.5" cy="16" r="1.4" fill="#1c1c1c"/><circle cx="19.5" cy="16" r="1.4" fill="#1c1c1c"/>
+  <path d="M12 21 q4 3 8 0" stroke="#c8102e" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+</svg>

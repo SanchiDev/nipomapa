@@ -1,0 +1,77 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import type { Suggestion, SuggestionStatus } from '../../lib/types';
+
+export const prerender = false;
+
+const db = Astro.locals.db!;
+const user = Astro.locals.user!;
+const KIND_LABEL: Record<Suggestion['kind'], string> = {
+  new_place: 'Sitio nuevo',
+  edit_place: 'Corrección',
+  report_closed: 'Cerrado',
+  new_event: 'Evento nuevo',
+  edit_event: 'Corrección de evento',
+  other: 'Otro',
+};
+const DECISIONS: SuggestionStatus[] = ['accepted', 'rejected', 'spam'];
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const id = String(f.get('id') ?? '');
+  const decision = DECISIONS.find((d) => d === f.get('decision'));
+  if (id && decision) {
+    await db
+      .from('suggestions')
+      .update({ status: decision, reviewed_by: user.id, reviewed_at: new Date().toISOString(), review_note: String(f.get('note') ?? '').slice(0, 500) || null })
+      .eq('id', id);
+  }
+  return Astro.redirect('/admin/sugerencias', 303);
+}
+
+type Row = Suggestion & { places: { id: string; name: string; slug: string } | null };
+const { data } = await db
+  .from('suggestions')
+  .select('id,kind,status,place_id,payload,message,contact_email,created_at,review_note,places(id,name,slug)')
+  .in('status', ['pending', 'in_review'])
+  .order('created_at')
+  .limit(100)
+  .overrideTypes<Row[], { merge: false }>();
+const rows = data ?? [];
+---
+<AdminLayout title={`Sugerencias pendientes (${rows.length})`}>
+  {rows.length === 0 && <p class="text-nezumi">No hay nada pendiente. 🎌</p>}
+  <ul class="space-y-3">
+    {rows.map((s) => (
+      <li class="rounded-xl bg-white p-4 shadow-sm">
+        <div class="flex flex-wrap items-baseline gap-2 text-sm">
+          <span class="rounded bg-sumi/5 px-1.5 py-0.5 text-xs font-medium uppercase">{KIND_LABEL[s.kind]}</span>
+          {s.places && <a class="text-ai underline" href={`/admin/lugares/${s.places.id}`}>{s.places.name}</a>}
+          <span class="ml-auto text-xs text-nezumi">{new Date(s.created_at).toLocaleString('es-ES')}</span>
+        </div>
+        {Object.keys(s.payload).length > 0 && (
+          <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 text-sm">
+            {Object.entries(s.payload).map(([k, val]) => (<><dt class="text-nezumi">{k}</dt><dd>{String(val)}</dd></>))}
+          </dl>
+        )}
+        {s.message && <p class="mt-2 whitespace-pre-line text-sm">{s.message}</p>}
+        {s.contact_email && <p class="mt-1 text-xs text-nezumi">Contacto: <a class="underline" href={`mailto:${s.contact_email}`}>{s.contact_email}</a></p>}
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          {s.kind === 'new_place' && (
+            <a class="rounded-full bg-matcha px-3 py-1 text-sm text-white" href={`/admin/lugares/nuevo?sugerencia=${s.id}`}>Crear lugar con estos datos</a>
+          )}
+          {s.places && s.kind !== 'new_place' && (
+            <a class="rounded-full bg-ai px-3 py-1 text-sm text-white" href={`/admin/lugares/${s.places.id}`}>Editar lugar</a>
+          )}
+          <form method="post" class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="id" value={s.id} />
+            <input name="note" placeholder="Nota interna" class="rounded border border-sumi/20 px-2 py-1 text-sm" />
+            <button name="decision" value="accepted" class="rounded-full border border-matcha px-3 py-1 text-sm text-matcha">Aceptada</button>
+            <button name="decision" value="rejected" class="rounded-full border border-sumi/30 px-3 py-1 text-sm">Rechazar</button>
+            <button name="decision" value="spam" class="rounded-full border border-beni/40 px-3 py-1 text-sm text-beni">Spam</button>
+          </form>
+        </div>
+      </li>
+    ))}
+  </ul>
+</AdminLayout>

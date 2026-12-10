@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nipomapa",
+  "compatibility_date": "2026-12-01",
+  // Sin nodejs_compat: todo el código de servidor usa APIs web estándar.
+  "observability": { "enabled": true },
+  "vars": {
+    "PUBLIC_R2_PUBLIC_BASE": "https://img.nipomapa.es"
+  }
+  // Secretos (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET_KEY, IP_HASH_SALT
+  // Variables públicas: PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY, PUBLIC_TURNSTILE_SITE_KEY
+}

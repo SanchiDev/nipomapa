@@ -1,0 +1,33 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+export const prerender = false;
+
+const db = Astro.locals.db!;
+const head = { count: 'exact', head: true } as const;
+const [published, drafts, verified, pending] = (
+  await Promise.all([
+    db.from('places').select('id', head).eq('status', 'published'),
+    db.from('places').select('id', head).eq('status', 'draft'),
+    db.from('places').select('id', head).eq('status', 'published').eq('is_verified', true),
+    db.from('suggestions').select('id', head).eq('status', 'pending'),
+  ])
+).map((r) => r.count ?? 0) as [number, number, number, number];
+const stats = [
+  { label: 'Publicados', value: published, href: '/admin/lugares?estado=published' },
+  { label: 'Verificados', value: verified, href: '/admin/lugares?verificado=1' },
+  { label: 'Borradores', value: drafts, href: '/admin/lugares?estado=draft' },
+  { label: 'Sugerencias pendientes', value: pending, href: '/admin/sugerencias' },
+];
+---
+<AdminLayout title="Panel">
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    {stats.map((s) => (
+      <a href={s.href} class="rounded-xl bg-white p-4 shadow-sm hover:shadow">
+        <p class="text-3xl font-semibold tabular-nums">{s.value.toLocaleString('es-ES')}</p>
+        <p class="text-sm text-nezumi">{s.label}</p>
+      </a>
+    ))}
+  </div>
+  <a href="/admin/lugares/nuevo" class="mt-6 inline-block rounded-full bg-sumi px-5 py-2 text-white">Nuevo lugar</a>
+</AdminLayout>

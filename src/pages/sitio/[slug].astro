@@ -1,0 +1,134 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { publicClient } from '../../lib/supabase';
+import { loadCategories } from '../../lib/categories';
+import { getAttribution, getCoverKey, getPlaceBySlug, getRedirect, getRegion } from '../../lib/places';
+import { attributionText, breadcrumbJsonLd, placeJsonLd } from '../../lib/seo';
+import { imageUrl } from '../../lib/media';
+import { lngLat } from '../../lib/geo';
+import { cache } from '../../lib/http';
+
+export const prerender = false;
+
+const slug = Astro.params['slug'] ?? '';
+const db = publicClient();
+const place = await getPlaceBySlug(db, slug);
+
+if (!place) {
+  const target = await getRedirect(db, `/sitio/${slug}`);
+  if (target) return Astro.redirect(target, 301);
+  Astro.response.headers.set('Cache-Control', cache.public(60, 600));
+  return new Response(null, { status: 404, statusText: 'No encontrado' });
+}
+
+const [tree, municipality, sources, cover] = await Promise.all([
+  loadCategories(db),
+  getRegion(db, place.municipality_id),
+  getAttribution(db, place.id),
+  getCoverKey(db, place.cover_media_id),
+]);
+const province = municipality ? await getRegion(db, municipality.parent_id) : null;
+const category = tree.byId.get(place.primary_category_id);
+if (!category) throw new Error(`Categoría ${place.primary_category_id} inexistente`);
+const parent = category.parent_id !== null ? tree.byId.get(category.parent_id) ?? null : null;
+
+const site = Astro.site ?? new URL('https://nipomapa.es');
+const url = new URL(`/sitio/${place.slug}`, site).toString();
+const coverUrl = cover ? imageUrl(cover.r2_key, { width: 1200 }) : undefined;
+const coords = lngLat(place.location);
+const closed = place.operational_status === 'permanently_closed';
+const where = municipality?.name ?? province?.name ?? 'España';
+const title = `${place.name} · ${category.name_es} en ${where}`;
+const description = place.summary_es ?? `${place.name}: ${category.name_es.toLowerCase()} en ${where}. Dirección, horario y cómo llegar en NipoMapa.`;
+
+const crumbs = [
+  { name: 'NipoMapa', url: site.toString() },
+  ...(parent ? [{ name: parent.name_es, url: new URL(`/?categoria=${parent.slug}`, site).toString() }] : []),
+  { name: category.name_es, url: new URL(`/?categoria=${category.slug}`, site).toString() },
+  { name: place.name, url },
+];
+
+Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
+---
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath={`/sitio/${place.slug}`}
+  noindex={closed}
+  ogImage={coverUrl}
+  jsonLd={[placeJsonLd({ place, category, parent, municipality, url, image: coverUrl }), breadcrumbJsonLd(crumbs)]}
+>
+  <main class="mx-auto max-w-3xl px-4 py-6">
+    <nav aria-label="Migas de pan" class="mb-4 text-xs text-nezumi">
+      <ol class="flex flex-wrap gap-1">
+        {crumbs.slice(0, -1).map((c) => (
+          <li><a class="hover:underline" href={new URL(c.url).pathname + new URL(c.url).search}>{c.name}</a> <span aria-hidden="true">›</span></li>
+        ))}
+      </ol>
+    </nav>
+
+    {closed && (
+      <p class="mb-4 rounded-lg border border-beni/30 bg-beni/5 p-3 text-sm text-beni">
+        Este sitio figura como cerrado definitivamente. Si no es así, <a class="underline" href={`/sugerir?sitio=${place.slug}&tipo=edit_place`}>avísanos</a>.
+      </p>
+    )}
+
+    <header>
+      <div class="mb-2 flex flex-wrap gap-1 text-[11px] font-medium uppercase tracking-wide">
+        <span class="rounded bg-sumi/5 px-1.5 py-0.5">{category.name_es}</span>
+        {place.featured_type === 'editorial' && <span class="rounded bg-kin/15 px-1.5 py-0.5 text-kin">Selección NipoMapa</span>}
+        {place.featured_type === 'sponsored' && <span class="rounded bg-kin/15 px-1.5 py-0.5 text-kin">Patrocinado</span>}
+        {place.is_verified && <span class="rounded bg-matcha/15 px-1.5 py-0.5 text-matcha" title={place.verified_at ? `Verificado el ${new Date(place.verified_at).toLocaleDateString('es-ES')}` : undefined}>Verificado</span>}
+        {place.operational_status === 'temporarily_closed' && <span class="rounded bg-beni/10 px-1.5 py-0.5 text-beni">Cerrado temporalmente</span>}
+      </div>
+      <h1 class="font-serif text-3xl leading-tight sm:text-4xl">{place.name}</h1>
+      {place.name_ja && <p class="mt-1 text-lg text-nezumi" lang="ja">{place.name_ja}</p>}
+      {place.summary_es && <p class="mt-3 text-lg">{place.summary_es}</p>}
+    </header>
+
+    {cover && coverUrl && (
+      <img
+        src={imageUrl(cover.r2_key, { width: 800 })}
+        srcset={`${imageUrl(cover.r2_key, { width: 480 })} 480w, ${imageUrl(cover.r2_key, { width: 800 })} 800w, ${coverUrl} 1200w`}
+        sizes="(min-width: 768px) 768px, 100vw"
+        alt={cover.alt_es}
+        width="800" height="450"
+        class="mt-6 aspect-video w-full rounded-xl object-cover"
+        fetchpriority="high"
+      />
+    )}
+
+    <section class="mt-6 grid gap-4 sm:grid-cols-2" aria-label="Información práctica">
+      <dl class="space-y-3 text-sm">
+        {(place.address_street || municipality) && (
+          <div><dt class="font-medium">Dirección</dt><dd>{[place.address_street, place.address_postcode, municipality?.name, province?.name].filter(Boolean).join(', ')}</dd></div>
+        )}
+        {place.opening_hours && <div><dt class="font-medium">Horario</dt><dd class="font-mono text-xs">{place.opening_hours}</dd></div>}
+        {place.phone && <div><dt class="font-medium">Teléfono</dt><dd><a class="text-ai underline" href={`tel:${place.phone.replace(/\s/g, '')}`}>{place.phone}</a></dd></div>}
+        {place.website && <div><dt class="font-medium">Web</dt><dd><a class="break-all text-ai underline" href={place.website} rel="noopener nofollow">{new URL(place.website).hostname}</a></dd></div>}
+        {place.price_level && <div><dt class="font-medium">Precio</dt><dd>{'€'.repeat(place.price_level)}</dd></div>}
+      </dl>
+      {coords && (
+        <div class="space-y-2 text-sm">
+          <a class="block rounded-full bg-sumi px-4 py-2 text-center text-white" href={`/?categoria=${category.slug}#${coords[1].toFixed(5)},${coords[0].toFixed(5)}`}>Ver en el mapa</a>
+          <a class="block rounded-full border border-sumi/20 px-4 py-2 text-center" href={`https://www.openstreetmap.org/directions?to=${coords[1]},${coords[0]}`} rel="noopener">Cómo llegar</a>
+        </div>
+      )}
+    </section>
+
+    {place.description_es && (
+      <section class="prose mt-8 max-w-none whitespace-pre-line text-base leading-relaxed">{place.description_es}</section>
+    )}
+
+    <aside class="mt-10 rounded-lg bg-white p-4 text-sm">
+      <p>¿Algún dato incorrecto o el sitio ha cerrado?</p>
+      <a class="mt-2 inline-block text-ai underline" href={`/sugerir?sitio=${place.slug}&tipo=edit_place`}>Sugerir un cambio</a>
+    </aside>
+
+    {sources.length > 0 && (
+      <footer class="mt-6 text-xs text-nezumi">
+        <p>Fuentes: {attributionText(sources).join(' · ')}{sources.some((s) => s.license === 'ODbL-1.0') && ' — disponible bajo la Open Database License'}.</p>
+      </footer>
+    )}
+  </main>
+</BaseLayout>

@@ -1,0 +1,85 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
+import { publicClient } from '../lib/supabase';
+import { loadCategories } from '../lib/categories';
+
+export const prerender = false;
+
+const slug = Astro.url.searchParams.get('sitio');
+const kindParam = Astro.url.searchParams.get('tipo');
+const kind = kindParam === 'edit_place' || kindParam === 'report_closed' ? kindParam : 'new_place';
+const db = publicClient();
+const tree = await loadCategories(db);
+const place = slug
+  ? (await db.from('places').select('id,name,slug').eq('slug', slug).maybeSingle<{ id: string; name: string; slug: string }>()).data
+  : null;
+const status = Astro.url.searchParams.get('estado');
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+<BaseLayout
+  title={place ? `Sugerir un cambio en ${place.name}` : 'Sugerir un sitio'}
+  description="Ayúdanos a completar el mapa de la cultura japonesa en España: sugiere un sitio nuevo o una corrección."
+  noindex={Boolean(place)}
+>
+  <main class="mx-auto max-w-xl px-4 py-8">
+    <h1 class="font-serif text-3xl">{place ? `Sugerir un cambio en ${place.name}` : 'Sugerir un sitio'}</h1>
+    <p class="mt-2 text-sm text-nezumi">No hace falta registrarse. Revisamos cada sugerencia a mano antes de publicarla.</p>
+
+    {status === 'ok' && <p class="mt-6 rounded-lg bg-matcha/10 p-3 text-sm text-matcha" role="status">¡Gracias! Hemos recibido tu sugerencia.</p>}
+    {status === 'error' && <p class="mt-6 rounded-lg bg-beni/10 p-3 text-sm text-beni" role="alert">No hemos podido enviarla. Revisa los campos e inténtalo de nuevo.</p>}
+    {status === 'limite' && <p class="mt-6 rounded-lg bg-beni/10 p-3 text-sm text-beni" role="alert">Has enviado varias sugerencias seguidas. Prueba de nuevo en una hora.</p>}
+
+    <form method="post" action="/api/sugerencias" class="mt-6 space-y-4">
+      <input type="hidden" name="place_id" value={place?.id ?? ''} />
+      {place ? (
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium">¿Qué ocurre?</legend>
+          <label class="flex gap-2 text-sm"><input type="radio" name="kind" value="edit_place" checked={kind !== 'report_closed'} /> Hay datos incorrectos o incompletos</label>
+          <label class="flex gap-2 text-sm"><input type="radio" name="kind" value="report_closed" checked={kind === 'report_closed'} /> Ha cerrado</label>
+        </fieldset>
+      ) : (
+        <>
+          <input type="hidden" name="kind" value="new_place" />
+          <label class="block text-sm">
+            <span class="font-medium">Nombre del sitio *</span>
+            <input required name="name" maxlength="160" class="field" />
+          </label>
+          <label class="block text-sm">
+            <span class="font-medium">Tipo</span>
+            <select name="category" class="field">
+              {tree.all.filter((c) => c.parent_id !== null).map((c) => <option value={c.slug}>{c.name_es}</option>)}
+            </select>
+          </label>
+          <label class="block text-sm">
+            <span class="font-medium">Dirección o ciudad *</span>
+            <input required name="address" maxlength="200" class="field" />
+          </label>
+          <label class="block text-sm">
+            <span class="font-medium">Web o red social</span>
+            <input name="website" type="url" maxlength="300" placeholder="https://" class="field" />
+          </label>
+        </>
+      )}
+      <label class="block text-sm">
+        <span class="font-medium">{place ? 'Cuéntanos qué hay que cambiar *' : 'Por qué lo recomiendas'}</span>
+        <textarea name="message" rows="4" maxlength="2000" required={Boolean(place)} class="field"></textarea>
+      </label>
+      <label class="block text-sm">
+        <span class="font-medium">Tu email (opcional)</span>
+        <input name="contact_email" type="email" maxlength="200" class="field" />
+        <span class="text-xs text-nezumi">Sólo para preguntarte dudas. Se borra a los 90 días.</span>
+      </label>
+      <!-- Campo trampa para bots: debe quedar vacío -->
+      <input type="text" name="company" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
+      <div class="cf-turnstile" data-sitekey={PUBLIC_TURNSTILE_SITE_KEY} data-language="es"></div>
+      <button type="submit" class="rounded-full bg-sumi px-5 py-2 text-white">Enviar sugerencia</button>
+    </form>
+  </main>
+  <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer slot="head"></script>
+</BaseLayout>
+
+<style>
+  @reference "../styles/global.css";
+  .field { @apply mt-1 block w-full rounded-lg border border-sumi/20 bg-white px-3 py-2; }
+</style>
