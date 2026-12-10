@@ -12,7 +12,6 @@ import {
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
 } from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
 import { cartoSay } from '../lib/carto-chan';

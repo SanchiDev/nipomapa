@@ -6,6 +6,8 @@ import { loadCategories } from '../lib/categories';
 import { websiteJsonLd } from '../lib/seo';
 import { cache } from '../lib/http';
 import type { MapCategory } from '../scripts/map';
+// CSS de MapLibre en el <head> de la página (no sólo al cargar el JS del mapa).
+import 'maplibre-gl/dist/maplibre-gl.css';
 
 export const prerender = false;
 
@@ -60,7 +62,15 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       </nav>
     </div>
 
-    <div id="map" class="absolute inset-0" role="region" aria-label="Mapa interactivo"></div>
+    <!--
+      El contenedor posicionado es un envoltorio: maplibre-gl.css (sin @layer) fija
+      `.maplibregl-map { position: relative; overflow: hidden }` y gana a las utilidades
+      de Tailwind v4 (que van en @layer). Si #map llevara `absolute inset-0` quedaría con
+      altura 0 y recortaría canvas y controles. #map sólo usa h-full/w-full.
+    -->
+    <div class="absolute inset-0 z-0">
+      <div id="map" class="h-full w-full" role="region" aria-label="Mapa interactivo"></div>
+    </div>
 
     <!-- Ficha rápida: hoja inferior en móvil, panel lateral en escritorio -->
     <aside id="quick" hidden aria-live="polite"
