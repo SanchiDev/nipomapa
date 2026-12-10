@@ -33,7 +33,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     <h1 class="sr-only">NipoMapa: mapa de la cultura japonesa en España</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
-    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4">
+    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 pr-14 sm:p-4 sm:pr-32">
       <div class="pointer-events-auto flex items-center gap-2">
         <a href="/" class="shrink-0 rounded-full bg-white px-3 py-2 font-serif text-lg shadow-md">
           <span class="text-beni">●</span><span class="ml-1 hidden sm:inline">NipoMapa</span>
@@ -72,10 +72,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       <div id="map" class="h-full w-full" role="region" aria-label="Mapa interactivo"></div>
     </div>
 
-    <!-- Ficha rápida: hoja inferior en móvil, panel lateral en escritorio -->
-    <aside id="quick" hidden aria-live="polite"
-      class="absolute inset-x-2 bottom-2 z-20 max-h-[55dvh] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:inset-x-auto sm:top-28 sm:right-4 sm:bottom-auto sm:w-80">
-      <button type="button" id="quick-close" class="absolute top-2 right-2 size-8 rounded-full text-xl text-nezumi hover:bg-washi" aria-label="Cerrar ficha">×</button>
+    <!-- Ficha rápida: hoja inferior en móvil, panel lateral en escritorio (animada) -->
+    <aside id="quick" aria-live="polite" aria-label="Vista previa del sitio" aria-hidden="true" inert
+      class="pointer-events-none absolute inset-x-2 bottom-2 z-20 max-h-[60dvh] translate-y-[110%] overflow-y-auto overscroll-contain rounded-2xl bg-white opacity-0 shadow-xl transition duration-300 ease-out data-[open]:pointer-events-auto data-[open]:translate-y-0 data-[open]:opacity-100 sm:inset-x-auto sm:top-28 sm:left-4 sm:bottom-auto sm:max-h-[calc(100dvh-16rem)] sm:w-80 sm:-translate-x-8 sm:translate-y-0 sm:data-[open]:translate-x-0">
+      <button type="button" id="quick-close" class="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full bg-white/90 text-xl text-sumi shadow hover:bg-white" aria-label="Cerrar vista previa">×</button>
       <div id="quick-body"></div>
     </aside>
 
@@ -97,73 +97,31 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   .chip[aria-pressed='true'] { @apply border-sumi bg-sumi text-white; }
   .chip-sub { @apply hidden; }
   #filters[data-expanded] .chip-sub { @apply inline-flex; }
+  /* Control Península/Canarias: botones de texto dentro del grupo de MapLibre. */
+  :global(.maplibregl-ctrl-group.nm-region-jump button) {
+    width: auto;
+    padding: 0 0.6rem;
+    font: 500 12px/29px var(--font-sans);
+    color: var(--color-sumi);
+  }
 </style>
 
 <script>
   import type { MapCategory } from '../scripts/map';
-
-  interface QuickPlace {
-    slug: string;
-    name: string;
-    name_ja: string | null;
-    summary: string | null;
-    address: string;
-    website: string | null;
-    operational_status: 'open' | 'temporarily_closed' | 'permanently_closed';
-    is_verified: boolean;
-    featured_type: 'editorial' | 'sponsored' | null;
-  }
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
     categories: MapCategory[];
     initialFilter: string | null;
   };
   const container = document.getElementById('map');
-  const quick = document.getElementById('quick');
-  const quickBody = document.getElementById('quick-body');
   const filters = document.getElementById('filters');
+  const quickRoot = document.getElementById('quick');
+  const quickBody = document.getElementById('quick-body');
+  const quickClose = document.getElementById('quick-close') as HTMLButtonElement | null;
 
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
-    const node = document.createElement(tag);
-    node.className = className;
-    if (text) node.textContent = text;
-    return node;
-  }
-
-  async function showQuick(slug: string): Promise<void> {
-    if (!quick || !quickBody) return;
-    quickBody.replaceChildren(el('p', 'text-sm text-nezumi', 'Cargando…'));
-    quick.hidden = false;
-    const res = await fetch(`/api/sitio/${encodeURIComponent(slug)}.json`);
-    if (!res.ok) {
-      quickBody.replaceChildren(el('p', 'text-sm text-beni', 'No se pudo cargar este sitio.'));
-      return;
-    }
-    const p = (await res.json()) as QuickPlace;
-    const nodes: HTMLElement[] = [];
-    const badges = el('div', 'mb-1 flex flex-wrap gap-1 text-[11px] font-medium uppercase tracking-wide');
-    if (p.featured_type === 'sponsored') badges.append(el('span', 'rounded bg-kin/15 px-1.5 py-0.5 text-kin', 'Patrocinado'));
-    else if (p.featured_type === 'editorial') badges.append(el('span', 'rounded bg-kin/15 px-1.5 py-0.5 text-kin', 'Selección NipoMapa'));
-    if (p.is_verified) badges.append(el('span', 'rounded bg-matcha/15 px-1.5 py-0.5 text-matcha', 'Verificado'));
-    if (p.operational_status !== 'open') badges.append(el('span', 'rounded bg-beni/10 px-1.5 py-0.5 text-beni', p.operational_status === 'temporarily_closed' ? 'Cerrado temporalmente' : 'Cerrado'));
-    if (badges.childElementCount) nodes.push(badges);
-    nodes.push(el('h2', 'pr-8 font-serif text-xl leading-tight', p.name));
-    if (p.name_ja) nodes.push(el('p', 'text-sm text-nezumi', p.name_ja));
-    if (p.summary) nodes.push(el('p', 'mt-2 text-sm', p.summary));
-    if (p.address) nodes.push(el('p', 'mt-2 text-sm text-nezumi', p.address));
-    const link = el('a', 'mt-3 inline-block rounded-full bg-sumi px-4 py-2 text-sm text-white', 'Ver ficha completa');
-    link.href = `/sitio/${p.slug}`;
-    nodes.push(link);
-    quickBody.replaceChildren(...nodes);
-    if (p.operational_status !== 'open') {
-      const { cartoSay } = await import('../lib/carto-chan');
-      cartoSay('place:closed');
-    }
-  }
-
-  document.getElementById('quick-close')?.addEventListener('click', () => {
-    if (quick) quick.hidden = true;
-  });
+  const { createQuickCard } = await import('../scripts/quick-card');
+  const quick = quickRoot && quickBody && quickClose ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose }) : null;
+  const showQuick = (slug: string): void => void quick?.open(slug);
 
   if (container) {
     const { createMap } = await import('../scripts/map');
@@ -194,7 +152,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       e.preventDefault();
       const input = document.getElementById('q') as HTMLInputElement | null;
       const hit = map.search(input?.value ?? '');
-      if (hit) void showQuick(hit.s);
+      if (hit) showQuick(hit.s);
     });
   }
 </script>

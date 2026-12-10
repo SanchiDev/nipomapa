@@ -9,6 +9,8 @@ import {
   NavigationControl,
   type ExpressionSpecification,
   type GeoJSONSource,
+  type IControl,
+  type LngLatBoundsLike,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
 } from 'maplibre-gl';
@@ -33,7 +35,43 @@ export interface MapOptions {
 type PlacesCollection = FeatureCollection<Point, MapPointProps>;
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
-const SPAIN_BOUNDS: [[number, number], [number, number]] = [[-9.6, 35.8], [4.5, 43.9]];
+/** Encuadre inicial: Península y Baleares. */
+const PENINSULA_BOUNDS: LngLatBoundsLike = [[-9.6, 35.8], [4.5, 43.9]];
+/** Islas Canarias. */
+const CANARIAS_BOUNDS: LngLatBoundsLike = [[-18.25, 27.6], [-13.35, 29.45]];
+/** Límite de navegación: España completa (Península, Baleares, Canarias, Ceuta y Melilla). */
+const SPAIN_MAX_BOUNDS: LngLatBoundsLike = [[-19.5, 26.5], [5.5, 44.5]];
+const MIN_ZOOM = 3.5;
+
+/** Control discreto para saltar entre Península y Canarias. */
+class RegionJumpControl implements IControl {
+  private container: HTMLDivElement | null = null;
+
+  onAdd(map: MapLibreMap): HTMLElement {
+    const container = document.createElement('div');
+    container.className = 'maplibregl-ctrl maplibregl-ctrl-group nm-region-jump';
+    const regions: [string, LngLatBoundsLike][] = [
+      ['Península', PENINSULA_BOUNDS],
+      ['Canarias', CANARIAS_BOUNDS],
+    ];
+    for (const [label, bounds] of regions) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.title = `Ir a ${label}`;
+      button.setAttribute('aria-label', `Centrar el mapa en ${label}`);
+      button.addEventListener('click', () => map.fitBounds(bounds, { padding: 32, duration: 900 }));
+      container.append(button);
+    }
+    this.container = container;
+    return container;
+  }
+
+  onRemove(): void {
+    this.container?.remove();
+    this.container = null;
+  }
+}
 const FALLBACK_COLOR = '#1c1c1c';
 
 function colorExpression(categories: MapCategory[]): ExpressionSpecification {
@@ -49,8 +87,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const map = new MapLibreMap({
     container,
     style: STYLE_URL,
-    bounds: SPAIN_BOUNDS,
+    bounds: PENINSULA_BOUNDS,
     fitBoundsOptions: { padding: 24 },
+    maxBounds: SPAIN_MAX_BOUNDS,
+    minZoom: MIN_ZOOM,
     attributionControl: false,
     maxPitch: 0,
     dragRotate: false,
@@ -61,6 +101,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } }),
     'top-right',
   );
+  map.addControl(new RegionJumpControl(), 'top-right');
   map.addControl(
     new AttributionControl({
       compact: true,

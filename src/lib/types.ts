@@ -89,3 +89,22 @@ export interface MapPointProps {
   /** verificado */ v?: 1;
   /** no abierto (cerrado temporalmente) */ x?: 1;
 }
+
+/** Forma pública de la ficha rápida del mapa. */
+export interface QuickPlace {
+  slug: string;
+  name: string;
+  name_ja: string | null;
+  summary: string | null;
+  address: string | null;
+  website: string | null;
+  instagram: string | null;
+  lng: number | null;
+  lat: number | null;
+  image_url: string | null;
+  image_alt: string | null;
+  category: { slug: string; name: string; name_ja: string | null; color: string; root: string; root_name_ja: string | null };
+  operational_status: 'open' | 'temporarily_closed' | 'permanently_closed';
+  is_verified: boolean;
+  featured_type: 'editorial' | 'sponsored' | null;
+}

@@ -21,3 +21,31 @@ export type CartoContext = keyof typeof CARTO_TIPS;
 export function cartoSay(context: CartoContext): void {
   document.dispatchEvent(new CustomEvent<CartoContext>('carto:say', { detail: context }));
 }
+
+/**
+ * Comentarios al abrir un sitio, por subcategoría (si existe) o por categoría raíz.
+ * Cortos y con información útil, nunca publicitarios.
+ */
+export const PLACE_TIPS: Record<string, CartoTip> = {
+  ramen: { expression: 'alegre', text: '¡Ramen! Pregunta por el caldo de la casa: tonkotsu, shoyu o miso.' },
+  sushi: { expression: 'alegre', text: 'Un truco: el nigiri se moja en soja por el lado del pescado, no del arroz.' },
+  izakayas: { expression: 'alegre', text: 'Las izakayas son para compartir: pide varios platitos al centro. ¡Kanpai!' },
+  'cafeterias-matcha': { expression: 'saludo', text: 'Si te gusta el matcha, prueba también el hojicha: es tostado y más suave.' },
+  'pastelerias-japonesas': { expression: 'alegre', text: 'Los wagashi se hacen según la estación. Pregunta cuál es el de ahora.' },
+  'manga-anime': { expression: 'alegre', text: '¡Una tienda otaku! Mira si tienen novedades en japonés o ediciones especiales.' },
+  'supermercados-asiaticos': { expression: 'saludo', text: 'Ideal para buscar miso, kombu, panko o arroz japonés para cocinar en casa.' },
+  'jardines-japoneses': { expression: 'pensativa', text: 'En un jardín japonés todo invita a ir despacio. Fíjate en las piedras y el agua.' },
+  'artes-marciales': { expression: 'sorprendida', text: 'Muchos dojos ofrecen una clase de prueba. ¡Pregunta antes de ir!' },
+  'embajada-consulados': { expression: 'pensativa', text: 'Para trámites consulares suele hacer falta cita previa. Revisa su web.' },
+  gastronomia: { expression: 'alegre', text: '¡Itadakimasu! Si puedes, reserva: los sitios pequeños se llenan rápido.' },
+  tiendas: { expression: 'saludo', text: 'Comprueba el horario antes de ir: muchas tiendas cierran a mediodía.' },
+  cultura: { expression: 'pensativa', text: 'Mira su agenda: a menudo organizan talleres, charlas o exposiciones.' },
+  naturaleza: { expression: 'pensativa', text: 'Un buen sitio para un paseo tranquilo. En primavera puede haber floración.' },
+  oficial: { expression: 'pensativa', text: 'Organismo oficial: consulta su web para horarios y citas.' },
+};
+
+/** Hace que Carto-chan comente el sitio abierto (se repite en cada apertura). */
+export function cartoReactToPlace(categorySlug: string, rootSlug: string): void {
+  const tip = PLACE_TIPS[categorySlug] ?? PLACE_TIPS[rootSlug];
+  if (tip) document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));
+}

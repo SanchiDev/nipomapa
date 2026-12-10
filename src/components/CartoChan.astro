@@ -5,7 +5,7 @@
  * - Nunca tapa los controles del mapa; se puede minimizar y lo recuerda.
  */
 ---
-<div id="carto-chan" class="pointer-events-none fixed bottom-4 left-3 z-20 hidden max-w-[17rem] items-end gap-2 sm:bottom-6 sm:left-4" aria-live="polite">
+<div id="carto-chan" class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+1rem)] left-3 z-30 hidden max-w-[17rem] items-end gap-2 transition-[bottom] duration-300 sm:bottom-6 sm:left-4" aria-live="polite">
   <button
     type="button"
     id="carto-toggle"
@@ -22,7 +22,7 @@
 </div>
 
 <script>
-  import { CARTO_TIPS, type CartoContext } from '../lib/carto-chan';
+  import { CARTO_TIPS, type CartoContext, type CartoTip } from '../lib/carto-chan';
 
   const STORAGE_KEY = 'nipomapa:carto-chan';
   const root = document.getElementById('carto-chan');
@@ -38,13 +38,18 @@
     toggle?.setAttribute('aria-expanded', String(open));
   }
 
-  function say(context: CartoContext): void {
-    if (localStorage.getItem(STORAGE_KEY) === 'muted' || seen.has(context)) return;
-    seen.add(context);
-    const tip = CARTO_TIPS[context];
+  function show(tip: CartoTip): void {
+    if (localStorage.getItem(STORAGE_KEY) === 'muted') return;
     if (face) face.src = `/carto-chan/${tip.expression}.svg`;
     if (text) text.textContent = tip.text;
     setOpen(true);
+  }
+
+  /** Consejos de contexto: una sola vez por visita. */
+  function say(context: CartoContext): void {
+    if (seen.has(context)) return;
+    seen.add(context);
+    show(CARTO_TIPS[context]);
   }
 
   function start(): void {
@@ -53,6 +58,8 @@
     root.classList.add('flex');
     setOpen(false);
     document.addEventListener('carto:say', (e) => say((e as CustomEvent<CartoContext>).detail));
+    // Comentarios al abrir un sitio: se muestran cada vez (si no está silenciada).
+    document.addEventListener('carto:tip', (e) => show((e as CustomEvent<CartoTip>).detail));
     close?.addEventListener('click', () => {
       setOpen(false);
       localStorage.setItem(STORAGE_KEY, 'muted');
