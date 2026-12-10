@@ -19,7 +19,15 @@ interface OsmElement {
   tags?: Record<string, string>;
 }
 
-const OVERPASS_URL = process.env['OVERPASS_URL'] ?? 'https://overpass-api.de/api/interpreter';
+/** Servidores Overpass, en orden de preferencia. OVERPASS_URL (si existe) va primero. */
+const OVERPASS_MIRRORS = [
+  process.env['OVERPASS_URL'],
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i);
+const ATTEMPTS_PER_MIRROR = 3;
+const REQUEST_TIMEOUT_MS = 6 * 60_000; // la consulta de toda España tarda varios minutos
 const DRY_RUN = process.argv.includes('--dry-run');
 const ATTRIBUTION = '© OpenStreetMap contributors';
 
@@ -37,6 +45,62 @@ area["ISO3166-1"="ES"][admin_level=2]->.es;
 );
 out center tags;
 `;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Errores transitorios en los que tiene sentido reintentar o cambiar de servidor. */
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+
+/**
+ * Descarga de Overpass con reintentos (backoff exponencial con jitter) y
+ * conmutación a servidores espejo. Respeta Retry-After en los 429.
+ */
+async function fetchOverpass(query: string): Promise<OsmElement[]> {
+  const errors: string[] = [];
+  for (const mirror of OVERPASS_MIRRORS) {
+    for (let attempt = 1; attempt <= ATTEMPTS_PER_MIRROR; attempt++) {
+      const host = new URL(mirror).host;
+      console.log(`Consultando Overpass en ${host} (intento ${attempt}/${ATTEMPTS_PER_MIRROR})…`);
+      try {
+        const res = await fetch(mirror, {
+          method: 'POST',
+          body: new URLSearchParams({ data: query }),
+          headers: { 'User-Agent': 'NipoMapa-importer/0.1' },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (res.ok) {
+          const body = (await res.json()) as { elements?: OsmElement[]; remark?: string };
+          // Overpass puede responder 200 con un "remark" de timeout y datos incompletos.
+          if (body.remark && /timed out|out of memory/i.test(body.remark)) throw new Error(`respuesta incompleta: ${body.remark}`);
+          if (!Array.isArray(body.elements)) throw new Error('respuesta sin "elements"');
+          return body.elements;
+        }
+        const msg = `${host}: HTTP ${res.status}`;
+        errors.push(msg);
+        if (!RETRYABLE_STATUS.has(res.status)) {
+          console.warn(`${msg} (no reintentable, paso al siguiente servidor)`);
+          break;
+        }
+        const retryAfter = Number(res.headers.get('Retry-After'));
+        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoff(attempt);
+        console.warn(`${msg}; reintento en ${Math.round(wait / 1000)} s`);
+        if (attempt < ATTEMPTS_PER_MIRROR) await sleep(wait);
+      } catch (err) {
+        const msg = `${host}: ${err instanceof Error ? err.message : String(err)}`;
+        errors.push(msg);
+        console.warn(`${msg}; reintento en ${Math.round(backoff(attempt) / 1000)} s`);
+        if (attempt < ATTEMPTS_PER_MIRROR) await sleep(backoff(attempt));
+      }
+    }
+  }
+  throw new Error(`Overpass falló en todos los servidores:\n  ${errors.join('\n  ')}`);
+}
+
+/** 10 s, 20 s, 40 s… (máx. 2 min) con ±20 % de jitter. */
+function backoff(attempt: number): number {
+  const base = Math.min(10_000 * 2 ** (attempt - 1), 120_000);
+  return Math.round(base * (0.8 + Math.random() * 0.4));
+}
 
 /** Devuelve el slug de categoría de NipoMapa para unas etiquetas OSM, o null si no encaja. */
 function categoryFor(tags: Record<string, string>): string | null {
@@ -85,10 +149,7 @@ async function main(): Promise<void> {
   if (catErr) throw catErr;
   const catId = new Map((cats as { id: number; slug: string }[]).map((c) => [c.slug, c.id]));
 
-  console.log('Consultando Overpass…');
-  const res = await fetch(OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: QUERY }), headers: { 'User-Agent': 'NipoMapa-importer/0.1' } });
-  if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
-  const { elements } = (await res.json()) as { elements: OsmElement[] };
+  const elements = await fetchOverpass(QUERY);
   console.log(`${elements.length} elementos recibidos`);
 
   const stats = { inserted: 0, updated: 0, skipped: 0 };

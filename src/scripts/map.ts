@@ -7,16 +7,12 @@ import {
   GeolocateControl,
   Map as MapLibreMap,
   NavigationControl,
-  setWorkerUrl,
   type ExpressionSpecification,
   type GeoJSONSource,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-// El worker se emite como asset propio y se registra explícitamente: así
-// funciona igual en `astro dev` y en el bundle de producción.
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
 import { cartoSay } from '../lib/carto-chan';
@@ -36,8 +32,6 @@ export interface MapOptions {
 }
 
 type PlacesCollection = FeatureCollection<Point, MapPointProps>;
-
-setWorkerUrl(workerUrl);
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const SPAIN_BOUNDS: [[number, number], [number, number]] = [[-9.6, 35.8], [4.5, 43.9]];
