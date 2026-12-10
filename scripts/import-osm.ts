@@ -31,17 +31,33 @@ const REQUEST_TIMEOUT_MS = 6 * 60_000; // la consulta de toda España tarda vari
 const DRY_RUN = process.argv.includes('--dry-run');
 const ATTRIBUTION = '© OpenStreetMap contributors';
 
+/** Nombre que delata relación con Japón (para etiquetas OSM genéricas). */
+const JP_NAME = 'jap[oó]n|japon[eé]s|japonesa|japan|nippon|nihon|washi|origami|kokeshi|matcha';
+
 const QUERY = `
 [out:json][timeout:300];
 area["ISO3166-1"="ES"][admin_level=2]->.es;
 (
+  // Gastronomía
   nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"japanese|sushi|ramen|udon|soba|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i](area.es);
+  nwr["shop"~"^(confectionery|pastry)$"]["cuisine"~"japanese",i](area.es);
+  nwr["shop"="tea"]["name"~"${JP_NAME}",i](area.es);
+  // Tiendas y Ocio
   nwr["shop"="anime"](area.es);
   nwr["shop"="books"]["books"~"comic|manga",i](area.es);
+  nwr["shop"="books"]["name"~"${JP_NAME}|manga",i](area.es);
   nwr["shop"~"^(supermarket|convenience)$"]["origin"~"asian|japanese",i](area.es);
+  nwr["shop"~"^(pottery|stationery|craft|gift|art)$"]["name"~"${JP_NAME}",i](area.es);
+  // Cultura y Tradición
+  nwr["sport"~"^(judo|aikido|kendo|karate|kyudo|iaido|jujitsu|sumo)$"](area.es);
+  nwr["tourism"~"^(museum|gallery)$"]["name"~"${JP_NAME}|oriental",i](area.es);
+  nwr["amenity"~"^(arts_centre|community_centre)$"]["name"~"${JP_NAME}",i](area.es);
+  nwr["club"]["name"~"${JP_NAME}",i](area.es);
+  // Jardines y Naturaleza
   nwr["leisure"="garden"]["garden:style"="japanese"](area.es);
+  nwr["leisure"="park"]["name"~"${JP_NAME}",i](area.es);
+  // Instituciones
   nwr["office"="diplomatic"]["country"="JP"](area.es);
-  nwr["sport"~"^(judo|aikido|kendo|karate|kyudo|iaido)$"](area.es);
 );
 out center tags;
 `;
@@ -102,19 +118,42 @@ function backoff(attempt: number): number {
   return Math.round(base * (0.8 + Math.random() * 0.4));
 }
 
-/** Devuelve el slug de categoría de NipoMapa para unas etiquetas OSM, o null si no encaja. */
+/**
+ * Devuelve la subcategoría de NipoMapa para unas etiquetas OSM, o null si no encaja.
+ * ESPEJO de public.osm_category_slug() (supabase/migrations/20261210230000_taxonomia_5_ramas.sql):
+ * cualquier cambio aquí debe hacerse también allí, en el mismo orden.
+ */
 function categoryFor(tags: Record<string, string>): string | null {
-  const cuisine = (tags['cuisine'] ?? '').toLowerCase();
-  if (tags['office'] === 'diplomatic') return 'embajada-consulados';
-  if (tags['leisure'] === 'garden') return 'jardines-japoneses';
-  if (tags['shop'] === 'anime' || tags['shop'] === 'books') return 'manga-anime';
-  if (tags['shop'] === 'supermarket' || tags['shop'] === 'convenience') return 'supermercados-asiaticos';
-  if (tags['sport']) return 'artes-marciales';
-  if (tags['amenity'] === 'cafe') return 'cafeterias-matcha';
-  if (/ramen|udon|soba/.test(cuisine)) return 'ramen';
-  if (/sushi/.test(cuisine)) return 'sushi';
-  if (/izakaya|yakitori/.test(cuisine)) return 'izakayas';
-  if (/japanese/.test(cuisine)) return 'restaurantes-japoneses';
+  const t = (k: string) => tags[k] ?? '';
+  const amenity = t('amenity');
+  const shop = t('shop');
+  const leisure = t('leisure');
+  const cuisine = t('cuisine').toLowerCase();
+
+  // Instituciones
+  if (t('office') === 'diplomatic') return 'embajada-consulados';
+  // Jardines y Naturaleza
+  if (leisure === 'garden') return 'jardines-japoneses';
+  if (leisure === 'park') return 'parques';
+  // Cultura y Tradición
+  if (tags['sport'] !== undefined || leisure === 'dojo' || leisure === 'sports_centre' || amenity === 'dojo') return 'artes-marciales';
+  if (t('tourism') === 'museum' || t('tourism') === 'gallery') return 'museos';
+  if (['arts_centre', 'community_centre', 'cultural_centre'].includes(amenity)) return 'centros-culturales';
+  if (tags['club'] !== undefined || ['association', 'ngo', 'foundation'].includes(t('office'))) return 'asociaciones';
+  // Tiendas y Ocio
+  if (shop === 'anime') return 'manga-anime';
+  if (shop === 'books') return /comic|manga/i.test(t('books')) ? 'manga-anime' : 'librerias';
+  if (['supermarket', 'convenience', 'grocery', 'food'].includes(shop)) return 'supermercados-asiaticos';
+  if (['pottery', 'stationery', 'craft', 'gift', 'art', 'houseware'].includes(shop)) return 'ceramica-papeleria';
+  // Gastronomía
+  if (['restaurant', 'fast_food', 'cafe', 'ice_cream'].includes(amenity) || ['confectionery', 'pastry', 'bakery', 'tea'].includes(shop)) {
+    if (['confectionery', 'pastry', 'bakery'].includes(shop)) return 'pastelerias-japonesas';
+    if (amenity === 'cafe' || shop === 'tea') return 'cafeterias-matcha';
+    if (/ramen|udon|soba|noodle/.test(cuisine)) return 'ramen';
+    if (/sushi/.test(cuisine)) return 'sushi';
+    if (/izakaya|yakitori/.test(cuisine)) return 'izakayas';
+    return 'restaurantes-japoneses';
+  }
   return null;
 }
 
@@ -182,13 +221,18 @@ async function main(): Promise<void> {
     let placeId: string;
     if (existing) {
       const locked = new Set(existing.places?.locked_fields ?? []);
-      const patch = Object.fromEntries(Object.entries(fields).filter(([k, v]) => !locked.has(k) && v !== null));
+      const patch: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([k, v]) => !locked.has(k) && v !== null));
+      if (!locked.has('primary_category_id')) patch['primary_category_id'] = categoryId;
       const { error } = await db.from('places').update(patch).eq('id', existing.place_id);
       if (error) {
         console.warn(externalId, error.message);
         continue;
       }
       placeId = existing.place_id;
+      if (patch['primary_category_id'] !== undefined) {
+        await db.from('place_categories').delete().eq('place_id', placeId).neq('category_id', categoryId);
+        await db.from('place_categories').upsert({ place_id: placeId, category_id: categoryId }, { ignoreDuplicates: true });
+      }
       stats.updated++;
     } else {
       const base = slugify(fields.name ?? '') || 'sitio';

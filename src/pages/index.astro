@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CartoChan from '../components/CartoChan.astro';
 import { publicClient } from '../lib/supabase';
-import { loadCategories, rootEmoji } from '../lib/categories';
+import { loadCategories } from '../lib/categories';
 import { websiteJsonLd } from '../lib/seo';
 import { cache } from '../lib/http';
 import type { MapCategory } from '../scripts/map';
@@ -48,12 +48,13 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       <nav id="filters" aria-label="Filtrar por categoría"
         class="pointer-events-auto -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
         <button type="button" data-cat="" aria-pressed={initialFilter === null ? 'true' : 'false'} class="chip">
-          <span aria-hidden="true">🗾</span> Todos
+          Todos
         </button>
         {/* Ocultas hasta saber que tienen al menos 1 lugar publicado (ver script). */}
         {tree.roots.map((root) => (
           <button type="button" data-cat={root.slug} hidden aria-pressed={initialFilter === root.slug ? 'true' : 'false'} class="chip">
-            <span aria-hidden="true">{rootEmoji(root.slug)}</span> {root.name_es}
+            <span class="inline-block size-2 rounded-full" style={`background:${root.color ?? '#1c1c1c'}`} aria-hidden="true"></span>
+            {root.name_es}
           </button>
         ))}
       </nav>

@@ -9,7 +9,7 @@ import type { FeaturedType, Place, PlaceOperational, PublishStatus } from '../..
 export const prerender = false;
 
 /** Campos que una reimportación de OSM/Overture podría sobrescribir. */
-const IMPORTABLE = ['name', 'location', 'address_street', 'address_postcode', 'phone', 'website', 'opening_hours', 'wikidata_qid'] as const;
+const IMPORTABLE = ['name', 'primary_category_id', 'location', 'address_street', 'address_postcode', 'phone', 'website', 'opening_hours', 'wikidata_qid'] as const;
 const STATUSES: PublishStatus[] = ['draft', 'published', 'archived'];
 const OPERATIONAL: PlaceOperational[] = ['open', 'temporarily_closed', 'permanently_closed'];
 const FEATURED: FeaturedType[] = ['editorial', 'sponsored'];

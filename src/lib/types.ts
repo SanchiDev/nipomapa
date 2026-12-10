@@ -85,6 +85,7 @@ export interface MapPointProps {
   /** slug */ s: string;
   /** nombre */ n: string;
   /** slug de categoría */ c: string;
+  /** slug de la rama principal (calculado en la base) */ r?: string;
   /** destacado: 'e' editorial · 's' patrocinado */ f?: 'e' | 's';
   /** verificado */ v?: 1;
   /** no abierto (cerrado temporalmente) */ x?: 1;

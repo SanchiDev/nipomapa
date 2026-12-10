@@ -118,14 +118,17 @@ export async function createMap({ container, categories, onSelect, initialFilter
     return (await res.json()) as PlacesCollection;
   });
 
-  /** Categoría principal de un punto (las subcategorías se agrupan en su raíz). */
-  const rootSlug = (c: string): string => rootOf.get(c) ?? c;
+  /**
+   * Rama principal de un punto. La base la envía en 'r'; si faltara (API antigua),
+   * se deduce de la jerarquía de categorías.
+   */
+  const rootOfPoint = (p: MapPointProps): string => p.r ?? rootOf.get(p.c) ?? p.c;
 
   /** Filtra por categoría principal: incluye todas sus subcategorías. */
   function filtered(): PlacesCollection {
     if (!activeFilter) return all;
-    const f = rootSlug(activeFilter);
-    return { ...all, features: all.features.filter((ft) => rootSlug(ft.properties.c) === f) };
+    const f = rootOf.get(activeFilter) ?? activeFilter;
+    return { ...all, features: all.features.filter((ft) => rootOfPoint(ft.properties) === f) };
   }
 
   let resolveCounts: (counts: Map<string, number>) => void = () => undefined;
@@ -144,7 +147,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     all = await dataPromise;
     const byRoot = new Map<string, number>();
     for (const ft of all.features) {
-      const r = rootSlug(ft.properties.c);
+      const r = rootOfPoint(ft.properties);
       byRoot.set(r, (byRoot.get(r) ?? 0) + 1);
     }
     resolveCounts(byRoot);

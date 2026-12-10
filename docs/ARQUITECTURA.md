@@ -23,6 +23,10 @@ Decisiones fijas: procedencia por registro (`place_sources`) desde el primer dí
 | Reseñas | Futuro, mismo modelo que sugerencias | Tabla `reviews` moderada + caché `rating_avg` / `rating_count` |
 | URL de ficha | `/sitio/[slug]` | Redirecciones 301 automáticas |
 
+## Taxonomía (10/12/2026)
+
+Cinco ramas: **Gastronomía** (restaurantes, ramen, sushi, izakayas, cafeterías matcha, pastelerías) · **Tiendas y Ocio** (manga/anime, supermercados asiáticos, librerías, cerámica/papelería) · **Cultura y Tradición** (museos, centros culturales, asociaciones, dojos) · **Jardines y Naturaleza** (jardines japoneses, parques) · **Instituciones** (embajada y consulados). Migración: `supabase/migrations/20261210230000_taxonomia_5_ramas.sql`. El clasificador OSM existe en SQL (`public.osm_category_slug`) y en `scripts/import-osm.ts`: deben cambiar juntos.
+
 ## Auditoría
 
 ### Astro en Cloudflare Workers

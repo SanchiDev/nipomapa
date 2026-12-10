@@ -36,12 +36,18 @@ export const PLACE_TIPS: Record<string, CartoTip> = {
   'supermercados-asiaticos': { expression: 'saludo', text: 'Ideal para buscar miso, kombu, panko o arroz japonés para cocinar en casa.' },
   'jardines-japoneses': { expression: 'pensativa', text: 'En un jardín japonés todo invita a ir despacio. Fíjate en las piedras y el agua.' },
   'artes-marciales': { expression: 'sorprendida', text: 'Muchos dojos ofrecen una clase de prueba. ¡Pregunta antes de ir!' },
+  librerias: { expression: 'saludo', text: 'Busca la sección de literatura japonesa: Murakami, Kawabata o Banana Yoshimoto.' },
+  'ceramica-papeleria': { expression: 'alegre', text: 'Papel washi, cerámica, furoshiki… perfecto para un regalo con encanto.' },
+  museos: { expression: 'pensativa', text: 'Revisa si tienen piezas japonesas en exposición permanente o temporal.' },
+  'centros-culturales': { expression: 'saludo', text: 'Suelen ofrecer clases de japonés, caligrafía o ikebana. ¡Pregunta!' },
+  asociaciones: { expression: 'saludo', text: 'Las asociaciones organizan quedadas, festivales y actividades abiertas.' },
+  parques: { expression: 'pensativa', text: 'Un rincón verde para pasear. En primavera, atenta a la floración.' },
   'embajada-consulados': { expression: 'pensativa', text: 'Para trámites consulares suele hacer falta cita previa. Revisa su web.' },
   gastronomia: { expression: 'alegre', text: '¡Itadakimasu! Si puedes, reserva: los sitios pequeños se llenan rápido.' },
   tiendas: { expression: 'saludo', text: 'Comprueba el horario antes de ir: muchas tiendas cierran a mediodía.' },
   cultura: { expression: 'pensativa', text: 'Mira su agenda: a menudo organizan talleres, charlas o exposiciones.' },
   naturaleza: { expression: 'pensativa', text: 'Un buen sitio para un paseo tranquilo. En primavera puede haber floración.' },
-  oficial: { expression: 'pensativa', text: 'Organismo oficial: consulta su web para horarios y citas.' },
+  instituciones: { expression: 'pensativa', text: 'Institución oficial: consulta su web para horarios y cita previa.' },
 };
 
 /** Hace que Carto-chan comente el sitio abierto (se repite en cada apertura). */
