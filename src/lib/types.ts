@@ -86,6 +86,8 @@ export interface MapPointProps {
   /** nombre */ n: string;
   /** slug de categoría */ c: string;
   /** slug de la rama principal (calculado en la base) */ r?: string;
+  /** municipio (o addr:city de OSM) */ m?: string;
+  /** dirección (calle y número) */ a?: string;
   /** destacado: 'e' editorial · 's' patrocinado */ f?: 'e' | 's';
   /** verificado */ v?: 1;
   /** no abierto (cerrado temporalmente) */ x?: 1;

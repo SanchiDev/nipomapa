@@ -18,6 +18,29 @@ import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
 import { cartoSay } from '../lib/carto-chan';
 
+/** Resultado del buscador (ya ordenado por proximidad). */
+export interface SearchResult {
+  props: MapPointProps;
+  lngLat: [number, number];
+  inView: boolean;
+  /** Distancia aproximada al centro del mapa, en km. */
+  km: number;
+}
+
+/** Minúsculas y sin tildes, para comparar texto. */
+export function normalize(text: string): string {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+}
+
+/** Distancia haversine en km. */
+function haversineKm([lng1, lat1]: [number, number], [lng2, lat2]: [number, number]): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+
 export interface MapCategory {
   slug: string;
   name: string;
@@ -92,6 +115,11 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const clusterColor = (filter: string | null): string => (filter ? rootColors.get(rootOf.get(filter) ?? filter) ?? INK : INK);
   let all: PlacesCollection = { type: 'FeatureCollection', features: [] };
   let activeFilter = initialFilter;
+  /** Texto del buscador ya normalizado ('' = sin búsqueda). */
+  let activeQuery = '';
+  const nameOf = new Map(categories.map((c) => [c.slug, c.name]));
+  /** Texto indexable por slug: nombre, ciudad, dirección, subcategoría y rama. */
+  const haystack = new Map<string, string>();
 
   const map = new MapLibreMap({
     container,
@@ -130,11 +158,16 @@ export async function createMap({ container, categories, onSelect, initialFilter
    */
   const rootOfPoint = (p: MapPointProps): string => p.r ?? rootOf.get(p.c) ?? p.c;
 
-  /** Filtra por categoría principal: incluye todas sus subcategorías. */
+  const matchesQuery = (p: MapPointProps): boolean => !activeQuery || (haystack.get(p.s) ?? '').includes(activeQuery);
+
+  /** Filtra por categoría principal (con sus subcategorías) y por el texto del buscador. */
   function filtered(): PlacesCollection {
-    if (!activeFilter) return all;
-    const f = rootOf.get(activeFilter) ?? activeFilter;
-    return { ...all, features: all.features.filter((ft) => rootOfPoint(ft.properties) === f) };
+    const f = activeFilter ? rootOf.get(activeFilter) ?? activeFilter : null;
+    if (!f && !activeQuery) return all;
+    return {
+      ...all,
+      features: all.features.filter((ft) => (!f || rootOfPoint(ft.properties) === f) && matchesQuery(ft.properties)),
+    };
   }
 
   let resolveCounts: (counts: Map<string, number>) => void = () => undefined;
@@ -147,13 +180,17 @@ export async function createMap({ container, categories, onSelect, initialFilter
     source.setData(data);
     container.dataset['visible'] = String(data.features.length);
     if (map.getLayer('clusters')) map.setPaintProperty('clusters', 'circle-color', clusterColor(activeFilter));
-    if (activeFilter && data.features.length === 0) cartoSay('map:empty');
+    if (activeFilter && !activeQuery && data.features.length === 0) cartoSay('map:empty');
   }
 
   map.on('load', async () => {
     all = await dataPromise;
     // Garantiza 'r' en todos los puntos (API antigua sin 'r': se deduce de la jerarquía).
-    for (const ft of all.features) ft.properties.r ??= rootOf.get(ft.properties.c) ?? ft.properties.c;
+    for (const ft of all.features) {
+      const p = ft.properties;
+      p.r ??= rootOf.get(p.c) ?? p.c;
+      haystack.set(p.s, normalize([p.n, p.m, p.a, nameOf.get(p.c), nameOf.get(p.r)].filter(Boolean).join(' · ')));
+    }
     const byRoot = new Map<string, number>();
     for (const ft of all.features) {
       const r = rootOfPoint(ft.properties);
@@ -262,15 +299,30 @@ export async function createMap({ container, categories, onSelect, initialFilter
       activeFilter = slug;
       refresh();
     },
-    /** Busca por nombre (sin tildes) en los puntos ya cargados y centra el primero. */
-    search(query: string): MapPointProps | null {
-      const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-      const q = norm(query.trim());
-      if (q.length < 2) return null;
-      const hit = all.features.find((f) => norm(f.properties.n).includes(q));
-      if (!hit) return null;
-      map.flyTo({ center: hit.geometry.coordinates as [number, number], zoom: 15 });
-      return hit.properties;
+    /**
+     * Filtra los marcadores por texto en tiempo real SIN mover la cámara y devuelve
+     * las coincidencias: primero las visibles en pantalla, luego por cercanía al centro.
+     */
+    search(query: string, limit = 30): { results: SearchResult[]; total: number } {
+      activeQuery = normalize(query);
+      refresh();
+      if (!activeQuery) return { results: [], total: 0 };
+      const bounds = map.getBounds();
+      const center = map.getCenter().toArray() as [number, number];
+      const matches = filtered().features.map((ft): SearchResult => {
+        const lngLat = ft.geometry.coordinates as [number, number];
+        return { props: ft.properties, lngLat, inView: bounds.contains(lngLat), km: haversineKm(center, lngLat) };
+      });
+      matches.sort((a, b) => Number(b.inView) - Number(a.inView) || a.km - b.km);
+      return { results: matches.slice(0, limit), total: matches.length };
+    },
+    /** Vuela a un lugar (sólo tras elegirlo el usuario). */
+    focus(lngLat: [number, number]): void {
+      map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4 });
+    },
+    /** Avisa cuando el usuario termina de mover el mapa (para reordenar resultados). */
+    onMoveEnd(fn: () => void): void {
+      map.on('moveend', fn);
     },
   };
 }

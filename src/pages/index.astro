@@ -39,10 +39,19 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         <a href="/" class="shrink-0 rounded-full bg-white px-3 py-2 font-serif text-lg shadow-md">
           <span class="text-beni">●</span><span class="ml-1 hidden sm:inline">NipoMapa</span>
         </a>
-        <form id="search" class="flex min-w-0 flex-1 items-center rounded-full bg-white shadow-md sm:max-w-sm" role="search">
+        <form id="search" class="relative flex min-w-0 flex-1 items-center rounded-full bg-white shadow-md sm:max-w-sm" role="search">
           <label for="q" class="sr-only">Buscar un sitio</label>
-          <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, jardín…" autocomplete="off"
-            class="w-full rounded-full bg-transparent px-4 py-2 text-sm outline-none" />
+          <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, ciudad…" autocomplete="off" spellcheck="false"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
+            class="w-full rounded-full bg-transparent py-2 pr-10 pl-4 text-sm outline-none [&::-webkit-search-cancel-button]:appearance-none" />
+          <button type="button" id="q-clear" hidden aria-label="Borrar búsqueda"
+            class="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-full text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-sumi">×</button>
+          <div id="search-panel" hidden
+            class="absolute inset-x-0 top-full mt-2 overflow-hidden rounded-2xl border border-sumi/10 bg-white shadow-xl">
+            <p id="search-status" class="border-b border-sumi/5 px-4 py-2 text-xs text-sumi/60" aria-live="polite"></p>
+            <ul id="search-results" role="listbox" aria-label="Resultados de búsqueda"
+              class="max-h-[min(60dvh,22rem)] overflow-y-auto overscroll-contain py-1"></ul>
+          </div>
         </form>
       </div>
       <nav id="filters" aria-label="Filtrar por categoría"
@@ -103,7 +112,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 </style>
 
 <script>
-  import type { MapCategory } from '../scripts/map';
+  import type { MapCategory, SearchResult } from '../scripts/map';
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
     categories: MapCategory[];
@@ -149,11 +158,127 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       if (config.initialFilter && !counts.get(config.initialFilter)) select(null);
     });
 
-    document.getElementById('search')?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const input = document.getElementById('q') as HTMLInputElement | null;
-      const hit = map.search(input?.value ?? '');
-      if (hit) showQuick(hit.s);
-    });
+    // --- Buscador: filtra en tiempo real, nunca mueve la cámara al escribir ---------
+    const form = document.getElementById('search') as HTMLFormElement | null;
+    const input = document.getElementById('q') as HTMLInputElement | null;
+    const clear = document.getElementById('q-clear') as HTMLButtonElement | null;
+    const panel = document.getElementById('search-panel');
+    const status = document.getElementById('search-status');
+    const list = document.getElementById('search-results');
+    const catBySlug = new Map(config.categories.map((c) => [c.slug, c]));
+
+    if (form && input && clear && panel && status && list) {
+      let results: SearchResult[] = [];
+      let active = -1;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const setOpen = (open: boolean): void => {
+        panel.hidden = !open;
+        input.setAttribute('aria-expanded', String(open));
+        if (!open) setActive(-1);
+      };
+
+      function setActive(index: number): void {
+        active = index;
+        list!.querySelectorAll<HTMLElement>('[role=option]').forEach((el, i) => {
+          const on = i === index;
+          el.setAttribute('aria-selected', String(on));
+          if (on) el.scrollIntoView({ block: 'nearest' });
+        });
+        if (index >= 0) input!.setAttribute('aria-activedescendant', `sr-${index}`);
+        else input!.removeAttribute('aria-activedescendant');
+      }
+
+      function render(): void {
+        const query = input!.value;
+        clear!.hidden = query === '';
+        const { results: found, total } = map.search(query);
+        results = found;
+        if (!query.trim()) return setOpen(false);
+        status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · ${found.length} más cercanos` : ''}`;
+        list!.replaceChildren(...found.map((r, i) => {
+          const cat = catBySlug.get(r.props.c);
+          const root = catBySlug.get(r.props.r ?? cat?.root ?? '');
+          const li = document.createElement('li');
+          li.id = `sr-${i}`;
+          li.setAttribute('role', 'option');
+          li.setAttribute('aria-selected', 'false');
+          li.dataset['index'] = String(i);
+          li.className = 'flex cursor-pointer flex-col gap-0.5 px-4 py-2 hover:bg-sumi/5 aria-selected:bg-sumi/5';
+          const name = document.createElement('span');
+          name.className = 'truncate text-sm font-medium text-sumi';
+          name.textContent = r.props.n;
+          const meta = document.createElement('span');
+          meta.className = 'flex min-w-0 items-center gap-1.5 text-xs text-sumi/60';
+          const dot = document.createElement('span');
+          dot.className = 'inline-block size-2 shrink-0 rounded-full';
+          dot.style.background = root?.color ?? cat?.color ?? '#1c1c1c';
+          dot.setAttribute('aria-hidden', 'true');
+          const text = document.createElement('span');
+          text.className = 'truncate';
+          text.textContent = [cat?.name ?? root?.name, r.props.m].filter(Boolean).join(' · ');
+          meta.append(dot, text);
+          li.append(name, meta);
+          return li;
+        }));
+        setOpen(true);
+        setActive(-1);
+      }
+
+      function choose(index: number): void {
+        const r = results[index];
+        if (!r) return;
+        setOpen(false);
+        input!.blur();
+        map.focus(r.lngLat);
+        showQuick(r.props.s);
+      }
+
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(render, 120);
+      });
+      input.addEventListener('focus', () => {
+        if (input.value.trim()) setOpen(true);
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (!panel.hidden) setOpen(false);
+          else if (input.value) clear.click();
+          e.preventDefault();
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          if (panel.hidden || results.length === 0) return;
+          e.preventDefault();
+          const step = e.key === 'ArrowDown' ? 1 : -1;
+          setActive((active + step + results.length) % results.length);
+        }
+      });
+      // Enter sólo abre el resultado resaltado (o el primero); nunca salta solo al escribir.
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        clearTimeout(timer);
+        if (panel.hidden) render();
+        else choose(active >= 0 ? active : 0);
+      });
+      // pointerdown + preventDefault: el input no pierde el foco antes del clic.
+      list.addEventListener('pointerdown', (e) => e.preventDefault());
+      list.addEventListener('click', (e) => {
+        const li = (e.target as HTMLElement).closest<HTMLElement>('[role=option]');
+        if (li) choose(Number(li.dataset['index']));
+      });
+      clear.addEventListener('click', () => {
+        clearTimeout(timer);
+        input.value = '';
+        render();
+        input.focus();
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if (!form.contains(e.target as Node)) setOpen(false);
+      });
+      // Si el usuario mueve el mapa con resultados abiertos, se reordenan por cercanía.
+      map.onMoveEnd(() => {
+        if (!panel.hidden && input.value.trim()) render();
+      });
+    }
   }
 </script>
