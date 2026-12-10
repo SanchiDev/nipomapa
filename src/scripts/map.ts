@@ -118,25 +118,41 @@ export async function createMap({ container, categories, onSelect, initialFilter
     return (await res.json()) as PlacesCollection;
   });
 
+  /** Categoría principal de un punto (las subcategorías se agrupan en su raíz). */
+  const rootSlug = (c: string): string => rootOf.get(c) ?? c;
+
+  /** Filtra por categoría principal: incluye todas sus subcategorías. */
   function filtered(): PlacesCollection {
     if (!activeFilter) return all;
-    const f = activeFilter;
-    return { ...all, features: all.features.filter((ft) => ft.properties.c === f || rootOf.get(ft.properties.c) === f) };
+    const f = rootSlug(activeFilter);
+    return { ...all, features: all.features.filter((ft) => rootSlug(ft.properties.c) === f) };
   }
+
+  let resolveCounts: (counts: Map<string, number>) => void = () => undefined;
+  const counts = new Promise<Map<string, number>>((resolve) => (resolveCounts = resolve));
 
   function refresh(): void {
     const source = map.getSource<GeoJSONSource>('places');
     if (!source) return;
     const data = filtered();
     source.setData(data);
+    container.dataset['visible'] = String(data.features.length);
     if (activeFilter && data.features.length === 0) cartoSay('map:empty');
   }
 
   map.on('load', async () => {
     all = await dataPromise;
+    const byRoot = new Map<string, number>();
+    for (const ft of all.features) {
+      const r = rootSlug(ft.properties.c);
+      byRoot.set(r, (byRoot.get(r) ?? 0) + 1);
+    }
+    resolveCounts(byRoot);
+    const initial = filtered();
+    container.dataset['visible'] = String(initial.features.length);
     map.addSource('places', {
       type: 'geojson',
-      data: filtered(),
+      data: initial,
       cluster: true,
       clusterRadius: 48,
       clusterMaxZoom: 14,
@@ -227,6 +243,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   });
 
   return {
+    /** Nº de lugares publicados por categoría principal (cuando llegan los datos). */
+    counts,
     setFilter(slug: string | null): void {
       activeFilter = slug;
       refresh();

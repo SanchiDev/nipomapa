@@ -32,3 +32,20 @@ export async function loadCategories(db: SupabaseClient): Promise<CategoryTree> 
   }
   return { all, roots: all.filter((c) => c.parent_id === null), bySlug, byId, rootSlugOf };
 }
+
+/**
+ * Emoji de cada categoría principal (barra de filtros).
+ * Provisional en código hasta aprobar la columna categories.emoji.
+ */
+export const ROOT_EMOJI: Record<string, string> = {
+  gastronomia: '🍜',
+  tiendas: '🛍️',
+  cultura: '⛩️',
+  'artes-marciales': '🥋',
+  naturaleza: '🌸',
+  oficial: '🏛️',
+};
+
+export function rootEmoji(slug: string): string {
+  return ROOT_EMOJI[slug] ?? '📍';
+}
