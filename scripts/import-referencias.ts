@@ -2,8 +2,10 @@
  * Alta/actualización de los espacios culturales de referencia (scripts/data/referencias-cultura.ts).
  *
  * Se ejecuta en Node, NUNCA en el Worker:
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run import:referencias [-- --dry-run]
+ *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run import:referencias [-- --dry-run] [--nominatim]
  *
+ * - Coordenadas de OSM vía Overpass; si Overpass falla (o con --nominatim), vía Nominatim
+ *   (el buscador oficial de OSM: mismos datos, 1 petición por segundo como pide su política).
  * - Las coordenadas salen de OpenStreetMap (Overpass): nunca se escriben a mano.
  * - Idempotente. Clave: place_sources (manual, 'referencia/<key>'). Si el sitio ya existe
  *   (importado de OSM o dado de alta a mano a < 60 m con el mismo nombre), se completa
@@ -17,6 +19,8 @@ import { ATTRIBUTION, fetchOverpass, findDuplicate, normName, type OsmElement } 
 import { REFERENCIAS, type Referencia } from './data/referencias-cultura.ts';
 
 const DRY_RUN = process.argv.includes('--dry-run');
+/** --nominatim: no intenta Overpass (p. ej. si está caído) y busca directamente en Nominatim. */
+const ONLY_NOMINATIM = process.argv.includes('--nominatim');
 /** Elementos que comparten nombre pero no son el sitio (calles, paradas, rutas…). */
 const NOT_A_PLACE = ['highway', 'public_transport', 'railway', 'route', 'boundary', 'waterway'];
 
@@ -55,8 +59,61 @@ function score(ref: Referencia, el: OsmElement): number | null {
   return s;
 }
 
+interface NominatimHit {
+  osm_type: 'node' | 'way' | 'relation';
+  osm_id: number;
+  lat: string;
+  lon: string;
+  category: string;
+  type: string;
+  name?: string;
+  address?: Record<string, string>;
+  extratags?: Record<string, string> | null;
+}
+
+/** Busca en Nominatim por nombre y, si no hay nada, por dirección. */
+async function fetchNominatim(ref: Referencia): Promise<OsmElement[]> {
+  const clean = (t: string) => t.replace(/\s*\(.*?\)/g, '').split(',')[0]!.trim();
+  const queries = [`${clean(ref.name)}, ${ref.ciudad}`];
+  if (ref.address_street) queries.push(`${clean(ref.address_street)}, ${ref.address_postcode ?? ''} ${ref.ciudad}`);
+  for (const q of queries) {
+    const url = new URL('https://nominatim.openstreetmap.org/search');
+    url.search = new URLSearchParams({ q, format: 'jsonv2', countrycodes: 'es', limit: '10', addressdetails: '1', extratags: '1' }).toString();
+    const res = await fetch(url, { headers: { 'User-Agent': 'NipoMapa-importer/0.1', 'Accept-Language': 'es' }, signal: AbortSignal.timeout(30_000) });
+    await sleep(1100);
+    if (!res.ok) throw new Error(`Nominatim: HTTP ${res.status}`);
+    const hits = (await res.json()) as NominatimHit[];
+    if (hits.length) {
+      return hits.map((h) => ({
+        type: h.osm_type,
+        id: h.osm_id,
+        lat: Number(h.lat),
+        lon: Number(h.lon),
+        tags: {
+          ...(h.extratags ?? {}),
+          [h.category]: h.type,
+          ...(h.name ? { name: h.name } : {}),
+          ...(h.address?.['road'] ? { 'addr:street': h.address['road'] } : {}),
+        },
+      }));
+    }
+  }
+  return [];
+}
+
+async function candidates(ref: Referencia): Promise<OsmElement[]> {
+  if (!ONLY_NOMINATIM) {
+    try {
+      return await fetchOverpass(query(ref));
+    } catch (err) {
+      console.warn(`Overpass no responde (${err instanceof Error ? err.message.split('\n')[0] : err}); pruebo con Nominatim.`);
+    }
+  }
+  return fetchNominatim(ref);
+}
+
 async function locate(ref: Referencia): Promise<OsmElement | null> {
-  const elements = await fetchOverpass(query(ref));
+  const elements = await candidates(ref);
   const ranked = elements
     .map((el) => ({ el, s: score(ref, el) }))
     .filter((c): c is { el: OsmElement; s: number } => c.s !== null)

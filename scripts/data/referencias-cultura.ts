@@ -14,6 +14,8 @@ export interface Referencia {
   category: 'centros-culturales' | 'artes-marciales' | 'jardines-japoneses' | 'parques';
   /** Municipio (regex sobre el nombre del límite administrativo de OSM, admin_level 8). */
   municipio: string;
+  /** Municipio en texto, para buscar en Nominatim si Overpass no responde. */
+  ciudad: string;
   /** Regex del nombre en OSM. */
   match: string;
   /** Calle esperada: si OSM tiene addr:street y no coincide, el candidato se descarta. */
@@ -35,6 +37,7 @@ export const REFERENCIAS: Referencia[] = [
     name_ja: '国際交流基金マドリード日本文化センター',
     category: 'centros-culturales',
     municipio: '^Madrid$',
+    ciudad: 'Madrid',
     match: 'Fundaci[oó]n Jap[oó]n|Japan Foundation|Palacio de Ca[ñn]ete',
     street: 'Mayor',
     address_street: 'Calle Mayor 69 (Palacio de Cañete), 2.ª planta',
@@ -48,6 +51,7 @@ export const REFERENCIAS: Referencia[] = [
     name: 'Casa Asia Madrid',
     category: 'centros-culturales',
     municipio: '^Madrid$',
+    ciudad: 'Madrid',
     match: 'Casa [AÀ]s[ií]a|Palacio de Ca[ñn]ete',
     street: 'Mayor',
     address_street: 'Calle Mayor 69 (Palacio de Cañete)',
@@ -61,6 +65,7 @@ export const REFERENCIAS: Referencia[] = [
     name: 'Casa Asia Barcelona',
     category: 'centros-culturales',
     municipio: '^Barcelona$',
+    ciudad: 'Barcelona',
     // Sede actual (provisional) en la antigua capilla de la Casa dels Infants Orfes, en el Raval.
     match: 'Casa [AÀ]s[ií]a|Infants Orfes|Miseric[oò]rdia',
     street: 'Elisabets',
@@ -75,6 +80,7 @@ export const REFERENCIAS: Referencia[] = [
     name: 'Centro Cultural Hispano Japonés (Universidad de Salamanca)',
     category: 'centros-culturales',
     municipio: '^Salamanca$',
+    ciudad: 'Salamanca',
     match: 'Hispano.?Japon|San Boal',
     street: 'San Boal',
     address_street: 'Plaza de San Boal 11-13 (Palacio de San Boal)',
@@ -88,6 +94,7 @@ export const REFERENCIAS: Referencia[] = [
     name: 'Jardín Japonés de Alcobendas',
     category: 'jardines-japoneses',
     municipio: '^Alcobendas$',
+    ciudad: 'Alcobendas',
     match: 'Jard[ií]n Japon[eé]s',
     summary_es: 'Jardín de estilo japonés con estanques, puentes y pabellones.',
     fuente: 'OpenStreetMap',
@@ -97,6 +104,7 @@ export const REFERENCIAS: Referencia[] = [
     name: 'Parque de Yamaguchi',
     category: 'jardines-japoneses',
     municipio: '^Pamplona',
+    ciudad: 'Pamplona',
     match: 'Yamaguchi',
     address_street: 'Avenida de Barañáin 23',
     address_postcode: '31008',
