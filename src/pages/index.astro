@@ -161,7 +161,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 <script>
   import type { MapCategory, SearchResult } from '../scripts/map';
   import { provinceNamesOf } from '../lib/provinces';
-  import { CARTO_SURPRISE_EVENT, cartoPresent, cartoSay, cartoTip } from '../lib/carto-chan';
+  import { CARTO_SURPRISE_EVENT, cartoPresent, cartoRecover, cartoSay, cartoTip } from '../lib/carto-chan';
   import { SURPRISE_EMPTY } from '../data/cartoChanMessages';
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
@@ -209,6 +209,8 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       const root = slug ? (rootOfSlug.get(slug) ?? slug) : null;
       for (const b of chips()) b.setAttribute('aria-pressed', String((b.dataset['cat'] || null) === root));
       updateSubfilters(root, slug);
+      // Antes de filtrar: si la nueva categoría queda vacía, map:empty tendrá la última palabra.
+      cartoRecover();
       map.setFilter(slug);
       const url = new URL(location.href);
       if (slug) url.searchParams.set('categoria', slug);
@@ -281,8 +283,12 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         clear!.hidden = query === '';
         const { results: found, total } = map.search(query);
         results = found;
-        if (!query.trim()) return setOpen(false);
+        if (!query.trim()) {
+          cartoRecover(); // buscador limpio (X, Escape o categoría): fuera el aviso de «sin resultados»
+          return setOpen(false);
+        }
         if (total === 0) cartoSay('search:empty');
+        else cartoRecover();
         const area = total > 0 ? map.areaFor(query) : null;
         status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · ${found.length} más cercanos` : ''}`;
         // Con una ciudad o provincia, Enter encuadra todos sus sitios.

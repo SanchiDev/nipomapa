@@ -75,6 +75,9 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   const surprise = document.getElementById('carto-surprise');
   const seen = new Set<CartoContext>();
   let pose: CartoPose = 'neutral';
+  /** Avisos de «sin resultados»: se repiten cada vez y se retiran al haber resultados. */
+  const EMPTY_CONTEXTS = new Set<CartoContext>(['search:empty', 'map:empty']);
+  let current: CartoTip | undefined;
 
   const srcsetOf = (p: CartoPose): string => [96, 192, 288, 384].map((w) => `/carto-chan/web/${p}-${w}.webp?v=2 ${w}w`).join(', ');
 
@@ -98,6 +101,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
 
   function show(tip: CartoTip): void {
     if (localStorage.getItem(STORAGE_KEY) === 'muted') return;
+    current = tip;
     setPose(tip.pose);
     if (text) text.textContent = tip.text;
     setOpen(true);
@@ -118,13 +122,17 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     }
     return a;
   };
-  function nextFromDeck(): CartoTip {
+  function nextFromDeck(accept: (t: CartoTip) => boolean = () => true): CartoTip {
     if (queue.length === 0) {
       queue = shuffle(DECK);
       // Que el primero de la nueva vuelta no sea el último de la anterior.
       if (queue.length > 1 && queue[queue.length - 1] === lastTip) queue.unshift(queue.pop() as CartoTip);
     }
-    lastTip = queue.pop() as CartoTip;
+    // La siguiente de la vuelta que cumpla el criterio (si no queda ninguna, la siguiente sin más).
+    let i = queue.length - 1;
+    while (i > 0 && !accept(queue[i] as CartoTip)) i--;
+    if (!accept(queue[i] as CartoTip)) i = queue.length - 1;
+    lastTip = queue.splice(i, 1)[0] as CartoTip;
     return lastTip;
   }
 
@@ -155,12 +163,22 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     if (bubble && !bubble.hidden) scheduleRotation();
   }
 
-  /** Consejos de contexto: una sola vez por visita. */
+  /** Consejos de contexto: una sola vez por visita (salvo los de «sin resultados»). */
   function say(context: CartoContext): void {
-    if (seen.has(context)) return;
-    seen.add(context);
-    show(CONTEXT_MESSAGES[context]);
+    const tip = CONTEXT_MESSAGES[context];
+    if (EMPTY_CONTEXTS.has(context)) {
+      // Ya lo está diciendo (p. ej. sigue escribiendo sin resultados): no repetir.
+      if (current === tip && bubble && !bubble.hidden) return;
+    } else {
+      if (seen.has(context)) return;
+      seen.add(context);
+    }
+    show(tip);
   }
+
+  /** ¿El bocadillo muestra ahora un aviso de «sin resultados»? */
+  const showingEmpty = (): boolean =>
+    !!bubble && !bubble.hidden && [...EMPTY_CONTEXTS].some((c) => CONTEXT_MESSAGES[c] === current);
 
   function start(): void {
     if (!root) return;
@@ -175,6 +193,13 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     document.addEventListener('carto:say', (e) => {
       stopRotation();
       say((e as CustomEvent<CartoContext>).detail);
+    });
+    // Vuelven a salir resultados (o se limpia el buscador / cambia la categoría):
+    // frase alegre o de bienvenida de la baraja y el rotador sigue desde ahí.
+    document.addEventListener('carto:recover', () => {
+      if (!showingEmpty()) return;
+      rotations = 0;
+      showDeck(nextFromDeck((t) => t.pose === 'happy' || t.pose === 'neutral'));
     });
     // Comentarios al abrir un sitio o al proponer uno: se muestran cada vez.
     document.addEventListener('carto:tip', (e) => {

@@ -22,6 +22,14 @@ export function cartoWelcome(): void {
   document.dispatchEvent(new CustomEvent('carto:welcome'));
 }
 
+/**
+ * Sale del aviso de «sin resultados» (búsqueda o filtro vacío), si es lo que
+ * está mostrando, con una frase alegre o de bienvenida; si no, no hace nada.
+ */
+export function cartoRecover(): void {
+  document.dispatchEvent(new CustomEvent('carto:recover'));
+}
+
 /** Mensaje libre (se muestra siempre que Carto-chan no esté silenciada). */
 export function cartoTip(tip: CartoTip): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));
