@@ -526,6 +526,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
       });
       return found.area;
     },
+    /** Vuelve al encuadre inicial de la Península (logo de la barra superior). */
+    resetView(): void {
+      map.fitBounds(PENINSULA_BOUNDS, { padding: 24, duration: 900 });
+    },
     /** Vuela a un lugar (sólo tras elegirlo el usuario). */
     focus(lngLat: [number, number]): void {
       map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4, maxDuration: 2500 });

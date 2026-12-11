@@ -39,16 +39,20 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     <!-- Barra superior: búsqueda + filtros -->
     <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
       <div class="pointer-events-auto relative z-10 flex items-center gap-2">
-        <a href="/" class="washi-panel flex shrink-0 items-center gap-2 rounded-lg py-1.5 pr-2 pl-1.5 sm:pr-3" aria-label="NipoMapa, inicio">
-          {/* Sello hanko en bermellón con 図 (mapa) */}
-          <Hanko class="size-7 sm:size-8" />
-          <span class="hidden font-serif text-lg tracking-wide sm:inline">NipoMapa</span>
-        </a>
-        <form id="search" class="washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-sm" role="search">
+        {/* Cápsula única: sello (y nombre en escritorio) a la izquierda del campo, como en Google Maps. */}
+        <form id="search" class="washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
+          {/* Sin JS recarga la portada; con JS (ver script) vuelve a España y limpia filtros y búsqueda sin recargar. */}
+          <a href="/" id="home-link" title="Volver a toda España"
+            class="flex shrink-0 items-center gap-2 self-stretch rounded-l-lg border-r border-sumi/10 py-1.5 pr-2 pl-1.5 transition-colors hover:bg-sumi/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:pr-3"
+            aria-label="NipoMapa, inicio: volver a toda España">
+            {/* Sello hanko en bermellón con 図 (mapa) */}
+            <Hanko class="size-7 sm:size-8" />
+            <span class="hidden font-serif text-lg tracking-wide sm:inline">NipoMapa</span>
+          </a>
           <label for="q" class="sr-only">Buscar un sitio</label>
           <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, ciudad…" autocomplete="off" spellcheck="false"
             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
-            class="w-full rounded-lg bg-transparent py-2.5 pr-10 pl-4 text-sm outline-none placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
+            class="w-full min-w-0 rounded-r-lg bg-transparent py-2.5 pr-10 pl-3 text-sm outline-none placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
           <button type="button" id="q-clear" hidden aria-label="Borrar búsqueda"
             class="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-shu">×</button>
           <div id="search-panel" hidden
@@ -474,6 +478,25 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         if (!panel.hidden && input.value.trim()) render();
       });
     }
+
+    // --- Logo: vuelve a toda España y limpia búsqueda, filtros y ficha, sin recargar ---
+    document.getElementById('home-link')?.addEventListener('click', (e) => {
+      // Ctrl/Cmd/Mayús o botón central: que el navegador abra la portada como siempre.
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const q = document.getElementById('q') as HTMLInputElement | null;
+      if (q?.value) {
+        q.value = '';
+        q.dispatchEvent(new Event('input'));
+      }
+      map.search(''); // sin esperar al debounce del buscador
+      document.getElementById('q-clear')?.setAttribute('hidden', '');
+      document.getElementById('search-panel')?.setAttribute('hidden', '');
+      q?.setAttribute('aria-expanded', 'false');
+      quick?.close();
+      select(null); // chip «Todos», oculta subcategorías y limpia ?categoria
+      map.resetView();
+    });
 
     // --- «¡Sorpréndeme!» de Carto-chan: vuelve a «Todos» y elige entre todos los sitios de España ---
     document.addEventListener(CARTO_SURPRISE_EVENT, () => {
