@@ -40,7 +40,6 @@ const JP_NAME = 'jap[oó]n|japon[eé]s|japonesa|japan|nippon|nihon|washi|origami
 const SWEETS = 'mochi|taiyaki|dorayaki|wagashi|dango|daifuku|castella|kasutera|melon ?pan';
 /** Karaoke con temática japonesa: no se importa cualquier karaoke de España. */
 const KARAOKE_JP = `${JP_NAME}|tokyo|t[oō]ky[oō]|osaka|kyoto|shibuya|shinjuku|akihabara|akiba|harajuku|ginza|anime|manga|otaku|kawaii|sakura|neko|j-?pop|karaoke box|カラオケ`;
-const SWEETS_RE = new RegExp(SWEETS, 'i');
 
 const QUERY = `
 [out:json][timeout:300];
@@ -136,7 +135,7 @@ function backoff(attempt: number): number {
 
 /**
  * Devuelve la subcategoría de NipoMapa para unas etiquetas OSM, o null si no encaja.
- * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261211083000_karaoke_dulces.sql):
+ * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261211140000_matcha_y_dulces.sql):
  * cualquier cambio aquí debe hacerse también allí, en el mismo orden.
  */
 function categoryFor(tags: Record<string, string>): string | null {
@@ -164,9 +163,8 @@ function categoryFor(tags: Record<string, string>): string | null {
   if (amenity === 'karaoke_box' || leisure === 'karaoke_box' || (['bar', 'pub', 'nightclub'].includes(amenity) && /^(yes|only)$/.test(t('karaoke')))) return 'karaoke';
   // Gastronomía
   if (['restaurant', 'fast_food', 'cafe', 'ice_cream'].includes(amenity) || ['confectionery', 'pastry', 'bakery', 'tea'].includes(shop)) {
-    if (['confectionery', 'pastry', 'bakery'].includes(shop) || amenity === 'ice_cream') return 'pastelerias-japonesas';
-    if (amenity === 'cafe' && (SWEETS_RE.test(cuisine) || SWEETS_RE.test(t('name')))) return 'pastelerias-japonesas';
-    if (amenity === 'cafe' || shop === 'tea') return 'cafeterias-matcha';
+    // «Matcha y dulces»: cafeterías, tés, pastelerías y heladerías japonesas (una sola subcategoría).
+    if (['confectionery', 'pastry', 'bakery', 'tea'].includes(shop) || ['cafe', 'ice_cream'].includes(amenity)) return 'cafeterias-matcha';
     if (/ramen|udon|soba|noodle/.test(cuisine)) return 'ramen';
     if (/sushi/.test(cuisine)) return 'sushi';
     if (/izakaya|yakitori/.test(cuisine)) return 'izakayas';

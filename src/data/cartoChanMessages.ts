@@ -39,8 +39,7 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
   ramen: { pose: 'happy', text: '¡Ramen! Pregunta por el caldo de la casa: tonkotsu, shoyu o miso.' },
   sushi: { pose: 'happy', text: 'Un truco: el nigiri se moja en soja por el lado del pescado, no del arroz.' },
   izakayas: { pose: 'happy', text: 'Las izakayas son para compartir: pide varios platitos al centro. ¡Kanpai!' },
-  'cafeterias-matcha': { pose: 'happy', text: 'Si te gusta el matcha, prueba también el hojicha: es tostado y más suave.' },
-  'pastelerias-japonesas': { pose: 'happy', text: 'Los wagashi cambian con la estación. Pregunta cuál es el de ahora.' },
+  'cafeterias-matcha': { pose: 'happy', text: 'Si te gusta el matcha, prueba también el hojicha. Y pregunta por el wagashi de temporada: cambia con la estación.' },
   // Tiendas y Ocio
   'manga-anime': { pose: 'happy', text: '¡Una tienda otaku! Mira si tienen novedades en japonés o ediciones especiales.' },
   'supermercados-asiaticos': { pose: 'thinking', text: 'Ideal para buscar miso, kombu, panko o arroz japonés para cocinar en casa.' },

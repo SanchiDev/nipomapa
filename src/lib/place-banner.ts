@@ -52,7 +52,6 @@ const MOTIF_BY_SUB: Record<string, Motif> = {
   sushi: 'sushi',
   izakayas: 'izakaya',
   'cafeterias-matcha': 'matcha',
-  'pastelerias-japonesas': 'dango',
   'manga-anime': 'manga',
   librerias: 'books',
   'supermercados-asiaticos': 'market',

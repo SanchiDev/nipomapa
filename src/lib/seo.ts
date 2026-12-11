@@ -7,7 +7,6 @@ const SITE_NAME = 'NipoMapa';
 const SCHEMA_TYPE_BY_CATEGORY: Record<string, string> = {
   gastronomia: 'Restaurant',
   'cafeterias-matcha': 'CafeOrCoffeeShop',
-  'pastelerias-japonesas': 'Bakery',
   tiendas: 'Store',
   'manga-anime': 'BookStore',
   'supermercados-asiaticos': 'GroceryStore',
