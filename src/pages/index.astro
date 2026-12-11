@@ -149,7 +149,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 
     filters?.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-cat]');
-      if (button) select(button.dataset['cat'] || null);
+      if (!button) return;
+      // Cambiar de categoría cierra la ficha rápida del sitio anterior.
+      quick?.close();
+      select(button.dataset['cat'] || null);
     });
 
     // Muestra sólo las categorías principales con al menos 1 lugar publicado.
