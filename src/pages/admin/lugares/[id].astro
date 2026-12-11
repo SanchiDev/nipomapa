@@ -4,6 +4,8 @@ import { loadCategories } from '../../../lib/categories';
 import { PLACE_COLUMNS } from '../../../lib/places';
 import { lngLat, toEwkt } from '../../../lib/geo';
 import { slugify } from '../../../lib/slug';
+import { imageUrl } from '../../../lib/media';
+import { LICENSES } from '../../../lib/upload';
 import type { FeaturedType, Place, PlaceOperational, PublishStatus } from '../../../lib/types';
 
 export const prerender = false;
@@ -122,6 +124,26 @@ if (Astro.request.method === 'POST') {
 }
 
 const coords = place ? lngLat(place.location) : null;
+
+// Fotos del lugar (R2) y resultado de la última subida.
+type Photo = { id: string; r2_key: string; alt_es: string; license: string; author: string | null };
+const photos: Photo[] = place
+  ? ((await db.from('place_media').select('sort_order, media:media_id(id,r2_key,alt_es,license,author)').eq('place_id', place.id).order('sort_order'))
+      .data ?? [])
+      .map((r) => (r as unknown as { media: Photo | null }).media)
+      .filter((m): m is Photo => m !== null)
+  : [];
+const FOTO_MSG: Record<string, [ok: boolean, text: string]> = {
+  ok: [true, 'Foto subida.'],
+  'sin-r2': [false, 'No hay bucket R2 configurado (binding IMAGES en wrangler.jsonc).'],
+  'faltan-datos': [false, 'Falta la foto, el texto alternativo o la licencia.'],
+  'demasiado-grande': [false, 'La foto supera 10 MB.'],
+  'falta-autor': [false, 'Las licencias CC BY exigen indicar el autor.'],
+  formato: [false, 'Formato no admitido: usa JPEG, PNG, WebP o AVIF.'],
+  google: [false, 'No se pueden usar imágenes de Google.'],
+  error: [false, 'No se pudo guardar la foto. Inténtalo de nuevo.'],
+};
+const fotoMsg = FOTO_MSG[Astro.url.searchParams.get('foto') ?? ''];
 const v = (k: keyof Place | string): string => {
   const fromPlace = place ? (place as unknown as Record<string, unknown>)[k] : undefined;
   if (fromPlace !== undefined && fromPlace !== null) return String(fromPlace);
@@ -184,7 +206,58 @@ const v = (k: keyof Place | string): string => {
     )}
     <div class="sm:col-span-2"><button class="rounded-full bg-sumi px-5 py-2 text-white">Guardar</button></div>
   </form>
+
+  {place && (
+    <section id="fotos" class="mt-6 rounded-xl bg-white p-4 shadow-sm">
+      <h2 class="mb-3 font-serif text-lg">Fotos</h2>
+      {fotoMsg && <p class={`mb-3 rounded p-2 text-sm ${fotoMsg[0] ? 'bg-matcha/10 text-matcha' : 'bg-beni/10 text-beni'}`} role="status">{fotoMsg[1]}</p>}
+      {photos.length > 0 && (
+        <ul class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {photos.map((m) => (
+            <li class="text-xs text-nezumi">
+              <img src={imageUrl(m.r2_key, { width: 320 })} alt={m.alt_es} loading="lazy" class={`aspect-[4/3] w-full rounded object-cover ${m.id === place.cover_media_id ? 'ring-2 ring-shu' : ''}`} />
+              <span class="mt-1 block truncate">{m.id === place.cover_media_id ? 'Portada · ' : ''}{m.license}{m.author ? ` · ${m.author}` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form id="foto-form" method="post" action="/admin/api/fotos" enctype="multipart/form-data" class="grid gap-3 sm:grid-cols-2">
+        <input type="hidden" name="place_id" value={place.id} />
+        <input type="hidden" name="width" />
+        <input type="hidden" name="height" />
+        <label class="lbl sm:col-span-2">Foto (JPEG, PNG, WebP o AVIF; máx. 10 MB) *
+          <input name="file" type="file" required accept="image/jpeg,image/png,image/webp,image/avif" class="fld" />
+        </label>
+        <label class="lbl sm:col-span-2">Texto alternativo *<input name="alt_es" required maxlength="300" placeholder="Barra del restaurante con el cocinero preparando nigiri" class="fld" /></label>
+        <label class="lbl">Licencia *
+          <select name="license" required class="fld">{LICENSES.map((l) => <option value={l.value}>{l.label}</option>)}</select>
+        </label>
+        <label class="lbl">Autor (obligatorio en CC BY)<input name="author" maxlength="120" class="fld" /></label>
+        <label class="lbl sm:col-span-2">URL de origen (opcional, nunca Google)<input name="source_url" type="url" class="fld" /></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover" checked /> Usar como portada</label>
+        <div class="sm:col-span-2"><button class="rounded-full bg-sumi px-5 py-2 text-white">Subir foto</button></div>
+      </form>
+    </section>
+  )}
 </AdminLayout>
+
+<script>
+  // Guarda ancho y alto reales de la foto (para reservar espacio y evitar saltos de maquetación).
+  const form = document.getElementById('foto-form') as HTMLFormElement | null;
+  const input = form?.querySelector<HTMLInputElement>('input[type=file]');
+  input?.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file || !form) return;
+    try {
+      const bmp = await createImageBitmap(file);
+      (form.elements.namedItem('width') as HTMLInputElement).value = String(bmp.width);
+      (form.elements.namedItem('height') as HTMLInputElement).value = String(bmp.height);
+      bmp.close();
+    } catch {
+      /* Formato que el navegador no decodifica: se guarda sin dimensiones. */
+    }
+  });
+</script>
 
 <style>
   @reference "../../../styles/global.css";

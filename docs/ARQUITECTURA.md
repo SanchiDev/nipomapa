@@ -67,7 +67,7 @@ Cinco ramas: **Gastronomía** (restaurantes, ramen, sushi, izakayas, cafeterías
 - Lugar cerrado: página viva con aviso y `noindex`. Evento pasado: «finalizado», archivado a los 18 meses.
 
 ### Imágenes, Carto-chan y legal
-- R2: se guarda la clave, no la URL; transformaciones `/cdn-cgi/image/…` en el front.
+- R2: se guarda la clave, no la URL; transformaciones `/cdn-cgi/image/…` en el front sólo con dominio propio (con r2.dev se sirve el original). Subida desde /admin (`POST /admin/api/fotos`) con el binding `IMAGES` (`import { env } from 'cloudflare:workers'`): sin claves S3 en el Worker. En dev, `remote: true` sube al bucket real tras `npx wrangler login`.
 - Carto-chan: sin BD, mensajes versionados en el repo, carga en reposo, minimizable, respeta `prefers-reduced-motion`.
 - Patrocinados identificables (LSSI art. 20). Analítica sin cookies. Email e IP hash de sugerencias borrados a los 90 días.
 

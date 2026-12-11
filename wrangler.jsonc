@@ -4,9 +4,15 @@
   "compatibility_date": "2026-12-01",
   // Sin nodejs_compat: todo el código de servidor usa APIs web estándar.
   "observability": { "enabled": true },
-  "vars": {
-    "PUBLIC_R2_PUBLIC_BASE": "https://img.nipomapa.es"
-  }
+  // Las PUBLIC_* se incrustan al compilar: se leen del .env (o del entorno de CI) en `npm run build`,
+  // no de aquí. Ver .env.example.
+  "vars": {},
+  // Fotos de los lugares. El Worker escribe con este binding: no necesita las claves S3.
+  // "remote": true hace que `npm run dev` suba al bucket real (requiere `npx wrangler login`);
+  // sin él, wrangler simula un R2 local y las fotos no se verían en la URL pública.
+  "r2_buckets": [
+    { "binding": "IMAGES", "bucket_name": "nipomapa-images", "remote": true }
+  ]
   // Secretos (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET_KEY, IP_HASH_SALT
   // Variables públicas: PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY, PUBLIC_TURNSTILE_SITE_KEY
 }
