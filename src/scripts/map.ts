@@ -208,9 +208,23 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const rootColors = new Map(categories.filter((c) => c.slug === c.root).map((c) => [c.slug, c.color]));
   /** Tema claro/oscuro del sistema; cambia en caliente (ver más abajo). */
   let mode: MapMode = systemMode();
-  /** Tinta neutra para clusters con el filtro "Todos" (o rama desconocida), según el tema. */
-  const ink = (): string => paletteFor(mode).clusterInk;
-  const clusterColor = (filter: string | null): string => (filter ? rootColors.get(rootOf.get(filter) ?? filter) ?? ink() : ink());
+  /**
+   * Colores de los clusters: los de una rama llevan su color con número blanco; con
+   * «Todos» (o rama desconocida) van en tinta (claro) o invertidos en crema (oscuro).
+   */
+  const clusterStyle = (filter: string | null): { fill: string; ring: string; text: string } => {
+    const T = paletteFor(mode);
+    const branch = filter ? rootColors.get(rootOf.get(filter) ?? filter) : undefined;
+    return branch ? { fill: branch, ring: T.clusterRing, text: '#ffffff' } : { fill: T.clusterInk, ring: T.clusterInkRing, text: T.clusterInkText };
+  };
+  /** Aplica clusterStyle a las capas ya creadas. */
+  const paintClusters = (): void => {
+    if (!map.getLayer('clusters')) return;
+    const c = clusterStyle(activeFilter);
+    map.setPaintProperty('clusters', 'circle-color', c.fill);
+    map.setPaintProperty('clusters', 'circle-stroke-color', c.ring);
+    if (map.getLayer('cluster-count')) map.setPaintProperty('cluster-count', 'text-color', c.text);
+  };
   let all: PlacesCollection = { type: 'FeatureCollection', features: [] };
   let activeFilter = initialFilter;
   /** Texto del buscador ya normalizado ('' = sin búsqueda) y sus palabras. */
@@ -268,11 +282,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   /** Colores de las capas propias que dependen del tema. */
   function themeOwnLayers(): void {
     const T = paletteFor(mode);
-    if (map.getLayer('clusters')) {
-      map.setPaintProperty('clusters', 'circle-color', clusterColor(activeFilter));
-      map.setPaintProperty('clusters', 'circle-stroke-color', T.clusterRing);
-    }
-    if (map.getLayer('places')) addPinImages(map, rootColors, T.pinRing, mode === 'dark' ? ink() : undefined);
+    paintClusters();
+    if (map.getLayer('places')) addPinImages(map, rootColors, T.pinRing, T.pinInk);
     if (map.getLayer('places-label')) {
       map.setPaintProperty('places-label', 'text-color', T.placeLabel);
       map.setPaintProperty('places-label', 'text-halo-color', T.washi);
@@ -377,7 +388,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const data = filtered();
     source.setData(data);
     container.dataset['visible'] = String(data.features.length);
-    if (map.getLayer('clusters')) map.setPaintProperty('clusters', 'circle-color', clusterColor(activeFilter));
+    paintClusters();
     if (activeFilter && !activeQuery && data.features.length === 0) cartoSay('map:empty');
   }
 
@@ -411,10 +422,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
       filter: ['has', 'point_count'],
       paint: {
         // Un solo color: tinta con "Todos", o el de la rama activa. El tamaño indica la cantidad.
-        'circle-color': clusterColor(activeFilter),
+        'circle-color': clusterStyle(activeFilter).fill,
         'circle-radius': ['step', ['get', 'point_count'], 16, 25, 21, 150, 27],
         'circle-stroke-width': 3,
-        'circle-stroke-color': paletteFor(mode).clusterRing,
+        'circle-stroke-color': clusterStyle(activeFilter).ring,
       },
     });
     map.addLayer({
@@ -427,10 +438,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'text-font': ['Noto Sans Bold'],
         'text-size': 12,
       },
-      paint: { 'text-color': '#ffffff' },
+      paint: { 'text-color': clusterStyle(activeFilter).text },
     });
     // Lugares individuales: pin del color de la rama con icono blanco (canvas → addImage).
-    const pinImage = addPinImages(map, rootColors, paletteFor(mode).pinRing, mode === 'dark' ? ink() : undefined);
+    const pinImage = addPinImages(map, rootColors, paletteFor(mode).pinRing, paletteFor(mode).pinInk);
     map.addLayer({
       id: 'places',
       type: 'symbol',

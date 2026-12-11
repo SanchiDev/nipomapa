@@ -38,9 +38,13 @@ export interface MapPalette {
   waterLabel: string;
   /** Hielo, arena y roca: null deja el color del estilo original. */
   bare: string | null;
-  /** Capas propias: tinta de los clusters con «Todos», su aro y los nombres de sitios. */
+  /** Capas propias: clusters con «Todos» (relleno, número y aro), aro de los de una rama y nombres de sitios. */
   clusterInk: string;
+  clusterInkText: string;
+  clusterInkRing: string;
   clusterRing: string;
+  /** Relleno de los pines sin rama conocida. */
+  pinInk: string;
   placeLabel: string;
   /** Contorno de los pines individuales. */
   pinRing: string;
@@ -76,7 +80,10 @@ export const MAP_THEME: MapPalette = {
   waterLabel: '#6F8BA4',
   bare: null,
   clusterInk: '#1c1c1c',
+  clusterInkText: '#ffffff',
+  clusterInkRing: '#F6F1E7',
   clusterRing: '#F6F1E7',
+  pinInk: '#1c1c1c',
   placeLabel: '#1c1c1c',
   pinRing: '#ffffff',
 };
@@ -84,28 +91,32 @@ export const MAP_THEME: MapPalette = {
 /** Tinta sumi-e / noche japonesa (modo oscuro): carbón, azul noche y blanco roto. */
 export const MAP_THEME_DARK: MapPalette = {
   /** Tierra: gris pizarra medio, bien separada del mar (como el modo noche de Apple Maps). */
-  washi: '#272d37',
-  urban: '#2c333e',
-  building: '#323a46',
+  washi: '#384152',
+  urban: '#3d4658',
+  building: '#434d60',
   /** Mar: azul noche profundo. */
-  water: '#121d2b',
+  water: '#0b111a',
   /** Costa definida: la silueta de la Península y las islas resalta al instante. */
-  waterEdge: '#425b7a',
-  green: '#26322f',
-  road: '#303742',
-  roadMajor: '#3a4352',
-  roadCasing: '#313946',
+  waterEdge: '#5c789e',
+  green: '#36433f',
+  road: '#434d5f',
+  roadMajor: '#4e596e',
+  roadCasing: '#414b5c',
   /** Frontera de país un punto por encima de las autonómicas. */
-  border: '#66718a',
-  borderAdmin: '#475163',
-  label: '#aeaaa2',
+  border: '#7a86a0',
+  borderAdmin: '#5a667d',
+  label: '#bdb9b1',
   labelStrong: '#e6e2da',
-  waterLabel: '#7f95ad',
+  waterLabel: '#8aa0ba',
   /** Arena y roca de Positron son casi blancas: de noche, como la tierra urbana. */
-  bare: '#2c333e',
-  /** «Todos»: pizarra con aro blanco roto (la tinta negra se perdería de noche). */
-  clusterInk: '#4a5262',
+  bare: '#3d4658',
+  /** «Todos»: clusters invertidos, crema washi con número en tinta y borde sutil. */
+  clusterInk: '#f2ede4',
+  clusterInkText: '#181a1f',
+  clusterInkRing: '#c9c1b3',
+  /** Clusters de una rama (su color): aro blanco roto. */
   clusterRing: '#e6e2da',
+  pinInk: '#4a5262',
   placeLabel: '#e6e2da',
   pinRing: '#e6e2da',
 };
