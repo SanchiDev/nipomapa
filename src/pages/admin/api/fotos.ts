@@ -7,7 +7,11 @@ export const prerender = false;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Sube una foto de un lugar a R2 (binding IMAGES) y la registra en `media`.
+ * Fotos de un lugar. Acciones (campo `action`):
+ * - (por defecto) subir: guarda en R2 (binding IMAGES) y registra en `media`.
+ * - `cover`: la marca como portada (`places.cover_media_id`).
+ * - `delete`: la quita del lugar; si ningún otro lugar la usa, borra la fila de
+ *   `media` y el objeto de R2. Si era la portada, pasa a serlo la siguiente foto.
  * Sólo editores/admin: el middleware de /admin ya exige sesión y rol, y la
  * escritura en `media`/`place_media`/`places` pasa por RLS con su sesión.
  */
@@ -21,6 +25,36 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
 
   const bucket = env.IMAGES;
   if (!bucket) return back('sin-r2');
+
+  const action = f.get('action');
+  if (action === 'cover' || action === 'delete') {
+    const mediaId = String(f.get('media_id') ?? '');
+    if (!UUID.test(mediaId)) return back('error');
+    // Sólo se actúa sobre fotos que pertenecen a este lugar.
+    const { data: link } = await db.from('place_media').select('media_id').eq('place_id', placeId).eq('media_id', mediaId).maybeSingle();
+    if (!link) return back('error');
+
+    if (action === 'cover') {
+      const { error } = await db.from('places').update({ cover_media_id: mediaId }).eq('id', placeId);
+      return back(error ? 'error' : 'portada');
+    }
+
+    const { data: place } = await db.from('places').select('cover_media_id').eq('id', placeId).single<{ cover_media_id: string | null }>();
+    const { error: unlinkError } = await db.from('place_media').delete().eq('place_id', placeId).eq('media_id', mediaId);
+    if (unlinkError) return back('error');
+    if (place?.cover_media_id === mediaId) {
+      const { data: next } = await db.from('place_media').select('media_id').eq('place_id', placeId).order('sort_order').limit(1).maybeSingle<{ media_id: string }>();
+      await db.from('places').update({ cover_media_id: next?.media_id ?? null }).eq('id', placeId);
+    }
+    // ¿La usa otro lugar? Entonces sólo se desvincula.
+    const { count } = await db.from('place_media').select('media_id', { count: 'exact', head: true }).eq('media_id', mediaId);
+    if ((count ?? 0) === 0) {
+      const { data: media } = await db.from('media').delete().eq('id', mediaId).select('r2_key').maybeSingle<{ r2_key: string }>();
+      // El objeto se borra después de la fila: nunca queda una fila apuntando a nada.
+      if (media) await bucket.delete(media.r2_key);
+    }
+    return back('eliminada');
+  }
 
   const file = f.get('file');
   const alt = String(f.get('alt_es') ?? '').trim().slice(0, 300);
