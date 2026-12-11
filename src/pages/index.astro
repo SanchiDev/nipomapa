@@ -279,6 +279,18 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       document.addEventListener('pointerdown', (e) => {
         if (!form.contains(e.target as Node)) setOpen(false);
       });
+      // Pulsar una categoría limpia la búsqueda: el filtro se aplica sobre todos los lugares.
+      // (Fase de captura: se ejecuta antes que el manejador que aplica el filtro.)
+      filters?.addEventListener(
+        'click',
+        (e) => {
+          if (!(e.target as HTMLElement).closest('button[data-cat]') || input.value === '') return;
+          clearTimeout(timer);
+          input.value = '';
+          render();
+        },
+        { capture: true },
+      );
       // Si el usuario mueve el mapa con resultados abiertos, se reordenan por cercanía.
       map.onMoveEnd(() => {
         if (!panel.hidden && input.value.trim()) render();
