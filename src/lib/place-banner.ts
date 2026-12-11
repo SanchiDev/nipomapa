@@ -31,7 +31,11 @@ export interface BannerInput {
 const CREAM = '#FBF8F2';
 
 type Wagara = 'seigaiha' | 'asanoha' | 'shippo' | 'kikko' | 'ichimatsu';
-type Motif = 'ramen' | 'sushi' | 'matcha' | 'manga' | 'noren' | 'torii' | 'sensu' | 'dojo' | 'bamboo' | 'toro' | 'crane';
+type Motif =
+  | 'ramen' | 'sushi' | 'matcha' | 'bento' | 'izakaya' | 'dango'
+  | 'manga' | 'books' | 'market' | 'craft' | 'noren'
+  | 'torii' | 'scroll' | 'sensu' | 'mizuhiki' | 'dojo'
+  | 'bamboo' | 'toro' | 'crane';
 
 const WAGARA_BY_ROOT: Record<string, Wagara> = {
   gastronomia: 'seigaiha',
@@ -41,20 +45,21 @@ const WAGARA_BY_ROOT: Record<string, Wagara> = {
   instituciones: 'kikko',
 };
 
+/** Una ilustración propia por subcategoría (las 17 de la taxonomía). */
 const MOTIF_BY_SUB: Record<string, Motif> = {
+  'restaurantes-japoneses': 'bento',
   ramen: 'ramen',
-  izakayas: 'ramen',
-  'restaurantes-japoneses': 'ramen',
   sushi: 'sushi',
+  izakayas: 'izakaya',
   'cafeterias-matcha': 'matcha',
-  'pastelerias-japonesas': 'matcha',
+  'pastelerias-japonesas': 'dango',
   'manga-anime': 'manga',
-  librerias: 'manga',
-  'supermercados-asiaticos': 'noren',
-  'ceramica-papeleria': 'noren',
-  museos: 'torii',
+  librerias: 'books',
+  'supermercados-asiaticos': 'market',
+  'ceramica-papeleria': 'craft',
+  museos: 'scroll',
   'centros-culturales': 'sensu',
-  asociaciones: 'sensu',
+  asociaciones: 'mizuhiki',
   'artes-marciales': 'dojo',
   'jardines-japoneses': 'toro',
   parques: 'bamboo',
@@ -146,6 +151,11 @@ function sakura(cx: number, cy: number, r: number): string {
   return out;
 }
 
+/** Destello de 4 puntas (estilo manga). */
+function sparkle(x: number, y: number, r: number): string {
+  return `<path d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z" fill="${CREAM}" fill-opacity="0.5" stroke-width="2"/>`;
+}
+
 /** Hoja de momiji: estrella de 7 puntas con tallo. */
 function momiji(cx: number, cy: number, r: number, rot: number): string {
   const pts: string[] = [];
@@ -202,16 +212,88 @@ function motif(kind: Motif): string {
         '<path d="M180 30V92" stroke-width="5"/>',
         `<path d="M166 92Q180 152 194 92Z" ${soft}/><path d="M172 94Q180 136 188 94M176 94Q180 130 184 94" stroke-width="1.6"/>`,
       ].join('');
+    case 'bento':
+      return [
+        // palillos
+        '<path d="M30 46L182 30M34 58L184 42" stroke-width="2.5"/>',
+        // caja de bento con compartimentos
+        `<rect x="18" y="70" width="164" height="104" rx="8" ${soft}/><path d="M100 70V174M100 122H182"/>`,
+        // arroz con umeboshi y sésamo
+        `<circle cx="58" cy="122" r="11" fill="${CREAM}" fill-opacity="0.45"/><path d="M34 92l4 2M76 94l4-2M36 150l4-2M78 152l4 2" stroke-width="2"/>`,
+        // tamagoyaki
+        '<rect x="114" y="84" width="54" height="24" rx="4"/><path d="M130 84v24M146 84v24" stroke-width="2"/>',
+        // hoja y gamba
+        '<path d="M112 160Q140 126 170 136Q150 164 112 160Z"/><path d="M118 156L160 140" stroke-width="1.8"/>',
+      ].join('');
+    case 'izakaya':
+      return [
+        // chōchin colgado
+        '<path d="M58 6V28"/><rect x="38" y="28" width="40" height="9" rx="2"/>',
+        `<ellipse cx="58" cy="86" rx="34" ry="48" ${soft}/>`,
+        '<path d="M28 64Q58 70 88 64M25 86H91M28 108Q58 102 88 108" stroke-width="2"/>',
+        '<rect x="38" y="134" width="40" height="9" rx="2"/><path d="M58 143v22M52 165h12" stroke-width="2.5"/>',
+        // brochetas de yakitori
+        '<path d="M108 182L182 52M132 188L198 70" stroke-width="2.5"/>',
+        `<g fill="${CREAM}" fill-opacity="0.22">${[0.3, 0.45, 0.6].map((t) => `<circle cx="${r1(108 + 74 * t)}" cy="${r1(182 - 130 * t)}" r="11"/>`).join('')}${[0.35, 0.5, 0.65].map((t) => `<circle cx="${r1(132 + 66 * t)}" cy="${r1(188 - 118 * t)}" r="10"/>`).join('')}</g>`,
+      ].join('');
+    case 'dango':
+      return [
+        // dango en brocheta
+        '<path d="M22 184L124 24" stroke-width="2.5"/>',
+        `<g fill="${CREAM}" fill-opacity="0.22">${[0.42, 0.6, 0.78].map((t) => `<circle cx="${r1(22 + 102 * t)}" cy="${r1(184 - 160 * t)}" r="16"/>`).join('')}</g>`,
+        // daifuku sobre plato
+        '<ellipse cx="150" cy="168" rx="44" ry="9"/>',
+        `<path d="M116 164Q150 112 184 164Z" ${soft}/><path d="M138 132q12-8 24 0" stroke-width="2" opacity="0.7"/>`,
+        // hoja de sakura decorativa
+        '<path d="M160 64Q176 40 194 50Q182 74 160 64Z"/>',
+      ].join('');
     case 'manga':
       return [
-        // pila de tomos
+        // líneas de acción
+        '<path d="M66 14l10 24M100 6v26M134 14l-10 24" stroke-width="2.2" opacity="0.8"/>',
+        // tomo abierto
+        `<path d="M100 54Q60 40 16 50V164Q60 154 100 168Z" ${soft}/><path d="M100 54Q140 40 184 50V164Q140 154 100 168Z" ${soft}/>`,
+        // viñetas
+        '<path d="M28 64L90 68V104L28 100ZM28 110L56 112V150L28 152ZM62 112L90 114V156L62 152Z" stroke-width="2"/>',
+        // bocadillo y destellos
+        `<ellipse cx="142" cy="88" rx="30" ry="19"/><path d="M128 104L120 120L140 106"/><path d="M142 80v8" stroke-width="4"/><circle cx="142" cy="96" r="2" fill="${CREAM}"/>`,
+        sparkle(126, 140, 9),
+        sparkle(164, 132, 6),
+      ].join('');
+    case 'books':
+      return [
+        // pila de libros con marcapáginas
         `<rect x="30" y="140" width="136" height="24" rx="2" ${soft}/><path d="M146 140v24M40 152h90" stroke-width="2"/>`,
         `<rect x="42" y="116" width="124" height="24" rx="2"/><path d="M150 116v24M52 128h80" stroke-width="2"/>`,
         `<rect x="24" y="92" width="130" height="24" rx="2" ${soft}/><path d="M136 92v24M34 104h86" stroke-width="2"/>`,
-        // bocadillo con líneas de acción
-        `<ellipse cx="138" cy="44" rx="50" ry="28" ${soft}/><path d="M112 66L100 84L128 70"/>`,
-        '<path d="M138 30v18" stroke-width="5"/><circle cx="138" cy="58" r="2.8" fill="' + CREAM + '"/>',
-        '<path d="M28 20l20 18M20 44l24 6M50 10l8 22" stroke-width="2" opacity="0.7"/>',
+        `<path d="M112 92V112L120 104L128 112V92" fill="${CREAM}" fill-opacity="0.4" stroke-width="2"/>`,
+        // libro abierto encima
+        `<path d="M90 86Q66 70 36 76V40Q66 34 90 50ZM90 86Q114 70 144 76V40Q114 34 90 50Z" ${soft}/>`,
+        '<path d="M46 52Q66 48 80 56M46 62Q66 58 80 66M100 56Q114 48 134 52M100 66Q114 58 134 62" stroke-width="1.6"/>',
+      ].join('');
+    case 'market':
+      return [
+        // noren a la entrada
+        '<path d="M8 26H192" stroke-width="5"/>',
+        `<path d="M18 30h50v70H18ZM75 30h50v70H75ZM132 30h50v70h-50Z" ${soft}/>`,
+        '<circle cx="100" cy="58" r="11"/><path d="M93 58h14" stroke-width="2"/>',
+        // cesta
+        `<path d="M20 132H106L96 178H30Z" ${soft}/><path d="M36 132Q63 98 90 132M38 148H90M42 162H86M50 132l-4 46M63 132v46M76 132l4 46" stroke-width="1.8"/>`,
+        // onigiri con nori
+        `<path d="M150 112Q158 100 166 112L190 160Q194 170 182 170H134Q122 170 126 160Z" ${soft}/>`,
+        `<rect x="143" y="144" width="30" height="26" rx="2" fill="${CREAM}" fill-opacity="0.4"/>`,
+      ].join('');
+    case 'craft':
+      return [
+        // kyūsu (tetera de asa lateral)
+        `<ellipse cx="86" cy="128" rx="52" ry="40" ${soft}/>`,
+        '<ellipse cx="86" cy="88" rx="26" ry="7"/><circle cx="86" cy="78" r="5"/>',
+        '<path d="M134 120L166 98L170 104L138 134"/><path d="M36 124L8 106" stroke-width="9"/>',
+        '<path d="M48 136Q86 154 124 136" stroke-width="2" opacity="0.7"/>',
+        // pincel fude y papel
+        '<path d="M176 22L186 136" stroke-width="6"/>',
+        `<path d="M181 136Q186 168 192 136Z" fill="${CREAM}" fill-opacity="0.6"/>`,
+        '<path d="M140 176q20-10 40 0t16 0" stroke-width="2.2" opacity="0.8"/>',
       ].join('');
     case 'noren':
       return [
@@ -234,6 +316,25 @@ function motif(kind: Motif): string {
         '<path d="M14 184H186" stroke-width="2.5"/>',
         // sol poniente
         '<circle cx="100" cy="128" r="22" stroke-width="2" opacity="0.7"/>',
+      ].join('');
+    case 'scroll':
+      return [
+        // kakejiku con monte Fuji y sol
+        '<path d="M70 20L100 4L130 20"/><path d="M48 20H152" stroke-width="7"/>',
+        `<rect x="58" y="24" width="84" height="142" ${soft}/>`,
+        '<rect x="67" y="34" width="66" height="112" stroke-width="2"/>',
+        `<path d="M74 128L100 82L126 128" /><path d="M91 98L100 82L109 98Q104 94 100 99Q96 94 91 98Z" fill="${CREAM}" fill-opacity="0.5" stroke-width="2"/>`,
+        `<circle cx="118" cy="56" r="8" fill="${CREAM}" fill-opacity="0.35"/>`,
+        '<path d="M46 168H154" stroke-width="7"/><circle cx="44" cy="168" r="5"/><circle cx="156" cy="168" r="5"/>',
+      ].join('');
+    case 'mizuhiki':
+      return [
+        // nudo awaji-musubi (vínculo, unión)
+        '<g stroke-width="2.6">',
+        ...[0, 6].map((d) => `<ellipse cx="70" cy="108" rx="${40 - d}" ry="${24 - d / 2}" transform="rotate(-28 70 108)"/><ellipse cx="130" cy="108" rx="${40 - d}" ry="${24 - d / 2}" transform="rotate(28 130 108)"/><ellipse cx="100" cy="70" rx="${22 - d / 2}" ry="${34 - d}"/>`),
+        '</g>',
+        '<path d="M86 124L56 184M94 126L68 186M114 124L144 184M106 126L132 186" stroke-width="2.6"/>',
+        `<circle cx="100" cy="100" r="6" fill="${CREAM}"/>`,
       ].join('');
     case 'sensu': {
       const cx = 100;
