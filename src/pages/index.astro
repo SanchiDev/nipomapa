@@ -242,6 +242,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       }
 
       input.addEventListener('input', () => {
+        // Una búsqueda nueva busca en todas las ramas: si había una categoría activa, vuelve a "Todos".
+        const activeCat = filters?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.dataset['cat'];
+        if (input.value.trim() !== '' && activeCat) select(null);
         clearTimeout(timer);
         timer = setTimeout(render, 120);
       });
