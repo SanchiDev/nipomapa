@@ -18,6 +18,7 @@ import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, MAP_THEME } from './map-theme';
 import { addPinImages } from './map-pins';
 import { cartoSay, cartoWelcome } from '../lib/carto-chan';
+import { provinceNamesOf } from '../lib/provinces';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
 export interface SearchResult {
@@ -30,7 +31,23 @@ export interface SearchResult {
 
 /** Minúsculas y sin tildes, para comparar texto. */
 export function normalize(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Zona encontrada al pulsar Enter con el nombre de una ciudad o provincia. */
+export interface SearchArea {
+  kind: 'ciudad' | 'provincia';
+  /** Nombre tal como viene en los datos (con tildes). */
+  name: string;
+  count: number;
+}
+
+/** Datos de búsqueda de cada lugar, ya normalizados. */
+interface SearchEntry {
+  /** Nombre, ciudad, dirección, provincia, subcategoría y rama. */
+  text: string;
+  city: string;
+  provinces: string[];
 }
 
 /** Distancia haversine en km. */
@@ -169,11 +186,12 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const clusterColor = (filter: string | null): string => (filter ? rootColors.get(rootOf.get(filter) ?? filter) ?? INK : INK);
   let all: PlacesCollection = { type: 'FeatureCollection', features: [] };
   let activeFilter = initialFilter;
-  /** Texto del buscador ya normalizado ('' = sin búsqueda). */
+  /** Texto del buscador ya normalizado ('' = sin búsqueda) y sus palabras. */
   let activeQuery = '';
+  let activeWords: string[] = [];
   const nameOf = new Map(categories.map((c) => [c.slug, c.name]));
-  /** Texto indexable por slug: nombre, ciudad, dirección, subcategoría y rama. */
-  const haystack = new Map<string, string>();
+  /** Índice de búsqueda por slug. */
+  const searchIndex = new Map<string, SearchEntry>();
 
   const map = new MapLibreMap({
     container,
@@ -258,7 +276,19 @@ export async function createMap({ container, categories, onSelect, initialFilter
    */
   const rootOfPoint = (p: MapPointProps): string => p.r ?? rootOf.get(p.c) ?? p.c;
 
-  const matchesQuery = (p: MapPointProps): boolean => !activeQuery || (haystack.get(p.s) ?? '').includes(activeQuery);
+  /** Coincide si contiene TODAS las palabras («udon valencia», «ramen avila»…), sin tildes ni mayúsculas. */
+  const matchesQuery = (p: MapPointProps): boolean => {
+    if (!activeQuery) return true;
+    const text = searchIndex.get(p.s)?.text ?? '';
+    return activeWords.every((w) => text.includes(w));
+  };
+  /** 0 = su ciudad es exactamente lo escrito · 1 = su provincia · 2 = el resto. */
+  const rankOf = (p: MapPointProps): number => {
+    const entry = searchIndex.get(p.s);
+    if (!entry || !activeQuery) return 2;
+    if (entry.city === activeQuery) return 0;
+    return entry.provinces.includes(activeQuery) ? 1 : 2;
+  };
 
   /** Filtra por categoría principal (con sus subcategorías) y por el texto del buscador. */
   function filtered(): PlacesCollection {
@@ -293,7 +323,12 @@ export async function createMap({ container, categories, onSelect, initialFilter
     for (const ft of all.features) {
       const p = ft.properties;
       p.r ??= rootOf.get(p.c) ?? p.c;
-      haystack.set(p.s, normalize([p.n, p.m, p.a, nameOf.get(p.c), nameOf.get(p.r)].filter(Boolean).join(' · ')));
+      const provinces = [...new Set([p.p, ...provinceNamesOf(p.z)].filter((x): x is string => !!x))];
+      searchIndex.set(p.s, {
+        text: normalize([p.n, p.m, p.a, ...provinces, nameOf.get(p.c), nameOf.get(p.r)].filter(Boolean).join(' · ')),
+        city: normalize(p.m ?? ''),
+        provinces: provinces.map(normalize),
+      });
     }
     const byRoot = new Map<string, number>();
     for (const ft of all.features) {
@@ -404,6 +439,21 @@ export async function createMap({ container, categories, onSelect, initialFilter
     if (all.features.some((f) => f.properties.f)) setTimeout(() => cartoSay('map:featured'), 12000);
   });
 
+  /** Sitios cuya ciudad es exactamente lo escrito; si no hay, los de esa provincia. */
+  function findArea(query: string): { area: SearchArea; coords: [number, number][] } | null {
+    const q = normalize(query);
+    if (!q) return null;
+    const byCity = all.features.filter((ft) => searchIndex.get(ft.properties.s)?.city === q);
+    const kind: SearchArea['kind'] = byCity.length ? 'ciudad' : 'provincia';
+    const found = byCity.length ? byCity : all.features.filter((ft) => searchIndex.get(ft.properties.s)?.provinces.includes(q));
+    const first = found[0]?.properties;
+    if (!first) return null;
+    const name = kind === 'ciudad'
+      ? (first.m ?? query.trim())
+      : ([first.p, ...provinceNamesOf(first.z)].find((n) => n && normalize(n) === q) ?? query.trim());
+    return { area: { kind, name, count: found.length }, coords: found.map((ft) => ft.geometry.coordinates as [number, number]) };
+  }
+
   return {
     /** Nº de lugares publicados por categoría principal (cuando llegan los datos). */
     counts,
@@ -413,20 +463,47 @@ export async function createMap({ container, categories, onSelect, initialFilter
     },
     /**
      * Filtra los marcadores por texto en tiempo real SIN mover la cámara y devuelve
-     * las coincidencias: primero las visibles en pantalla, luego por cercanía al centro.
+     * las coincidencias: primero las de la ciudad escrita, luego las de esa provincia;
+     * dentro de cada grupo, las visibles en pantalla y después por cercanía al centro.
      */
     search(query: string, limit = 30): { results: SearchResult[]; total: number } {
       activeQuery = normalize(query);
+      activeWords = activeQuery ? activeQuery.split(' ') : [];
       refresh();
       if (!activeQuery) return { results: [], total: 0 };
       const bounds = map.getBounds();
       const center = map.getCenter().toArray() as [number, number];
-      const matches = filtered().features.map((ft): SearchResult => {
+      const matches = filtered().features.map((ft) => {
         const lngLat = ft.geometry.coordinates as [number, number];
-        return { props: ft.properties, lngLat, inView: bounds.contains(lngLat), km: haversineKm(center, lngLat) };
+        const result: SearchResult = { props: ft.properties, lngLat, inView: bounds.contains(lngLat), km: haversineKm(center, lngLat) };
+        return { result, rank: rankOf(ft.properties) };
       });
-      matches.sort((a, b) => Number(b.inView) - Number(a.inView) || a.km - b.km);
-      return { results: matches.slice(0, limit), total: matches.length };
+      matches.sort((a, b) => a.rank - b.rank || Number(b.result.inView) - Number(a.result.inView) || a.result.km - b.result.km);
+      return { results: matches.slice(0, limit).map((m) => m.result), total: matches.length };
+    },
+    /** La ciudad (o, si no, la provincia) que coincide exactamente con lo escrito, sin mover nada. */
+    areaFor(query: string): SearchArea | null {
+      return findArea(query)?.area ?? null;
+    },
+    /**
+     * Si lo escrito es una ciudad o provincia con sitios, encuadra esos sitios y
+     * devuelve la zona; si no, no mueve nada y devuelve null. Sólo al pulsar Enter.
+     */
+    flyToArea(query: string): SearchArea | null {
+      const found = findArea(query);
+      if (!found) return null;
+      const lngs = found.coords.map((c) => c[0]);
+      const lats = found.coords.map((c) => c[1]);
+      const box: LngLatBoundsLike = [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
+      // Margen superior para no quedar bajo el buscador y las categorías.
+      const mobile = container.clientWidth < 640;
+      map.fitBounds(box, {
+        padding: { top: mobile ? 120 : 130, bottom: mobile ? 80 : 60, left: mobile ? 40 : 60, right: mobile ? 70 : 90 },
+        maxZoom: 14,
+        speed: 1.4,
+        maxDuration: 2500,
+      });
+      return found.area;
     },
     /** Vuela a un lugar (sólo tras elegirlo el usuario). */
     focus(lngLat: [number, number]): void {

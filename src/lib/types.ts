@@ -88,6 +88,8 @@ export interface MapPointProps {
   /** slug de la rama principal (calculado en la base) */ r?: string;
   /** municipio (o addr:city de OSM) */ m?: string;
   /** dirección (calle y número) */ a?: string;
+  /** provincia (del municipio o de OSM) */ p?: string;
+  /** código postal (sus 2 primeras cifras dan la provincia) */ z?: string;
   /** destacado: 'e' editorial · 's' patrocinado */ f?: 'e' | 's';
   /** verificado */ v?: 1;
   /** no abierto (cerrado temporalmente) */ x?: 1;

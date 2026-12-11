@@ -160,6 +160,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 
 <script>
   import type { MapCategory, SearchResult } from '../scripts/map';
+  import { provinceNamesOf } from '../lib/provinces';
   import { CARTO_SURPRISE_EVENT, cartoPresent, cartoSay, cartoTip } from '../lib/carto-chan';
   import { SURPRISE_EMPTY } from '../data/cartoChanMessages';
 
@@ -282,7 +283,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         results = found;
         if (!query.trim()) return setOpen(false);
         if (total === 0) cartoSay('search:empty');
+        const area = total > 0 ? map.areaFor(query) : null;
         status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · ${found.length} más cercanos` : ''}`;
+        // Con una ciudad o provincia, Enter encuadra todos sus sitios.
+        if (area) status!.textContent += ` · Enter: ver ${area.count === 1 ? 'el de' : `los ${area.count} de`} ${area.name} en el mapa`;
         list!.replaceChildren(...found.map((r, i) => {
           const cat = catBySlug.get(r.props.c);
           const root = catBySlug.get(r.props.r ?? cat?.root ?? '');
@@ -303,7 +307,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           dot.setAttribute('aria-hidden', 'true');
           const text = document.createElement('span');
           text.className = 'truncate';
-          text.textContent = [cat?.name ?? root?.name, r.props.m].filter(Boolean).join(' · ');
+          text.textContent = [cat?.name ?? root?.name, r.props.m ?? r.props.p ?? provinceNamesOf(r.props.z)[0]].filter(Boolean).join(' · ');
           meta.append(dot, text);
           li.append(name, meta);
           return li;
@@ -346,12 +350,22 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           setActive((active + step + results.length) % results.length);
         }
       });
-      // Enter sólo abre el resultado resaltado (o el primero); nunca salta solo al escribir.
+      // Enter: abre el resultado resaltado con las flechas. Sin resaltar, si lo escrito
+      // es una ciudad o provincia, encuadra sus sitios; si no, abre el primero.
+      // El mapa nunca salta solo al escribir.
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         clearTimeout(timer);
-        if (panel.hidden) render();
-        else choose(active >= 0 ? active : 0);
+        if (active >= 0 && !panel.hidden) return choose(active);
+        const wasHidden = panel.hidden;
+        render();
+        if (map.flyToArea(input.value)) {
+          setOpen(false);
+          input.blur();
+          return;
+        }
+        // Con la lista cerrada, el primer Enter sólo la vuelve a abrir.
+        if (!wasHidden) choose(0);
       });
       // pointerdown + preventDefault: el input no pierde el foco antes del clic.
       list.addEventListener('pointerdown', (e) => e.preventDefault());
