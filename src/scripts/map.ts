@@ -65,11 +65,29 @@ const PENINSULA_BOUNDS: LngLatBoundsLike = [[-9.6, 35.8], [4.5, 43.9]];
 /** Islas Canarias. */
 const CANARIAS_BOUNDS: LngLatBoundsLike = [[-18.25, 27.6], [-13.35, 29.45]];
 /**
- * Límite de navegación holgado alrededor de España (Península, Baleares, Canarias,
- * Ceuta y Melilla): deja margen para centrar marcadores costeros sin topar con el borde.
+ * Zona en la que puede quedar el CENTRO del mapa: Península, Baleares, Canarias,
+ * Ceuta y Melilla con un pequeño margen. No es un tope rígido (sin maxBounds):
+ * el usuario puede arrastrar más allá y, al soltar, el mapa rebota hacia dentro.
  */
-const SPAIN_MAX_BOUNDS: LngLatBoundsLike = [[-24.0, 23.0], [11.0, 48.0]];
+const SPAIN_CENTER_BOUNDS = { west: -18.8, south: 27.2, east: 5.2, north: 44.4 } as const;
 const MIN_ZOOM = 4;
+/** Duración del rebote elástico (ms). */
+const BOUNCE_MS = 450;
+
+/** easeOutBack suave: llega, se pasa un pelín y se asienta (efecto "bouncy"). */
+const easeOutBack = (t: number): number => {
+  const c1 = 1.15;
+  const c3 = c1 + 1;
+  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
+};
+
+/** Centro recortado a la zona de España, o null si ya está dentro. */
+function clampToSpain(lng: number, lat: number): [number, number] | null {
+  const b = SPAIN_CENTER_BOUNDS;
+  const cLng = Math.min(Math.max(lng, b.west), b.east);
+  const cLat = Math.min(Math.max(lat, b.south), b.north);
+  return cLng === lng && cLat === lat ? null : [cLng, cLat];
+}
 
 /** Control discreto para saltar entre Península y Canarias. */
 class RegionJumpControl implements IControl {
@@ -121,13 +139,30 @@ export async function createMap({ container, categories, onSelect, initialFilter
     style: STYLE_URL,
     bounds: PENINSULA_BOUNDS,
     fitBoundsOptions: { padding: 24 },
-    maxBounds: SPAIN_MAX_BOUNDS,
     minZoom: MIN_ZOOM,
     attributionControl: false,
     maxPitch: 0,
     dragRotate: false,
   });
   map.touchZoomRotate.disableRotation();
+
+  // Rebote elástico: al terminar cualquier movimiento fuera de España, vuelve suavemente.
+  // El flag evita que el propio rebote (que también emite moveend) se re-evalúe en bucle.
+  let bouncing = false;
+  map.on('moveend', () => {
+    if (bouncing) {
+      bouncing = false;
+      const c = map.getCenter();
+      container.dataset['center'] = `${c.lng.toFixed(3)},${c.lat.toFixed(3)}`;
+      return;
+    }
+    const { lng, lat } = map.getCenter();
+    container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
+    const target = clampToSpain(lng, lat);
+    if (!target) return;
+    bouncing = true;
+    map.easeTo({ center: target, duration: BOUNCE_MS, easing: easeOutBack });
+  });
   // Paleta washi/índigo/matcha sobre el estilo base, antes del primer pintado completo.
   map.on('style.load', () => applyMapTheme(map));
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
