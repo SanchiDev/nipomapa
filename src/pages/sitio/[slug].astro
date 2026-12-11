@@ -5,6 +5,7 @@ import { loadCategories } from '../../lib/categories';
 import { getAttribution, getCoverKey, getPlaceBySlug, getRedirect, getRegion } from '../../lib/places';
 import { attributionText, breadcrumbJsonLd, placeJsonLd } from '../../lib/seo';
 import { imageUrl } from '../../lib/media';
+import { placeBannerSvg } from '../../lib/place-banner';
 import { lngLat } from '../../lib/geo';
 import { cache } from '../../lib/http';
 
@@ -31,6 +32,19 @@ const province = municipality ? await getRegion(db, municipality.parent_id) : nu
 const category = tree.byId.get(place.primary_category_id);
 if (!category) throw new Error(`Categoría ${place.primary_category_id} inexistente`);
 const parent = category.parent_id !== null ? tree.byId.get(category.parent_id) ?? null : null;
+
+const rootCategory = tree.bySlug.get(tree.rootSlugOf[category.slug] ?? category.slug) ?? category;
+// Sin foto: cabecera ilustrada con patrón wagara y motivo de la categoría.
+const banner = cover
+  ? null
+  : placeBannerSvg({
+      root: rootCategory.slug,
+      sub: category.slug,
+      color: category.color ?? rootCategory.color ?? '#1c1c1c',
+      kanji: rootCategory.name_ja,
+      label: category.name_es,
+      uid: `s-${place.slug}`,
+    });
 
 const site = Astro.site ?? new URL('https://nipomapa.es');
 const url = new URL(`/sitio/${place.slug}`, site).toString();
@@ -85,6 +99,8 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       {place.name_ja && <p class="mt-1 text-lg text-nezumi" lang="ja">{place.name_ja}</p>}
       {place.summary_es && <p class="mt-3 text-lg">{place.summary_es}</p>}
     </header>
+
+    {banner && <div class="mt-6 aspect-[21/9] w-full overflow-hidden rounded-xl border border-sumi/10" set:html={banner} />}
 
     {cover && coverUrl && (
       <img

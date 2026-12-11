@@ -1,9 +1,11 @@
 /**
  * Ficha rápida del mapa: panel lateral en escritorio y hoja inferior en móvil.
- * Sólo cliente. Construye el DOM con textContent (nunca innerHTML con datos).
+ * Sólo cliente. Construye el DOM con textContent; la única excepción es la
+ * cabecera SVG de place-banner, que escapa todo texto variable.
  */
 import type { QuickPlace } from '../lib/types';
 import { cartoReactToPlace, cartoSay } from '../lib/carto-chan';
+import { placeBannerSvg } from '../lib/place-banner';
 
 interface QuickCardElements {
   root: HTMLElement;
@@ -30,23 +32,18 @@ function link(href: string, className: string, text: string, external = false): 
   return a;
 }
 
-/** Banner ilustrado por categoría: degradado del color + kanji de la categoría raíz + patrón seigaiha. */
+/** Cabecera ilustrada (SVG wagara + motivo de la categoría) cuando no hay foto. */
 function banner(place: QuickPlace): HTMLElement {
-  const wrap = el('div', 'relative h-full w-full overflow-hidden');
-  wrap.style.background = `linear-gradient(135deg, ${place.category.color} 0%, color-mix(in oklab, ${place.category.color} 55%, #1c1c1c) 100%)`;
-  const pattern = el('div', 'absolute inset-0 opacity-20');
-  pattern.style.backgroundImage =
-    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1'%3E%3Cpath d='M0 20a20 20 0 0 1 40 0M10 20a10 10 0 0 1 20 0M-20 20a20 20 0 0 1 40 0M20 20a20 20 0 0 1 40 0'/%3E%3C/g%3E%3C/svg%3E\")";
-  wrap.append(pattern);
-  const glyph = place.category.root_name_ja ?? place.category.name_ja;
-  if (glyph) {
-    const kanji = el('span', 'absolute right-4 bottom-1 font-serif text-6xl leading-none text-white/35 select-none', glyph);
-    kanji.setAttribute('aria-hidden', 'true');
-    kanji.lang = 'ja';
-    wrap.append(kanji);
-  }
-  const label = el('span', 'absolute bottom-3 left-4 text-xs font-medium tracking-[0.2em] text-white/90 uppercase', place.category.name);
-  wrap.append(label);
+  const wrap = el('div', 'h-full w-full');
+  // placeBannerSvg escapa todo texto variable: seguro para innerHTML.
+  wrap.innerHTML = placeBannerSvg({
+    root: place.category.root,
+    sub: place.category.slug,
+    color: place.category.color,
+    kanji: place.category.root_name_ja ?? place.category.name_ja,
+    label: place.category.name,
+    uid: `q-${place.slug}`,
+  });
   return wrap;
 }
 
