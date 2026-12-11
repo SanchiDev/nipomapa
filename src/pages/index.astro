@@ -281,7 +281,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     if (!button) return;
     // Cambiar de categoría cierra la ficha rápida del sitio anterior.
     quick?.close();
-    select(button.dataset['cat'] || null);
+    const slug = button.dataset['cat'] || null;
+    // Volver a pulsar la rama activa la deselecciona: vuelve a «Todos» y cierra las subcategorías.
+    select(slug && button.getAttribute('aria-pressed') === 'true' ? null : slug);
   });
 
   subfilters?.addEventListener('click', (e) => {
@@ -290,7 +292,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     quick?.close();
     const root = chips().find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset['cat'] || null;
     // "Todas" = toda la rama; una subcategoría filtra puntos y clusters a esa categoría exacta.
-    select(button.dataset['sub'] || root);
+    // Volver a pulsar la subcategoría activa la deselecciona: vuelve a toda la rama («Todas»).
+    const sub = button.dataset['sub'] || null;
+    select(sub && button.getAttribute('aria-pressed') === 'true' ? root : (sub ?? root));
   });
 
   // Muestra sólo las categorías principales con al menos 1 lugar publicado.
