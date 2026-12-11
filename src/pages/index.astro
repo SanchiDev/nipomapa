@@ -137,9 +137,17 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       bottom: var(--sheet-h, 0px);
       transition: bottom 300ms;
     }
+    /* Cómodos para el pulgar. */
+    :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-geolocate) {
+      width: 40px;
+      height: 40px;
+    }
     :global(.maplibregl-ctrl-group.nm-region-jump button) {
-      padding: 0 0.45rem;
-      font-size: 11px;
+      width: 100%;
+      height: auto;
+      padding: 0.5rem 0.875rem;
+      font-size: 14px;
+      line-height: 20px;
     }
   }
 </style>
