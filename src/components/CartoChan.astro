@@ -15,24 +15,24 @@ interface Props {
   initial?: CartoContext | undefined;
 }
 const { surprise = false, initial } = Astro.props;
-const srcset = (pose: string) => `/carto-chan/web/${pose}-96.webp 96w, /carto-chan/web/${pose}-192.webp 192w, /carto-chan/web/${pose}-288.webp 288w`;
+const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp ${w}w`).join(', ');
 ---
 <div id="carto-chan" data-initial={initial}
-  class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[19rem] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[22rem]"
+  class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[21rem] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[25rem]"
   aria-live="polite">
   <button
     type="button"
     id="carto-toggle"
-    class="carto-float pointer-events-auto relative size-16 shrink-0 rounded-full focus-visible:outline-2 sm:size-24"
+    class="carto-float pointer-events-auto relative size-20 shrink-0 rounded-full focus-visible:outline-2 sm:size-32"
     aria-label="Mostrar u ocultar a Carto-chan"
     aria-expanded="false"
   >
-    <img id="carto-face" src="/carto-chan/web/neutral-192.webp" srcset={srcset('neutral')} sizes="(min-width: 640px) 96px, 64px"
-      alt="Carto-chan" width="96" height="96" decoding="async"
+    <img id="carto-face" src="/carto-chan/web/neutral-192.webp" srcset={srcset('neutral')} sizes="(min-width: 640px) 128px, 80px"
+      alt="Carto-chan" width="128" height="128" decoding="async"
       class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
   </button>
   <div id="carto-bubble" hidden
-    class="carto-bubble pointer-events-auto relative mb-3 washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-5 sm:text-sm">
+    class="carto-bubble pointer-events-auto relative mb-4 washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-7 sm:text-sm">
     <p id="carto-text" class="pr-3"></p>
     {surprise && (
       <button type="button" id="carto-surprise"
@@ -74,7 +74,7 @@ const srcset = (pose: string) => `/carto-chan/web/${pose}-96.webp 96w, /carto-ch
   const seen = new Set<CartoContext>();
   let pose: CartoPose = 'neutral';
 
-  const srcsetOf = (p: CartoPose): string => [96, 192, 288].map((w) => `/carto-chan/web/${p}-${w}.webp ${w}w`).join(', ');
+  const srcsetOf = (p: CartoPose): string => [96, 192, 288, 384].map((w) => `/carto-chan/web/${p}-${w}.webp ${w}w`).join(', ');
 
   /** Cambia de pose con un fundido breve (las imágenes ya están precargadas). */
   function setPose(next: CartoPose): void {
@@ -111,7 +111,8 @@ const srcset = (pose: string) => `/carto-chan/web/${pose}-96.webp 96w, /carto-ch
   function start(): void {
     if (!root) return;
     // Precarga de las poses en la resolución que usará esta pantalla.
-    const w = window.devicePixelRatio > 2 ? 288 : window.devicePixelRatio > 1 || window.innerWidth >= 640 ? 192 : 96;
+    const need = (window.innerWidth >= 640 ? 128 : 80) * window.devicePixelRatio;
+    const w = [96, 192, 288, 384].find((x) => x >= need) ?? 384;
     for (const p of POSES) new Image().src = `/carto-chan/web/${p}-${w}.webp`;
 
     root.classList.remove('hidden');
