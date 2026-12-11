@@ -1,4 +1,7 @@
+# https://nipomapa.es
 User-agent: *
+Allow: /
 Disallow: /admin
 Disallow: /api/
-Sitemap: https://nipomapa.es/sitemap-sitios.xml
+
+Sitemap: https://nipomapa.es/sitemap.xml

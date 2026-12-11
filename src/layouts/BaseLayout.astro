@@ -8,16 +8,22 @@ interface Props {
   /** Ruta canónica relativa (p. ej. '/sitio/ramen-kagura'). Por defecto la actual. */
   canonicalPath?: string;
   noindex?: boolean;
+  /** URL absoluta de la imagen para compartir (1200×630). Por defecto, /og-image.png. */
   ogImage?: string | undefined;
+  ogImageAlt?: string | undefined;
   jsonLd?: Record<string, unknown>[];
   /** Pantalla completa (mapa) sin cabecera/pie fijos. */
   fullBleed?: boolean;
 }
 
-const { title, description, canonicalPath, noindex = false, ogImage, jsonLd = [], fullBleed = false } = Astro.props;
+const { title, description, canonicalPath, noindex = false, ogImage, ogImageAlt, jsonLd = [], fullBleed = false } = Astro.props;
 const site = Astro.site ?? new URL('https://nipomapa.es');
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, site).toString();
 const fullTitle = title === 'NipoMapa' ? title : `${title} · NipoMapa`;
+// Tarjeta por defecto (sello 図 + Carto-chan); ?v= renueva la caché de WhatsApp/Facebook al cambiarla.
+const defaultOg = !ogImage;
+const image = ogImage ?? new URL('/og-image.png?v=1', site).toString();
+const imageAlt = ogImageAlt ?? 'NipoMapa: la cultura japonesa en España, en un mapa. Sello 図 y Carto-chan señalando un mapa.';
 // Evita romper el <script> si algún texto contiene "</script>".
 const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g, '\\u003c');
 ---
@@ -41,8 +47,17 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    {ogImage && <meta property="og:image" content={ogImage} />}
-    <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+    <meta property="og:image" content={image} />
+    {image.startsWith('https:') && <meta property="og:image:secure_url" content={image} />}
+    {defaultOg && <meta property="og:image:type" content="image/png" />}
+    {defaultOg && <meta property="og:image:width" content="1200" />}
+    {defaultOg && <meta property="og:image:height" content="630" />}
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={imageAlt} />
     {jsonLd.map((data) => <script type="application/ld+json" set:html={ld(data)} />)}
     <slot name="head" />
   </head>
