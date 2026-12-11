@@ -127,9 +127,6 @@ function homeBox(lng: number, lat: number, last: BoxName): BoxName {
   return lng > -12.5 || lat > 31.0 ? 'peninsula' : 'canarias';
 }
 
-/** Pantallas de móvil (< 640 px, el breakpoint `sm` de Tailwind). Se evalúa al crear el mapa. */
-const MOBILE = typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
-
 /** Control discreto para saltar entre Península y Canarias. */
 class RegionJumpControl implements IControl {
   private container: HTMLDivElement | null = null;
@@ -227,7 +224,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } }),
     'top-right',
   );
-  if (!MOBILE) map.addControl(new RegionJumpControl(), 'top-right');
+  map.addControl(new RegionJumpControl(), 'top-right');
   map.addControl(
     new AttributionControl({
       compact: true,
@@ -235,15 +232,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
     }),
     'bottom-right',
   );
-  // En móvil, abajo a la derecha (MapLibre apila encima de la atribución) para no amontonarse con el zoom.
-  if (MOBILE) map.addControl(new RegionJumpControl(), 'bottom-right');
-  // En móvil la atribución empieza plegada en su botón (i): desplegada pasaba por debajo de Carto-chan.
-  if (MOBILE) {
-    map.once('load', () => {
-      container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
-      container.querySelector('.maplibregl-ctrl-attrib')?.removeAttribute('open');
-    });
-  }
 
   const dataPromise = fetch('/api/map.geojson').then(async (res) => {
     if (!res.ok) throw new Error(`Mapa: HTTP ${res.status}`);
@@ -321,8 +309,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
       paint: {
         // Un solo color: tinta con "Todos", o el de la rama activa. El tamaño indica la cantidad.
         'circle-color': clusterColor(activeFilter),
-        'circle-radius': MOBILE ? ['step', ['get', 'point_count'], 13, 25, 17, 150, 22] : ['step', ['get', 'point_count'], 16, 25, 21, 150, 27],
-        'circle-stroke-width': MOBILE ? 2.5 : 3,
+        'circle-radius': ['step', ['get', 'point_count'], 16, 25, 21, 150, 27],
+        'circle-stroke-width': 3,
         'circle-stroke-color': MAP_THEME.washi,
       },
     });
@@ -334,7 +322,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
       layout: {
         'text-field': ['get', 'point_count_abbreviated'],
         'text-font': ['Noto Sans Bold'],
-        'text-size': MOBILE ? 11 : 12,
+        'text-size': 12,
       },
       paint: { 'text-color': '#ffffff' },
     });
@@ -349,8 +337,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'icon-image': pinImage,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
-        // En móvil, un 15 % más pequeños (la imagen es de alta densidad: sigue nítida).
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 6, MOBILE ? 0.68 : 0.8, 12, MOBILE ? 0.85 : 1],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.8, 12, 1],
         // Los destacados se dibujan por encima.
         'symbol-sort-key': ['case', ['has', 'f'], 1, 0],
       },
@@ -366,7 +353,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'text-field': ['get', 'n'],
         'text-font': ['Noto Sans Regular'],
         'text-size': 12,
-        'text-offset': [0, MOBILE ? 1.3 : 1.5],
+        'text-offset': [0, 1.5],
         'text-anchor': 'top',
         'text-optional': true,
       },

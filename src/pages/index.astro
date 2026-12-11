@@ -37,18 +37,18 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     <h1 class="sr-only">NipoMapa: mapa de la cultura japonesa en España</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
-    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-1.5 p-2.5 pr-13 sm:gap-2 sm:p-4 sm:pr-32">
-      <div class="pointer-events-auto relative z-10 flex items-center gap-1.5 sm:gap-2">
-        <a href="/" class="washi-panel flex shrink-0 items-center gap-2 rounded-lg p-1 sm:py-1.5 sm:pr-3 sm:pl-1.5" aria-label="NipoMapa, inicio">
+    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 pr-14 sm:p-4 sm:pr-32">
+      <div class="pointer-events-auto relative z-10 flex items-center gap-2">
+        <a href="/" class="washi-panel flex shrink-0 items-center gap-2 rounded-lg py-1.5 pr-2 pl-1.5 sm:pr-3" aria-label="NipoMapa, inicio">
           {/* Sello hanko en bermellón con 図 (mapa) */}
-          <Hanko class="size-[1.625rem] sm:size-8" />
+          <Hanko class="size-7 sm:size-8" />
           <span class="hidden font-serif text-lg tracking-wide sm:inline">NipoMapa</span>
         </a>
         <form id="search" class="washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-sm" role="search">
           <label for="q" class="sr-only">Buscar un sitio</label>
           <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, ciudad…" autocomplete="off" spellcheck="false"
             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
-            class="w-full rounded-lg bg-transparent py-1.5 pr-9 pl-3 text-[13px] outline-none sm:py-2.5 sm:pr-10 sm:pl-4 sm:text-sm placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
+            class="w-full rounded-lg bg-transparent py-2.5 pr-10 pl-4 text-sm outline-none placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
           <button type="button" id="q-clear" hidden aria-label="Borrar búsqueda"
             class="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-shu">×</button>
           <div id="search-panel" hidden
@@ -61,7 +61,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       </div>
       <div id="filter-bar" class="pointer-events-auto flex flex-col gap-1.5">
       <nav id="filters" aria-label="Filtrar por categoría"
-        class="-mx-2.5 flex gap-1.5 overflow-x-auto px-2.5 pb-1 [scrollbar-width:none] sm:mx-0 sm:gap-2 sm:px-0">
+        class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
         <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip">
           Todos
         </button>
@@ -75,7 +75,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       </nav>
       {/* Segunda fila: sólo con una rama elegida y sólo subcategorías con lugares (ver script). */}
       <nav id="subfilters" aria-label="Filtrar por subcategoría" hidden
-        class="-mx-2.5 flex gap-1.5 overflow-x-auto px-2.5 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
         <button type="button" data-sub="" aria-pressed="true" class="chip-sm">Todas</button>
         {tree.roots.flatMap((root) => subsOf(root.id).map((sub) => (
           <button type="button" data-sub={sub.slug} data-root={root.slug} hidden aria-pressed="false" class="chip-sm">{sub.name_es}</button>
@@ -114,14 +114,14 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 <style>
   @reference "../styles/global.css";
   .chip {
-    @apply washi-panel inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition hover:border-sumi/35 sm:px-3 sm:py-1.5 sm:text-sm;
+    @apply washi-panel inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition hover:border-sumi/35;
   }
   .chip[aria-pressed='true'] { @apply border-sumi bg-sumi bg-none text-shoji; }
   /* Trazo bermellón bajo la categoría activa, como un subrayado a pincel. */
   .chip[aria-pressed='true'] { box-shadow: inset 0 -2px 0 var(--color-shu); }
   /* Subcategorías: más pequeñas y discretas que las ramas. */
   .chip-sm {
-    @apply washi-panel inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[11px] text-sumi/80 sm:px-2.5 sm:py-1 sm:text-xs shadow-none transition hover:border-sumi/35 hover:text-sumi;
+    @apply washi-panel inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-xs text-sumi/80 shadow-none transition hover:border-sumi/35 hover:text-sumi;
   }
   .chip-sm[aria-pressed='true'] { @apply border-sumi/70 bg-sumi/85 bg-none font-medium text-shoji; }
   /* Control Península/Canarias: botones de texto dentro del grupo de MapLibre. */
@@ -130,16 +130,6 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     padding: 0 0.6rem;
     font: 500 12px/29px var(--font-sans);
     color: var(--color-sumi);
-  }
-  /* Móvil: grupo compacto abajo a la derecha, encima de la atribución (lejos del zoom y de Carto-chan). */
-  @media (max-width: 639px) {
-    :global(.maplibregl-ctrl-group.nm-region-jump button) {
-      width: 100%;
-      padding: 0 0.45rem;
-      font-size: 11px;
-      line-height: 24px;
-      height: 24px;
-    }
   }
 </style>
 
