@@ -62,6 +62,51 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
   instituciones: { pose: 'thinking', text: 'Institución oficial: consulta su web para horarios y cita previa.' },
 };
 
+/*
+ * Frases al tocar a Carto-chan: sale una al azar de estas tres listas, sin
+ * repetir hasta haberlas dicho todas. Mantenlas cortas: en móvil el bocadillo es estrecho.
+ */
+
+/** Bienvenida / reposo. */
+export const WELCOME_MESSAGES: CartoTip[] = [
+  { pose: 'neutral', text: '¿Te ayudo a descubrir algo? Pulsa «¡Sorpréndeme!» y te llevo a un sitio al azar.' },
+  { pose: 'neutral', text: '¡Konnichiwa! Hay rincones japoneses por toda España. ¿Empezamos por tu ciudad?' },
+  { pose: 'neutral', text: 'Filtra arriba por ramen, manga, jardines… o déjame elegir con «¡Sorpréndeme!».' },
+  { pose: 'neutral', text: 'Acércate con dos dedos: cuantos más círculos abras, más sitios aparecen.' },
+  { pose: 'neutral', text: '¿Hoy toca matcha, sushi o un paseo zen? Yo te guío.' },
+  { pose: 'neutral', text: 'Toca un pin y te cuento qué tiene de especial ese sitio.' },
+  { pose: 'neutral', text: '¿Conoces un sitio que falta? Cuéntanoslo en «Sugerir un sitio».' },
+  { pose: 'neutral', text: 'Busca por nombre, ciudad o tipo de comida: «udon Valencia» también vale.' },
+  { pose: 'neutral', text: 'Tengo el mapa listo. ¿Ruta gastronómica o cultural?' },
+];
+
+/** Consejos prácticos. */
+export const TIP_MESSAGES: CartoTip[] = [
+  { pose: 'thinking', text: 'Las barras de ramen pequeñas se llenan rápido: reserva o ve pronto.' },
+  { pose: 'thinking', text: 'A mediodía pregunta por el teishoku: un menú con arroz, sopa de miso, plato principal y encurtidos.' },
+  { pose: 'thinking', text: 'Antes de ir a un dojo o a un jardín, revisa su horario en festivos y en verano.' },
+  { pose: 'thinking', text: 'En el tatami de un dojo se entra descalzo y saludando con una inclinación.' },
+  { pose: 'thinking', text: 'No claves los palillos de pie en el arroz: en Japón recuerda a los ritos funerarios.' },
+  { pose: 'thinking', text: 'Nunca pases comida de palillo a palillo: también es un gesto de los funerales.' },
+  { pose: 'thinking', text: 'El nigiri se puede comer con la mano. ¡Es totalmente correcto!' },
+  { pose: 'thinking', text: '¿Omakase? Significa «lo dejo en tus manos»: el chef elige por ti.' },
+  { pose: 'thinking', text: 'Para hacer sushi en casa, busca arroz japonés de grano corto en un supermercado asiático.' },
+];
+
+/** Curiosidades España–Japón y cultura japonesa. */
+export const CURIOSITY_MESSAGES: CartoTip[] = [
+  { pose: 'pointing', text: 'En 1614 la embajada Keichō de Hasekura Tsunenaga pasó por Coria del Río. ¡Allí aún vive gente apellidada «Japón»!' },
+  { pose: 'happy', text: '«Itadakimasu» se dice antes de comer: es como «recibo con gratitud». Al acabar, «gochisōsama».' },
+  { pose: 'happy', text: 'Una izakaya es una taberna para beber y compartir platitos; nada que ver con un restaurante formal.' },
+  { pose: 'happy', text: 'Sorber el ramen no es de mala educación en Japón: dicen que así sabe mejor.' },
+  { pose: 'pointing', text: 'El kintsugi repara la cerámica rota con laca y oro: las cicatrices se lucen.' },
+  { pose: 'happy', text: 'Hanami es salir a ver los cerezos en flor. ¡Picnic bajo los sakura!' },
+  { pose: 'happy', text: 'Cuenta la leyenda que quien dobla mil grullas de origami ve cumplido un deseo.' },
+  { pose: 'pointing', text: 'El judo lo fundó Jigorō Kanō en 1882. Su nombre significa «camino de la suavidad».' },
+  { pose: 'happy', text: 'Mucho «wasabi» fuera de Japón es rábano picante teñido. El de verdad es más suave y aromático.' },
+  { pose: 'happy', text: '¡Kanpai! Así se brinda en Japón. Lo educado es servir la copa de los demás, no la tuya.' },
+];
+
 /** Frases del botón «¡Sorpréndeme!» (se elige una al azar). */
 export const SURPRISE_MESSAGES: string[] = [
   '¡Mira! Te propongo {nombre}. ¿Lo conocías?',

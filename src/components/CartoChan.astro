@@ -62,6 +62,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
 
 <script>
   import { CONTEXT_MESSAGES, CARTO_SURPRISE_EVENT, type CartoContext, type CartoPose, type CartoTip } from '../lib/carto-chan';
+  import { CURIOSITY_MESSAGES, TIP_MESSAGES, WELCOME_MESSAGES } from '../data/cartoChanMessages';
 
   const STORAGE_KEY = 'nipomapa:carto-chan';
   const POSES: CartoPose[] = ['neutral', 'happy', 'pointing', 'thinking'];
@@ -102,6 +103,14 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     setOpen(true);
   }
 
+  /** Frase al tocarla: al azar entre bienvenidas, consejos y curiosidades, sin repetir hasta agotarlas. */
+  const IDLE_POOL: CartoTip[] = [...WELCOME_MESSAGES, ...TIP_MESSAGES, ...CURIOSITY_MESSAGES];
+  let idleQueue: CartoTip[] = [];
+  function nextIdle(): CartoTip {
+    if (idleQueue.length === 0) idleQueue = [...IDLE_POOL].sort(() => Math.random() - 0.5);
+    return idleQueue.pop() ?? CONTEXT_MESSAGES.idle;
+  }
+
   /** Consejos de contexto: una sola vez por visita. */
   function say(context: CartoContext): void {
     if (seen.has(context)) return;
@@ -131,7 +140,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       if (isOpen) return setOpen(false);
       localStorage.removeItem(STORAGE_KEY);
       // Al llamarla a mano: frase de reposo con el botón «¡Sorpréndeme!».
-      show(CONTEXT_MESSAGES.idle);
+      show(nextIdle());
     });
     surprise?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_SURPRISE_EVENT)));
     const initial = root.dataset['initial'] as CartoContext | undefined;
