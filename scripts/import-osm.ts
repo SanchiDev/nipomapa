@@ -6,9 +6,12 @@
  *
  * - Lugares nuevos: se publican como base amplia (is_verified = false).
  * - Lugares existentes: sólo se actualizan los campos que no estén en locked_fields.
+ * - Antes de crear uno nuevo se busca un lugar ya publicado a menos de 60 m con el
+ *   mismo nombre (p. ej. dado de alta a mano): si existe, sólo se le enlaza la fuente
+ *   OSM, sin tocar sus datos, para no duplicarlo.
  * - Cada lugar guarda su procedencia en place_sources (licencia ODbL + etiquetas brutas).
  */
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 interface OsmElement {
   type: 'node' | 'way' | 'relation';
@@ -33,6 +36,11 @@ const ATTRIBUTION = '© OpenStreetMap contributors';
 
 /** Nombre que delata relación con Japón (para etiquetas OSM genéricas). */
 const JP_NAME = 'jap[oó]n|japon[eé]s|japonesa|japan|nippon|nihon|washi|origami|kokeshi|matcha';
+/** Dulces japoneses (cuisine o nombre de pastelerías, cafeterías y heladerías). */
+const SWEETS = 'mochi|taiyaki|dorayaki|wagashi|dango|daifuku|castella|kasutera|melon ?pan';
+/** Karaoke con temática japonesa: no se importa cualquier karaoke de España. */
+const KARAOKE_JP = `${JP_NAME}|tokyo|t[oō]ky[oō]|osaka|kyoto|shibuya|shinjuku|akihabara|akiba|harajuku|ginza|anime|manga|otaku|kawaii|sakura|neko|j-?pop|karaoke box|カラオケ`;
+const SWEETS_RE = new RegExp(SWEETS, 'i');
 
 const QUERY = `
 [out:json][timeout:300];
@@ -40,7 +48,10 @@ area["ISO3166-1"="ES"][admin_level=2]->.es;
 (
   // Gastronomía
   nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"japanese|sushi|ramen|udon|soba|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i](area.es);
-  nwr["shop"~"^(confectionery|pastry)$"]["cuisine"~"japanese",i](area.es);
+  nwr["shop"~"^(confectionery|pastry|bakery)$"]["cuisine"~"japanese|${SWEETS}",i](area.es);
+  nwr["shop"~"^(confectionery|pastry|bakery)$"]["name"~"${JP_NAME}|${SWEETS}",i](area.es);
+  nwr["amenity"~"^(cafe|ice_cream)$"]["cuisine"~"${SWEETS}",i](area.es);
+  nwr["amenity"~"^(cafe|ice_cream)$"]["name"~"${SWEETS}",i](area.es);
   nwr["shop"="tea"]["name"~"${JP_NAME}",i](area.es);
   // Tiendas y Ocio
   nwr["shop"="anime"](area.es);
@@ -48,6 +59,11 @@ area["ISO3166-1"="ES"][admin_level=2]->.es;
   nwr["shop"="books"]["name"~"${JP_NAME}|manga",i](area.es);
   nwr["shop"~"^(supermarket|convenience)$"]["origin"~"asian|japanese",i](area.es);
   nwr["shop"~"^(pottery|stationery|craft|gift|art)$"]["name"~"${JP_NAME}",i](area.es);
+  nwr["amenity"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);
+  nwr["leisure"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);
+  nwr["amenity"~"^(karaoke_box|bar|pub|nightclub)$"]["cuisine"~"japanese",i]["karaoke"~"^(yes|only)$"](area.es);
+  nwr["amenity"="karaoke_box"]["cuisine"~"japanese",i](area.es);
+  nwr["amenity"~"^(bar|pub|nightclub)$"]["karaoke"~"^(yes|only)$"]["name"~"${KARAOKE_JP}",i](area.es);
   // Cultura y Tradición
   nwr["sport"~"^(judo|aikido|kendo|karate|kyudo|iaido|jujitsu|sumo)$"](area.es);
   nwr["tourism"~"^(museum|gallery)$"]["name"~"${JP_NAME}|oriental",i](area.es);
@@ -120,7 +136,7 @@ function backoff(attempt: number): number {
 
 /**
  * Devuelve la subcategoría de NipoMapa para unas etiquetas OSM, o null si no encaja.
- * ESPEJO de public.osm_category_slug() (supabase/migrations/20261210230000_taxonomia_5_ramas.sql):
+ * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261211083000_karaoke_dulces.sql):
  * cualquier cambio aquí debe hacerse también allí, en el mismo orden.
  */
 function categoryFor(tags: Record<string, string>): string | null {
@@ -145,14 +161,31 @@ function categoryFor(tags: Record<string, string>): string | null {
   if (shop === 'books') return /comic|manga/i.test(t('books')) ? 'manga-anime' : 'librerias';
   if (['supermarket', 'convenience', 'grocery', 'food'].includes(shop)) return 'supermercados-asiaticos';
   if (['pottery', 'stationery', 'craft', 'gift', 'art', 'houseware'].includes(shop)) return 'ceramica-papeleria';
+  if (amenity === 'karaoke_box' || leisure === 'karaoke_box' || (['bar', 'pub', 'nightclub'].includes(amenity) && /^(yes|only)$/.test(t('karaoke')))) return 'karaoke';
   // Gastronomía
   if (['restaurant', 'fast_food', 'cafe', 'ice_cream'].includes(amenity) || ['confectionery', 'pastry', 'bakery', 'tea'].includes(shop)) {
-    if (['confectionery', 'pastry', 'bakery'].includes(shop)) return 'pastelerias-japonesas';
+    if (['confectionery', 'pastry', 'bakery'].includes(shop) || amenity === 'ice_cream') return 'pastelerias-japonesas';
+    if (amenity === 'cafe' && (SWEETS_RE.test(cuisine) || SWEETS_RE.test(t('name')))) return 'pastelerias-japonesas';
     if (amenity === 'cafe' || shop === 'tea') return 'cafeterias-matcha';
     if (/ramen|udon|soba|noodle/.test(cuisine)) return 'ramen';
     if (/sushi/.test(cuisine)) return 'sushi';
     if (/izakaya|yakitori/.test(cuisine)) return 'izakayas';
     return 'restaurantes-japoneses';
+  }
+  return null;
+}
+
+/** Nombre comparable: sin tildes, minúsculas, sin signos. */
+const normName = (s: string): string => slugify(s).replace(/-/g, ' ');
+
+/** Lugar publicado cercano con el mismo nombre (o uno contenido en el otro). */
+async function findDuplicate(db: SupabaseClient, name: string, lon: number, lat: number): Promise<string | null> {
+  const { data } = await db.rpc('places_nearby', { p_lng: lon, p_lat: lat, p_radius_m: 60, p_limit: 5 });
+  const target = normName(name);
+  if (!target) return null;
+  for (const row of (data ?? []) as { id: string; name: string }[]) {
+    const other = normName(row.name);
+    if (other && (other === target || other.includes(target) || target.includes(other))) return row.id;
   }
   return null;
 }
@@ -191,7 +224,7 @@ async function main(): Promise<void> {
   const elements = await fetchOverpass(QUERY);
   console.log(`${elements.length} elementos recibidos`);
 
-  const stats = { inserted: 0, updated: 0, skipped: 0 };
+  const stats = { inserted: 0, updated: 0, linked: 0, skipped: 0 };
   for (const el of elements) {
     const tags = el.tags ?? {};
     const lat = el.lat ?? el.center?.lat;
@@ -213,8 +246,11 @@ async function main(): Promise<void> {
       .eq('external_id', externalId)
       .maybeSingle<{ place_id: string; places: { locked_fields: string[] } | null }>();
 
+    // Sin fuente OSM previa: ¿ya existe el sitio (alta manual u otra fuente)?
+    const duplicateOf = existing || !fields.name ? null : await findDuplicate(db, fields.name, lon, lat);
+
     if (DRY_RUN) {
-      console.log(existing ? 'actualizar' : 'nuevo', externalId, fields.name, category);
+      console.log(existing ? 'actualizar' : duplicateOf ? 'enlazar' : 'nuevo', externalId, fields.name, category);
       continue;
     }
 
@@ -234,6 +270,10 @@ async function main(): Promise<void> {
         await db.from('place_categories').upsert({ place_id: placeId, category_id: categoryId }, { ignoreDuplicates: true });
       }
       stats.updated++;
+    } else if (duplicateOf) {
+      // Ya estaba (p. ej. creado a mano): sólo se registra la procedencia, sin pisar nada.
+      placeId = duplicateOf;
+      stats.linked++;
     } else {
       const base = slugify(fields.name ?? '') || 'sitio';
       const { data: inserted, error } = await db

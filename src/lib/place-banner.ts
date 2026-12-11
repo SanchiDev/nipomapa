@@ -33,7 +33,7 @@ const CREAM = '#FBF8F2';
 type Wagara = 'seigaiha' | 'asanoha' | 'shippo' | 'kikko' | 'ichimatsu';
 type Motif =
   | 'ramen' | 'sushi' | 'matcha' | 'bento' | 'izakaya' | 'dango'
-  | 'manga' | 'books' | 'market' | 'craft' | 'noren'
+  | 'manga' | 'books' | 'market' | 'craft' | 'karaoke' | 'noren'
   | 'torii' | 'scroll' | 'sensu' | 'mizuhiki' | 'dojo'
   | 'bamboo' | 'toro' | 'crane';
 
@@ -45,7 +45,7 @@ const WAGARA_BY_ROOT: Record<string, Wagara> = {
   instituciones: 'kikko',
 };
 
-/** Una ilustración propia por subcategoría (las 17 de la taxonomía). */
+/** Una ilustración propia por subcategoría (las 18 de la taxonomía). */
 const MOTIF_BY_SUB: Record<string, Motif> = {
   'restaurantes-japoneses': 'bento',
   ramen: 'ramen',
@@ -57,6 +57,7 @@ const MOTIF_BY_SUB: Record<string, Motif> = {
   librerias: 'books',
   'supermercados-asiaticos': 'market',
   'ceramica-papeleria': 'craft',
+  karaoke: 'karaoke',
   museos: 'scroll',
   'centros-culturales': 'sensu',
   asociaciones: 'mizuhiki',
@@ -294,6 +295,18 @@ function motif(kind: Motif): string {
         '<path d="M176 22L186 136" stroke-width="6"/>',
         `<path d="M181 136Q186 168 192 136Z" fill="${CREAM}" fill-opacity="0.6"/>`,
         '<path d="M140 176q20-10 40 0t16 0" stroke-width="2.2" opacity="0.8"/>',
+      ].join('');
+    case 'karaoke':
+      return [
+        // ondas de sonido
+        '<path d="M30 40q-12 18 0 36M16 30q-20 28 0 56" stroke-width="2.2" opacity="0.8"/>',
+        // micrófono con soporte
+        `<rect x="56" y="18" width="48" height="70" rx="24" ${soft}/>`,
+        '<path d="M58 44h44M58 56h44M58 68h44" stroke-width="1.8"/>',
+        '<path d="M42 72Q42 116 80 116Q118 116 118 72M80 116V160M52 164H108"/>',
+        // notas musicales
+        `<g fill="${CREAM}" fill-opacity="0.85"><ellipse cx="142" cy="110" rx="10" ry="7" transform="rotate(-20 142 110)"/><ellipse cx="160" cy="160" rx="10" ry="7" transform="rotate(-20 160 160)"/><ellipse cx="186" cy="150" rx="10" ry="7" transform="rotate(-20 186 150)"/></g>`,
+        '<path d="M151 106V58Q172 66 170 86M169 156V104M195 146V94"/><path d="M169 104L195 94" stroke-width="6"/>',
       ].join('');
     case 'noren':
       return [

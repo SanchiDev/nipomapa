@@ -38,6 +38,7 @@ export const PLACE_TIPS: Record<string, CartoTip> = {
   'artes-marciales': { expression: 'sorprendida', text: 'Muchos dojos ofrecen una clase de prueba. ¡Pregunta antes de ir!' },
   librerias: { expression: 'saludo', text: 'Busca la sección de literatura japonesa: Murakami, Kawabata o Banana Yoshimoto.' },
   'ceramica-papeleria': { expression: 'alegre', text: 'Papel washi, cerámica, furoshiki… perfecto para un regalo con encanto.' },
+  karaoke: { expression: 'alegre', text: 'El karaoke nació en Japón en los 70. En las salas privadas, ¡nadie te juzga!' },
   museos: { expression: 'pensativa', text: 'Revisa si tienen piezas japonesas en exposición permanente o temporal.' },
   'centros-culturales': { expression: 'saludo', text: 'Suelen ofrecer clases de japonés, caligrafía o ikebana. ¡Pregunta!' },
   asociaciones: { expression: 'saludo', text: 'Las asociaciones organizan quedadas, festivales y actividades abiertas.' },
