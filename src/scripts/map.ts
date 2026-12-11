@@ -52,7 +52,8 @@ export interface MapCategory {
 export interface MapOptions {
   container: HTMLElement;
   categories: MapCategory[];
-  onSelect: (slug: string) => void;
+  /** city: ciudad del punto ('m'), por si la ficha no la trae. */
+  onSelect: (slug: string, city?: string) => void;
   initialFilter: string | null;
 }
 
@@ -276,7 +277,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
       const slug = feature?.properties?.['s'] as string | undefined;
       if (!slug || feature?.geometry.type !== 'Point') return;
       map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom: Math.max(map.getZoom(), 14) });
-      onSelect(slug);
+      onSelect(slug, feature.properties?.['m'] as string | undefined);
     });
 
     for (const layer of ['clusters', 'places']) {

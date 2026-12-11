@@ -47,6 +47,20 @@ function banner(place: QuickPlace): HTMLElement {
   return wrap;
 }
 
+/**
+ * URL universal de Google Maps (abre la app en móvil). Busca "nombre + dirección/ciudad"
+ * para que aparezca la ficha del local; sin dirección ni ciudad, usa las coordenadas.
+ * Sólo es un enlace: no se consulta ni se guarda nada de Google.
+ */
+function googleMapsUrl(place: QuickPlace): string | null {
+  const where = [place.address, place.city && !place.address?.includes(place.city) ? place.city : null].filter(Boolean);
+  let query: string;
+  if (where.length) query = [place.name, ...where].join(' ');
+  else if (place.lat !== null && place.lng !== null) query = `${place.lat},${place.lng}`;
+  else return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
 function header(place: QuickPlace): HTMLElement {
   const head = el('div', 'h-32 w-full shrink-0 overflow-hidden rounded-t-xl border-b border-sumi/10 bg-washi sm:h-36');
   if (!place.image_url) {
@@ -107,17 +121,15 @@ function content(place: QuickPlace): HTMLElement[] {
   if (social.childElementCount) body.append(social);
 
   const actions = el('div', 'grid grid-cols-2 gap-2 pt-2');
-  if (place.lat !== null && place.lng !== null) {
-    actions.append(
-      link(
-        `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`,
-        'rounded-md border border-sumi/20 px-3 py-2 text-center text-sm hover:border-sumi/40 hover:bg-sumi/5',
-        'Cómo llegar',
-        true,
-      ),
-    );
+  const maps = googleMapsUrl(place);
+  if (maps) {
+    const a = link(maps, 'flex items-center justify-center rounded-md border border-sumi/20 px-3 py-2 text-center text-sm hover:border-sumi/40 hover:bg-sumi/5', 'Cómo llegar ↗', true);
+    a.rel = 'noopener noreferrer nofollow';
+    a.setAttribute('aria-label', 'Cómo llegar en Google Maps (se abre en una pestaña nueva)');
+    a.title = 'Abrir en Google Maps';
+    actions.append(a);
   }
-  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
+  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
   if (actions.childElementCount === 0) full.classList.add('col-span-2');
   actions.append(full);
   body.append(actions);
@@ -157,7 +169,7 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
     syncSheetHeight();
   }
 
-  async function open(slug: string): Promise<void> {
+  async function open(slug: string, cityHint?: string): Promise<void> {
     controller?.abort();
     controller = new AbortController();
     const cached = cache.get(slug);
@@ -170,6 +182,8 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
         const res = await fetch(`/api/sitio/${encodeURIComponent(slug)}.json`, { signal: controller.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         place = (await res.json()) as QuickPlace;
+        // La ciudad del punto del mapa (municipio u OSM) completa la de la API si falta.
+        if (!place.city && cityHint) place = { ...place, city: cityHint };
         cache.set(slug, place);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;

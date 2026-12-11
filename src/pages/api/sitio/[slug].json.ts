@@ -43,6 +43,7 @@ export const GET: APIRoute = async ({ params }) => {
     name_ja: place.name_ja,
     summary: place.summary_es,
     address: street.length ? street.join(', ') : null,
+    city: municipality?.name ?? null,
     website: place.website,
     instagram: instagramUrl(place.social['instagram']),
     lng: coords?.[0] ?? null,

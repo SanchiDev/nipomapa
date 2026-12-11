@@ -100,6 +100,8 @@ export interface QuickPlace {
   name_ja: string | null;
   summary: string | null;
   address: string | null;
+  /** Municipio (si se conoce); sirve para buscar el local en Google Maps. */
+  city: string | null;
   website: string | null;
   instagram: string | null;
   lng: number | null;
