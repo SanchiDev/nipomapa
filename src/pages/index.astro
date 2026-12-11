@@ -37,7 +37,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     <h1 class="sr-only">NipoMapa: mapa de la cultura japonesa en España</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
-    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 pr-14 sm:p-4 sm:pr-32">
+    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
       <div class="pointer-events-auto relative z-10 flex items-center gap-2">
         <a href="/" class="washi-panel flex shrink-0 items-center gap-2 rounded-lg py-1.5 pr-2 pl-1.5 sm:pr-3" aria-label="NipoMapa, inicio">
           {/* Sello hanko en bermellón con 図 (mapa) */}
@@ -130,6 +130,17 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     padding: 0 0.6rem;
     font: 500 12px/29px var(--font-sans);
     color: var(--color-sumi);
+  }
+  /* Móvil: los controles de abajo a la derecha suben con la ficha rápida para no quedar debajo. */
+  @media (max-width: 639px) {
+    :global(.maplibregl-ctrl-bottom-right) {
+      bottom: var(--sheet-h, 0px);
+      transition: bottom 300ms;
+    }
+    :global(.maplibregl-ctrl-group.nm-region-jump button) {
+      padding: 0 0.45rem;
+      font-size: 11px;
+    }
   }
 </style>
 

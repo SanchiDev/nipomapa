@@ -32,7 +32,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
   </button>
   <div id="carto-bubble" hidden
-    class="carto-bubble pointer-events-auto relative mb-4 washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-7 sm:text-sm">
+    class="carto-bubble pointer-events-auto relative mb-4 max-w-[calc(100vw-11.5rem)] sm:max-w-none washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-7 sm:text-sm">
     <p id="carto-text" class="pr-3"></p>
     {surprise && (
       <button type="button" id="carto-surprise"

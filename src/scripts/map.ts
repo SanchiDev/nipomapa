@@ -127,6 +127,9 @@ function homeBox(lng: number, lat: number, last: BoxName): BoxName {
   return lng > -12.5 || lat > 31.0 ? 'peninsula' : 'canarias';
 }
 
+/** Pantallas de móvil (< 640 px, el breakpoint `sm` de Tailwind). Se evalúa al crear el mapa. */
+const MOBILE = typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
+
 /** Control discreto para saltar entre Península y Canarias. */
 class RegionJumpControl implements IControl {
   private container: HTMLDivElement | null = null;
@@ -219,19 +222,30 @@ export async function createMap({ container, categories, onSelect, initialFilter
     setTimeout(checkBounds, 0);
   });
 
-  map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-  map.addControl(
-    new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } }),
-    'top-right',
-  );
-  map.addControl(new RegionJumpControl(), 'top-right');
-  map.addControl(
-    new AttributionControl({
-      compact: true,
-      customAttribution: 'Lugares: © OpenStreetMap (ODbL) · Wikidata · NipoMapa',
-    }),
-    'bottom-right',
-  );
+  const geolocate = new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } });
+  const attribution = new AttributionControl({
+    compact: true,
+    customAttribution: 'Lugares: © OpenStreetMap (ODbL) · Wikidata · NipoMapa',
+  });
+  if (MOBILE) {
+    // Móvil (como Google Maps): sin +/− (se usa el pellizco) y el resto abajo a la derecha,
+    // al alcance del pulgar. MapLibre apila cada control nuevo de abajo ENCIMA del anterior:
+    // quedan, de arriba abajo, «Cerca de mí», Península/Canarias y la (i) de atribución.
+    map.addControl(attribution, 'bottom-right');
+    map.addControl(new RegionJumpControl(), 'bottom-right');
+    map.addControl(geolocate, 'bottom-right');
+    // La atribución empieza plegada en su (i): desplegada pasaría por debajo de Carto-chan.
+    map.once('load', () => {
+      const attrib = container.querySelector('.maplibregl-ctrl-attrib');
+      attrib?.classList.remove('maplibregl-compact-show');
+      attrib?.removeAttribute('open');
+    });
+  } else {
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(geolocate, 'top-right');
+    map.addControl(new RegionJumpControl(), 'top-right');
+    map.addControl(attribution, 'bottom-right');
+  }
 
   const dataPromise = fetch('/api/map.geojson').then(async (res) => {
     if (!res.ok) throw new Error(`Mapa: HTTP ${res.status}`);
