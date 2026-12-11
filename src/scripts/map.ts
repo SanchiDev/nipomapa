@@ -272,6 +272,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
       map.setPaintProperty('clusters', 'circle-color', clusterColor(activeFilter));
       map.setPaintProperty('clusters', 'circle-stroke-color', T.clusterRing);
     }
+    if (map.getLayer('places')) addPinImages(map, rootColors, T.pinRing, mode === 'dark' ? ink() : undefined);
     if (map.getLayer('places-label')) {
       map.setPaintProperty('places-label', 'text-color', T.placeLabel);
       map.setPaintProperty('places-label', 'text-halo-color', T.washi);
@@ -429,7 +430,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
       paint: { 'text-color': '#ffffff' },
     });
     // Lugares individuales: pin del color de la rama con icono blanco (canvas → addImage).
-    const pinImage = addPinImages(map, rootColors);
+    const pinImage = addPinImages(map, rootColors, paletteFor(mode).pinRing, mode === 'dark' ? ink() : undefined);
     map.addLayer({
       id: 'places',
       type: 'symbol',

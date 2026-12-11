@@ -42,6 +42,8 @@ export interface MapPalette {
   clusterInk: string;
   clusterRing: string;
   placeLabel: string;
+  /** Contorno de los pines individuales. */
+  pinRing: string;
 }
 
 export type MapMode = 'light' | 'dark';
@@ -76,32 +78,36 @@ export const MAP_THEME: MapPalette = {
   clusterInk: '#1c1c1c',
   clusterRing: '#F6F1E7',
   placeLabel: '#1c1c1c',
+  pinRing: '#ffffff',
 };
 
 /** Tinta sumi-e / noche japonesa (modo oscuro): carbón, azul noche y blanco roto. */
 export const MAP_THEME_DARK: MapPalette = {
-  washi: '#1c1f26',
-  urban: '#22262e',
-  building: '#292d36',
-  water: '#11161d',
-  /** Costa: azul noche algo más claro que el mar, para que la tierra se recorte. */
-  waterEdge: '#2e3f52',
-  green: '#1d2420',
-  road: '#2c313c',
-  roadMajor: '#363c48',
-  roadCasing: '#2c313c',
-  /** Frontera de país un punto más visible que las autonómicas. */
-  border: '#525a69',
-  borderAdmin: '#3a404e',
-  label: '#a9a59d',
+  /** Tierra: gris pizarra medio, bien separada del mar (como el modo noche de Apple Maps). */
+  washi: '#272d37',
+  urban: '#2c333e',
+  building: '#323a46',
+  /** Mar: azul noche profundo. */
+  water: '#121d2b',
+  /** Costa definida: la silueta de la Península y las islas resalta al instante. */
+  waterEdge: '#425b7a',
+  green: '#26322f',
+  road: '#303742',
+  roadMajor: '#3a4352',
+  roadCasing: '#313946',
+  /** Frontera de país un punto por encima de las autonómicas. */
+  border: '#66718a',
+  borderAdmin: '#475163',
+  label: '#aeaaa2',
   labelStrong: '#e6e2da',
-  waterLabel: '#6d8299',
+  waterLabel: '#7f95ad',
   /** Arena y roca de Positron son casi blancas: de noche, como la tierra urbana. */
-  bare: '#22262e',
-  /** «Todos»: pizarra clara con aro blanco roto (la tinta negra se perdería de noche). */
+  bare: '#2c333e',
+  /** «Todos»: pizarra con aro blanco roto (la tinta negra se perdería de noche). */
   clusterInk: '#4a5262',
   clusterRing: '#e6e2da',
   placeLabel: '#e6e2da',
+  pinRing: '#e6e2da',
 };
 
 export const paletteFor = (mode: MapMode): MapPalette => (mode === 'dark' ? MAP_THEME_DARK : MAP_THEME);

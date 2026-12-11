@@ -27,7 +27,7 @@ const GOLD = '#b8860b';
 /** Tamaño lógico del pin (px CSS). Deja margen para la sombra y el aro dorado. */
 const SIZE = 36;
 
-function drawPin(color: string, icon: string, featured: boolean, ratio: number): ImageData {
+function drawPin(color: string, icon: string, featured: boolean, ratio: number, ring: string): ImageData {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE * ratio;
   const ctx = canvas.getContext('2d');
@@ -43,7 +43,7 @@ function drawPin(color: string, icon: string, featured: boolean, ratio: number):
   ctx.shadowOffsetY = 1;
   ctx.beginPath();
   ctx.arc(c, c, r + 2, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = ring;
   ctx.fill();
   ctx.restore();
 
@@ -56,7 +56,7 @@ function drawPin(color: string, icon: string, featured: boolean, ratio: number):
     ctx.stroke();
   }
 
-  // Disco del color de la rama dentro de un borde blanco de 2 px.
+  // Disco del color de la rama dentro de un borde de 2 px (blanco; blanco roto de noche).
   ctx.beginPath();
   ctx.arc(c, c, r, 0, Math.PI * 2);
   ctx.fillStyle = color;
@@ -84,19 +84,20 @@ export const pinName = (root: string, featured: boolean): string => `pin-${root}
  * Registra un pin normal y uno destacado por rama, más 'pin-default'.
  * Devuelve la expresión icon-image para la capa de lugares.
  */
-export function addPinImages(map: MapLibreMap, rootColors: Map<string, string>): ExpressionSpecification {
+export function addPinImages(map: MapLibreMap, rootColors: Map<string, string>, ring = '#ffffff', ink = INK): ExpressionSpecification {
   const ratio = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
   const add = (name: string, data: ImageData): void => {
-    if (map.hasImage(name)) map.removeImage(name);
-    map.addImage(name, data, { pixelRatio: ratio });
+    // Cambio de tema en caliente: se reemplaza el dibujo sin quitar la imagen de la capa.
+    if (map.hasImage(name)) map.updateImage(name, data);
+    else map.addImage(name, data, { pixelRatio: ratio });
   };
   for (const [root, color] of rootColors) {
     const icon = ICONS[root] ?? DEFAULT_ICON;
-    add(pinName(root, false), drawPin(color, icon, false, ratio));
-    add(pinName(root, true), drawPin(color, icon, true, ratio));
+    add(pinName(root, false), drawPin(color, icon, false, ratio, ring));
+    add(pinName(root, true), drawPin(color, icon, true, ratio, ring));
   }
-  add('pin-default', drawPin(INK, DEFAULT_ICON, false, ratio));
-  add('pin-default-f', drawPin(INK, DEFAULT_ICON, true, ratio));
+  add('pin-default', drawPin(ink, DEFAULT_ICON, false, ratio, ring));
+  add('pin-default-f', drawPin(ink, DEFAULT_ICON, true, ratio, ring));
 
   return [
     'coalesce',
