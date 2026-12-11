@@ -31,7 +31,10 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     <link rel="canonical" href={canonical} />
     {noindex && <meta name="robots" content="noindex, follow" />}
     <meta name="theme-color" content="#f7f4ee" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- ?v=2: obliga a refrescar la caché del favicon antiguo (bandera) -->
+    <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
     <meta property="og:site_name" content="NipoMapa" />
