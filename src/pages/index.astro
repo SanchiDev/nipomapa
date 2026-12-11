@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CartoChan from '../components/CartoChan.astro';
+import Hanko from '../components/Hanko.astro';
 import { publicClient } from '../lib/supabase';
 import { loadCategories } from '../lib/categories';
 import { websiteJsonLd } from '../lib/seo';
@@ -40,7 +41,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       <div class="pointer-events-auto relative z-10 flex items-center gap-2">
         <a href="/" class="washi-panel flex shrink-0 items-center gap-2 rounded-lg py-1.5 pr-2 pl-1.5 sm:pr-3" aria-label="NipoMapa, inicio">
           {/* Sello hanko en bermellón con 図 (mapa) */}
-          <span class="grid size-7 place-items-center rounded-[5px] bg-shu font-serif text-sm leading-none text-shoji shadow-[inset_0_0_0_1.5px_rgb(251_248_242/0.55)]" aria-hidden="true" lang="ja">図</span>
+          <Hanko class="size-7 sm:size-8" />
           <span class="hidden font-serif text-lg tracking-wide sm:inline">NipoMapa</span>
         </a>
         <form id="search" class="washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-sm" role="search">

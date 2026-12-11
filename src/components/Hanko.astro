@@ -1,0 +1,13 @@
+---
+/**
+ * Sello hanko de NipoMapa (図, «mapa») en trazados: no depende de ninguna fuente.
+ * Mismo dibujo que public/favicon.svg; si cambias uno, copia el otro.
+ */
+import svg from '../assets/hanko.svg?raw';
+
+interface Props {
+  class?: string;
+}
+const { class: className = 'size-7' } = Astro.props;
+---
+<span class:list={['block shrink-0', className]} set:html={svg} />
