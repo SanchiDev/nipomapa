@@ -149,7 +149,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 
   const { createQuickCard } = await import('../scripts/quick-card');
   const quick = quickRoot && quickBody && quickClose ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose }) : null;
-  const showQuick = (slug: string, city?: string): void => void quick?.open(slug, city);
+  const showQuick = (slug: string, city?: string, lngLat?: [number, number]): void => void quick?.open(slug, city, undefined, lngLat);
 
   if (container) {
     const { createMap } = await import('../scripts/map');
@@ -292,7 +292,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         setOpen(false);
         input!.blur();
         map.focus(r.lngLat);
-        showQuick(r.props.s, r.props.m);
+        showQuick(r.props.s, r.props.m, r.lngLat);
       }
 
       input.addEventListener('input', () => {
@@ -370,7 +370,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       const pick = map.randomPlace();
       if (!pick) return cartoTip(SURPRISE_EMPTY);
       map.focus(pick.lngLat);
-      void quick?.open(pick.props.s, pick.props.m, (place) => cartoPresent(place.name, place.category.slug, place.category.root));
+      void quick?.open(pick.props.s, pick.props.m, (place) => cartoPresent(place.name, place.category.slug, place.category.root), pick.lngLat);
     });
   }
 </script>

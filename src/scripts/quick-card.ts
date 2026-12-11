@@ -173,7 +173,12 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
    * Abre la ficha. `present` sustituye la reacción normal de Carto-chan
    * (p. ej. «¡Sorpréndeme!» la presenta con la pose `pointing`).
    */
-  async function open(slug: string, cityHint?: string, present?: (place: QuickPlace) => void): Promise<void> {
+  async function open(
+    slug: string,
+    cityHint?: string,
+    present?: (place: QuickPlace) => void,
+    lngLatHint?: [number, number],
+  ): Promise<void> {
     controller?.abort();
     controller = new AbortController();
     const cached = cache.get(slug);
@@ -188,6 +193,8 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
         place = (await res.json()) as QuickPlace;
         // La ciudad del punto del mapa (municipio u OSM) completa la de la API si falta.
         if (!place.city && cityHint) place = { ...place, city: cityHint };
+        // Coordenadas del punto del mapa: «Cómo llegar» nunca se queda sin destino.
+        if ((place.lat === null || place.lng === null) && lngLatHint) place = { ...place, lng: lngLatHint[0], lat: lngLatHint[1] };
         cache.set(slug, place);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
