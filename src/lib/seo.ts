@@ -10,7 +10,6 @@ const SCHEMA_TYPE_BY_CATEGORY: Record<string, string> = {
   tiendas: 'Store',
   'manga-anime': 'BookStore',
   'supermercados-asiaticos': 'GroceryStore',
-  museos: 'Museum',
   cultura: 'TouristAttraction',
   'artes-marciales': 'SportsActivityLocation',
   naturaleza: 'Park',

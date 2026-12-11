@@ -45,7 +45,7 @@ const WAGARA_BY_ROOT: Record<string, Wagara> = {
   instituciones: 'kikko',
 };
 
-/** Una ilustración propia por subcategoría (las 18 de la taxonomía). */
+/** Una ilustración propia por subcategoría de la taxonomía. */
 const MOTIF_BY_SUB: Record<string, Motif> = {
   'restaurantes-japoneses': 'bento',
   ramen: 'ramen',
@@ -57,9 +57,7 @@ const MOTIF_BY_SUB: Record<string, Motif> = {
   'supermercados-asiaticos': 'market',
   'ceramica-papeleria': 'craft',
   karaoke: 'karaoke',
-  museos: 'scroll',
   'centros-culturales': 'sensu',
-  asociaciones: 'mizuhiki',
   'artes-marciales': 'dojo',
   'jardines-japoneses': 'toro',
   parques: 'bamboo',

@@ -47,9 +47,7 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
   'ceramica-papeleria': { pose: 'happy', text: 'Papel washi, cerámica, furoshiki… perfecto para un regalo con encanto.' },
   karaoke: { pose: 'happy', text: 'El karaoke nació en Japón en los 70. En las salas privadas, ¡nadie te juzga!' },
   // Cultura y Tradición
-  museos: { pose: 'thinking', text: 'Revisa si tienen piezas japonesas en exposición permanente o temporal.' },
-  'centros-culturales': { pose: 'happy', text: 'Suelen ofrecer clases de japonés, caligrafía o ikebana. ¡Pregunta!' },
-  asociaciones: { pose: 'happy', text: 'Las asociaciones organizan quedadas, festivales y actividades abiertas.' },
+  'centros-culturales': { pose: 'happy', text: 'Suelen ofrecer clases de japonés, caligrafía o ikebana, y exposiciones abiertas. ¡Mira su agenda!' },
   'artes-marciales': { pose: 'thinking', text: 'Muchos dojos ofrecen una clase de prueba. Pregunta antes de ir.' },
   // Jardines y Naturaleza
   'jardines-japoneses': { pose: 'thinking', text: 'En un jardín japonés todo invita a ir despacio. Fíjate en las piedras y el agua.' },

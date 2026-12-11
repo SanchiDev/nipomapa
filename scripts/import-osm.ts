@@ -11,28 +11,10 @@
  *   OSM, sin tocar sus datos, para no duplicarlo.
  * - Cada lugar guarda su procedencia en place_sources (licencia ODbL + etiquetas brutas).
  */
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
+import { ATTRIBUTION, fetchOverpass, fieldsFrom, findDuplicate, slugify } from './lib/osm.ts';
 
-interface OsmElement {
-  type: 'node' | 'way' | 'relation';
-  id: number;
-  lat?: number;
-  lon?: number;
-  center?: { lat: number; lon: number };
-  tags?: Record<string, string>;
-}
-
-/** Servidores Overpass, en orden de preferencia. OVERPASS_URL (si existe) va primero. */
-const OVERPASS_MIRRORS = [
-  process.env['OVERPASS_URL'],
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i);
-const ATTEMPTS_PER_MIRROR = 3;
-const REQUEST_TIMEOUT_MS = 6 * 60_000; // la consulta de toda España tarda varios minutos
 const DRY_RUN = process.argv.includes('--dry-run');
-const ATTRIBUTION = '© OpenStreetMap contributors';
 
 /** Nombre que delata relación con Japón (para etiquetas OSM genéricas). */
 const JP_NAME = 'jap[oó]n|japon[eé]s|japonesa|japan|nippon|nihon|washi|origami|kokeshi|matcha';
@@ -68,6 +50,8 @@ area["ISO3166-1"="ES"][admin_level=2]->.es;
   nwr["tourism"~"^(museum|gallery)$"]["name"~"${JP_NAME}|oriental",i](area.es);
   nwr["amenity"~"^(arts_centre|community_centre)$"]["name"~"${JP_NAME}",i](area.es);
   nwr["club"]["name"~"${JP_NAME}",i](area.es);
+  nwr["amenity"="cultural_centre"]["name"~"${JP_NAME}",i](area.es);
+  nwr["office"~"^(association|foundation|ngo)$"]["name"~"${JP_NAME}",i](area.es);
   // Jardines y Naturaleza
   nwr["leisure"="garden"]["garden:style"="japanese"](area.es);
   nwr["leisure"="park"]["name"~"${JP_NAME}",i](area.es);
@@ -77,65 +61,9 @@ area["ISO3166-1"="ES"][admin_level=2]->.es;
 out center tags;
 `;
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Errores transitorios en los que tiene sentido reintentar o cambiar de servidor. */
-const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
-
-/**
- * Descarga de Overpass con reintentos (backoff exponencial con jitter) y
- * conmutación a servidores espejo. Respeta Retry-After en los 429.
- */
-async function fetchOverpass(query: string): Promise<OsmElement[]> {
-  const errors: string[] = [];
-  for (const mirror of OVERPASS_MIRRORS) {
-    for (let attempt = 1; attempt <= ATTEMPTS_PER_MIRROR; attempt++) {
-      const host = new URL(mirror).host;
-      console.log(`Consultando Overpass en ${host} (intento ${attempt}/${ATTEMPTS_PER_MIRROR})…`);
-      try {
-        const res = await fetch(mirror, {
-          method: 'POST',
-          body: new URLSearchParams({ data: query }),
-          headers: { 'User-Agent': 'NipoMapa-importer/0.1' },
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (res.ok) {
-          const body = (await res.json()) as { elements?: OsmElement[]; remark?: string };
-          // Overpass puede responder 200 con un "remark" de timeout y datos incompletos.
-          if (body.remark && /timed out|out of memory/i.test(body.remark)) throw new Error(`respuesta incompleta: ${body.remark}`);
-          if (!Array.isArray(body.elements)) throw new Error('respuesta sin "elements"');
-          return body.elements;
-        }
-        const msg = `${host}: HTTP ${res.status}`;
-        errors.push(msg);
-        if (!RETRYABLE_STATUS.has(res.status)) {
-          console.warn(`${msg} (no reintentable, paso al siguiente servidor)`);
-          break;
-        }
-        const retryAfter = Number(res.headers.get('Retry-After'));
-        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoff(attempt);
-        console.warn(`${msg}; reintento en ${Math.round(wait / 1000)} s`);
-        if (attempt < ATTEMPTS_PER_MIRROR) await sleep(wait);
-      } catch (err) {
-        const msg = `${host}: ${err instanceof Error ? err.message : String(err)}`;
-        errors.push(msg);
-        console.warn(`${msg}; reintento en ${Math.round(backoff(attempt) / 1000)} s`);
-        if (attempt < ATTEMPTS_PER_MIRROR) await sleep(backoff(attempt));
-      }
-    }
-  }
-  throw new Error(`Overpass falló en todos los servidores:\n  ${errors.join('\n  ')}`);
-}
-
-/** 10 s, 20 s, 40 s… (máx. 2 min) con ±20 % de jitter. */
-function backoff(attempt: number): number {
-  const base = Math.min(10_000 * 2 ** (attempt - 1), 120_000);
-  return Math.round(base * (0.8 + Math.random() * 0.4));
-}
-
 /**
  * Devuelve la subcategoría de NipoMapa para unas etiquetas OSM, o null si no encaja.
- * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261211140000_matcha_y_dulces.sql):
+ * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261211150000_cultura_dos_subcategorias.sql):
  * cualquier cambio aquí debe hacerse también allí, en el mismo orden.
  */
 function categoryFor(tags: Record<string, string>): string | null {
@@ -152,9 +80,14 @@ function categoryFor(tags: Record<string, string>): string | null {
   if (leisure === 'park') return 'parques';
   // Cultura y Tradición
   if (tags['sport'] !== undefined || leisure === 'dojo' || leisure === 'sports_centre' || amenity === 'dojo') return 'artes-marciales';
-  if (t('tourism') === 'museum' || t('tourism') === 'gallery') return 'museos';
-  if (['arts_centre', 'community_centre', 'cultural_centre'].includes(amenity)) return 'centros-culturales';
-  if (tags['club'] !== undefined || ['association', 'ngo', 'foundation'].includes(t('office'))) return 'asociaciones';
+  // «Centros y cultura»: museos, centros culturales, asociaciones y fundaciones.
+  if (
+    ['museum', 'gallery'].includes(t('tourism')) ||
+    ['arts_centre', 'community_centre', 'cultural_centre'].includes(amenity) ||
+    tags['club'] !== undefined ||
+    ['association', 'ngo', 'foundation'].includes(t('office'))
+  )
+    return 'centros-culturales';
   // Tiendas y Ocio
   if (shop === 'anime') return 'manga-anime';
   if (shop === 'books') return /comic|manga/i.test(t('books')) ? 'manga-anime' : 'librerias';
@@ -173,41 +106,6 @@ function categoryFor(tags: Record<string, string>): string | null {
   return null;
 }
 
-/** Nombre comparable: sin tildes, minúsculas, sin signos. */
-const normName = (s: string): string => slugify(s).replace(/-/g, ' ');
-
-/** Lugar publicado cercano con el mismo nombre (o uno contenido en el otro). */
-async function findDuplicate(db: SupabaseClient, name: string, lon: number, lat: number): Promise<string | null> {
-  const { data } = await db.rpc('places_nearby', { p_lng: lon, p_lat: lat, p_radius_m: 60, p_limit: 5 });
-  const target = normName(name);
-  if (!target) return null;
-  for (const row of (data ?? []) as { id: string; name: string }[]) {
-    const other = normName(row.name);
-    if (other && (other === target || other.includes(target) || target.includes(other))) return row.id;
-  }
-  return null;
-}
-
-function slugify(input: string): string {
-  return input.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
-}
-
-function fieldsFrom(tags: Record<string, string>, lon: number, lat: number) {
-  const postcode = tags['addr:postcode'];
-  const qid = tags['wikidata'];
-  const website = tags['website'] ?? tags['contact:website'];
-  return {
-    name: tags['name'] ?? null,
-    name_ja: tags['name:ja'] ?? null,
-    location: `SRID=4326;POINT(${lon} ${lat})`,
-    address_street: [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' ') || null,
-    address_postcode: postcode && /^[0-5][0-9]{4}$/.test(postcode) ? postcode : null,
-    phone: tags['phone'] ?? tags['contact:phone'] ?? null,
-    website: website && /^https?:\/\//i.test(website) ? website : null,
-    opening_hours: tags['opening_hours'] ?? null,
-    wikidata_qid: qid && /^Q[0-9]+$/.test(qid) ? qid : null,
-  };
-}
 
 async function main(): Promise<void> {
   const url = process.env['SUPABASE_URL'];

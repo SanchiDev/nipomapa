@@ -9,7 +9,8 @@
     "preview": "astro preview",
     "check": "astro check",
     "deploy": "astro build && wrangler deploy",
-    "import:osm": "node --experimental-strip-types scripts/import-osm.ts"
+    "import:osm": "node --experimental-strip-types scripts/import-osm.ts",
+    "import:referencias": "node --experimental-strip-types scripts/import-referencias.ts"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.11",
