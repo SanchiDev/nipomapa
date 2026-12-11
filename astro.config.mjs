@@ -9,6 +9,9 @@ export default defineConfig({
   site: 'https://nipomapa.es',
   output: 'static',
   trailingSlash: 'never',
+  // No usamos Astro.session (la sesión de /admin es la cookie de Supabase): sin esto el
+  // adaptador añade un binding KV «SESSION» que wrangler aprovisionaría en cada deploy.
+  session: false,
   adapter: cloudflare({
     // Las imágenes viven en R2 y se transforman con /cdn-cgi/image en el front.
     imageService: 'passthrough',

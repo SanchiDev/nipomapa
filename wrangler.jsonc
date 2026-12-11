@@ -13,6 +13,8 @@
   "r2_buckets": [
     { "binding": "IMAGES", "bucket_name": "nipomapa-images", "remote": true }
   ]
-  // Secretos (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET_KEY, IP_HASH_SALT
-  // Variables públicas: PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY, PUBLIC_TURNSTILE_SITE_KEY
+  // Sin KV «SESSION»: astro.config.mjs desactiva las sesiones de Astro (no se usan).
+  // Secretos (npx wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET_KEY, IP_HASH_SALT
+  // Públicas (en .env al compilar): PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY,
+  // PUBLIC_R2_PUBLIC_BASE, PUBLIC_TURNSTILE_SITE_KEY
 }
