@@ -10,30 +10,92 @@ import type { Map as MapLibreMap, LayerSpecification } from 'maplibre-gl';
 
 export const MAP_THEME = {
   /** Papel washi cálido: tierra y fondo. */
-  washi: '#F4EFE6',
+  washi: '#F6F1E7',
   /** Zonas urbanas: un punto más oscuro que el papel. */
   urban: '#EEE7DA',
   building: '#E8E0D2',
-  /** Índigo suave de grabado ukiyo-e: mar, ríos, embalses. */
-  water: '#C4D5E3',
+  /** Azul grisáceo de grabado ukiyo-e: mar, ríos, embalses. */
+  water: '#CFE0EB',
+  /** Línea de costa y ríos: un punto más hondo que el agua para separarla del papel. */
+  waterEdge: '#B7CCDB',
   /** Matcha muy suave: parques y vegetación. */
   green: '#DCE5D4',
   /** Carreteras: piedra clara. */
   road: '#DDD6C8',
-  /** Fronteras: tinta clara. */
-  border: '#9E9589',
+  /** Carreteras principales (autovías, nacionales, autonómicas): relleno y borde. */
+  roadMajor: '#E2D9C8',
+  roadCasing: '#C9BDA9',
+  /** Frontera de país: tinta media. */
+  border: '#8A8178',
+  /** Límites de comunidades autónomas y provincias: tinta clara pero legible. */
+  borderAdmin: '#A1978A',
   /** Rótulos: tinta diluida sobre washi. */
   label: '#5E574E',
-  labelStrong: '#3A3530',
+  /** Ciudades y pueblos: tinta carbón nítida. */
+  labelStrong: '#3A3532',
 } as const;
 
 const GREEN_CLASSES = new Set(['grass', 'wood', 'forest', 'park', 'meadow', 'scrub', 'farmland', 'wetland', 'cemetery']);
 
 type PaintProp = Parameters<MapLibreMap['setPaintProperty']>[1];
-type Paint = Partial<Record<PaintProp, string>>;
+type PaintValue = Parameters<MapLibreMap['setPaintProperty']>[2];
+type Paint = Partial<Record<PaintProp, unknown>>;
+
+/** Zoom a partir del cual se engrosan fronteras y carreteras principales. */
+const MID_ZOOM = 8;
+/** Aumento de grosor a zooms medios/altos (ligero, sin estridencias). */
+const ROAD_WIDTH_FACTOR = 1.3;
+const BORDER_WIDTH_FACTOR = 1.4;
+/** Los límites de CC. AA. y provincias aparecen desde este zoom (Positron los da desde el 8). */
+const ADMIN_BORDER_MINZOOM = 7;
+
+/** Valor de una rampa `interpolate` (lineal o exponencial) en un zoom dado. */
+function rampAt(base: number, stops: [number, number][], zoom: number): number {
+  const first = stops[0]!;
+  if (zoom <= first[0]) return first[1];
+  for (let i = 1; i < stops.length; i++) {
+    const [z1, v1] = stops[i]!;
+    const [z0, v0] = stops[i - 1]!;
+    if (zoom > z1) continue;
+    const t = base === 1 ? (zoom - z0) / (z1 - z0) : (base ** (zoom - z0) - 1) / (base ** (z1 - z0) - 1);
+    return v0 + (v1 - v0) * t;
+  }
+  return stops[stops.length - 1]![1];
+}
+
+/**
+ * Engrosa una expresión `interpolate` sobre el zoom a partir de `fromZoom`: igual
+ * hasta ese zoom, `factor` veces más gruesa desde un nivel después. MapLibre sólo
+ * admite el zoom en un interpolate de primer nivel (no vale envolverlo en `['*', …]`),
+ * así que se reescriben las paradas. Un número fijo se convierte en rampa. Si la
+ * expresión no tiene la forma esperada se devuelve tal cual.
+ */
+export function scaleWidth(width: unknown, factor: number, fromZoom = MID_ZOOM): unknown {
+  const to = fromZoom + 1;
+  if (typeof width === 'number') return ['interpolate', ['linear'], ['zoom'], fromZoom, width, to, width * factor];
+  if (!Array.isArray(width) || width[0] !== 'interpolate' || !Array.isArray(width[1]) || !Array.isArray(width[2]) || width[2][0] !== 'zoom') return width;
+  const [kind, rawBase] = width[1] as unknown[];
+  const base = kind === 'linear' ? 1 : kind === 'exponential' && typeof rawBase === 'number' ? rawBase : null;
+  const stops: [number, number][] = [];
+  for (let i = 3; i + 1 < width.length; i += 2) {
+    const zoom = width[i];
+    const value = width[i + 1];
+    if (typeof zoom !== 'number' || typeof value !== 'number') return width;
+    stops.push([zoom, value]);
+  }
+  if (base === null || stops.length === 0) return width;
+  // Rampa que empieza ya en zoom medio/alto: se engrosa entera.
+  if (stops[0]![0] >= fromZoom) return [...width.slice(0, 3), ...stops.flatMap(([z, v]) => [z, v * factor])];
+  const out: [number, number][] = stops.filter(([z]) => z < fromZoom);
+  out.push([fromZoom, rampAt(base, stops, fromZoom)], [to, rampAt(base, stops, to) * factor]);
+  for (const [z, v] of stops) if (z > to) out.push([z, v * factor]);
+  return [...width.slice(0, 3), ...out.flat()];
+}
+
+const isMajorRoad = (id: string): boolean => id.includes('motorway') || id.includes('major') || id.includes('trunk') || id.includes('primary');
 
 /** Pinta de cada capa del mapa base según lo que representa (o null para dejarla). */
-function paintFor(layer: LayerSpecification): Paint | null {
+function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
   const T = MAP_THEME;
   if (layer.type === 'background') return { 'background-color': T.washi };
   if (!('source-layer' in layer) || !layer['source-layer']) return null;
@@ -42,7 +104,7 @@ function paintFor(layer: LayerSpecification): Paint | null {
 
   switch (layer.type) {
     case 'fill': {
-      if (src === 'water') return { 'fill-color': T.water, 'fill-outline-color': T.water };
+      if (src === 'water') return { 'fill-color': T.water, 'fill-outline-color': T.waterEdge };
       if (src === 'park') return { 'fill-color': T.green, 'fill-outline-color': T.green };
       if (src === 'landcover') {
         if (['ice', 'glacier', 'sand', 'rock'].some((c) => id.includes(c))) return null;
@@ -54,15 +116,30 @@ function paintFor(layer: LayerSpecification): Paint | null {
       return null;
     }
     case 'line': {
-      if (src === 'waterway' || src === 'water') return { 'line-color': T.water };
-      if (src === 'boundary') return { 'line-color': T.border };
+      if (src === 'waterway' || src === 'water') return { 'line-color': T.waterEdge };
+      if (src === 'boundary') {
+        // admin_level 2 = país; el resto (CC. AA. y provincias) va en tinta más clara.
+        const country = id.includes('_2') || id.includes('country');
+        return { 'line-color': country ? T.border : T.borderAdmin, 'line-width': scaleWidth(width, BORDER_WIDTH_FACTOR) };
+      }
+      if (src === 'transportation' && isMajorRoad(id) && !id.includes('tunnel')) {
+        if (id.includes('subtle')) return { 'line-color': T.roadMajor };
+        const casing = id.includes('casing');
+        return { 'line-color': casing ? T.roadCasing : T.roadMajor, 'line-width': scaleWidth(width, ROAD_WIDTH_FACTOR) };
+      }
       if (src === 'transportation' || src === 'aeroway') return { 'line-color': T.road };
       return null;
     }
     case 'symbol': {
-      const strong = src === 'place' || id.includes('country') || id.includes('city');
       if (src === 'water_name') return { 'text-color': '#6F8BA4', 'text-halo-color': T.washi };
-      return { 'text-color': strong ? T.labelStrong : T.label, 'text-halo-color': T.washi };
+      // Ciudades, pueblos y países: tinta carbón con halo nítido (sin desenfoque).
+      // Las teselas OpenMapTiles no dicen a qué país pertenece cada ciudad, así que
+      // no se puede limitar a España: se aplica a todas (el encuadre ya es España).
+      const town = src === 'place' && !id.includes('state') && !id.includes('other');
+      if (town || id.includes('country') || id.includes('city')) {
+        return { 'text-color': T.labelStrong, 'text-halo-color': T.washi, 'text-halo-blur': 0.4, 'text-halo-width': 1.2 };
+      }
+      return { 'text-color': T.label, 'text-halo-color': T.washi };
     }
     default:
       return null;
@@ -73,11 +150,16 @@ function paintFor(layer: LayerSpecification): Paint | null {
 export function applyMapTheme(map: MapLibreMap): void {
   for (const layer of map.getStyle().layers ?? []) {
     if ('source' in layer && layer.source === 'places') continue;
-    const paint = paintFor(layer);
+    if (layer.type === 'line' && 'source-layer' in layer && layer['source-layer'] === 'boundary' && (layer.minzoom ?? 0) > ADMIN_BORDER_MINZOOM) {
+      map.setLayerZoomRange(layer.id, ADMIN_BORDER_MINZOOM, layer.maxzoom ?? 24);
+    }
+    const width = layer.type === 'line' ? map.getPaintProperty(layer.id, 'line-width') : undefined;
+    const paint = paintFor(layer, width);
     if (!paint) continue;
-    for (const [prop, value] of Object.entries(paint) as [PaintProp, string][]) {
+    for (const [prop, value] of Object.entries(paint) as [PaintProp, unknown][]) {
+      if (value === undefined) continue;
       try {
-        map.setPaintProperty(layer.id, prop, value);
+        map.setPaintProperty(layer.id, prop, value as PaintValue);
       } catch {
         // Propiedad no válida para esta capa: se deja la del estilo original.
       }
