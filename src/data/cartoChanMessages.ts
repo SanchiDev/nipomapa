@@ -73,36 +73,43 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
  * subcategoría (PLACE_MESSAGES), sin repetir hasta haberlas dicho todas.
  * {nombre} se sustituye por el nombre del sitio.
  */
-export type PlaceReactionGroup = 'restaurante' | 'matcha' | 'tienda' | 'cultura' | 'jardin';
+export type PlaceReactionGroup = 'restaurante' | 'matcha' | 'manga' | 'supermercado' | 'tienda' | 'cultura' | 'jardin';
 
 export const PLACE_REACTIONS: Record<PlaceReactionGroup, CartoTip[]> = {
   // Restaurantes, ramen, sushi, izakayas…
   restaurante: [
-    { pose: 'happy', text: '¡Qué hambre me está entrando! ¿Ya sabes qué vas a pedir en {nombre}?' },
-    { pose: 'happy', text: 'Itadakimasu… ¡uy, me he adelantado! Mira antes el horario, por si acaso.' },
-    { pose: 'thinking', text: 'Si dudas con la carta, pregunta por el plato de la casa: suele ser la mejor pista.' },
-    { pose: 'happy', text: 'Atrévete con algo que no hayas probado nunca. ¡Para eso estamos aquí!' },
+    { pose: 'happy', text: '¡Qué hambre! ¿Ya sabes qué vas a pedir en {nombre}?' },
+    { pose: 'happy', text: 'Itadakimasu… ¡uy, me he adelantado! Mira antes el horario.' },
+    { pose: 'thinking', text: '¿Dudas con la carta? Pregunta por el plato de la casa.' },
+    { pose: 'happy', text: 'Atrévete con algo que no hayas probado nunca. ¡Para eso estamos!' },
   ],
   // Matcha y dulces
   matcha: [
-    { pose: 'happy', text: 'Matcha y dulces… ¡mi rincón favorito del mapa!' },
     { pose: 'happy', text: 'Un matcha y un mochi en {nombre}: plan de tarde resuelto.' },
-    { pose: 'thinking', text: 'El matcha tradicional se bate con un chasen, un batidor de bambú. ¡Fíjate si lo preparan así!' },
-    { pose: 'happy', text: 'Los dulces japoneses suelen ser poco empalagosos: perfectos para probar varios.' },
+    { pose: 'thinking', text: 'El matcha se bate con un chasen, un batidor de bambú. ¡Fíjate!' },
+    { pose: 'happy', text: 'Los dulces japoneses son poco empalagosos: perfectos para probar varios.' },
   ],
-  // Manga y anime, supermercados, librerías, cerámica y papelería, karaoke
+  // Manga y anime
+  manga: [
+    { pose: 'happy', text: 'Huele a tinta fresca, papel nuevo y decisiones financieras cuestionables.' },
+    { pose: 'thinking', text: 'Si alguien llora en el pasillo de novedades, no le hables: acaba de leer el final.' },
+    { pose: 'pointing', text: 'Recuerda empezar a leer los carteles de esta tienda de derecha a izquierda.' },
+  ],
+  // Supermercados asiáticos
+  supermercado: [
+    { pose: 'happy', text: 'Pasillo de snacks raros: entras a por miso y sales con diez cosas.' },
+    { pose: 'thinking', text: 'Mira la sección de congelados: gyozas y mochis para tener a mano.' },
+  ],
+  // Librerías, cerámica y papelería, karaoke
   tienda: [
     { pose: 'happy', text: '¡Peligro para la cartera! Seguro que en {nombre} encuentras algo.' },
-    { pose: 'happy', text: 'Mira las estanterías con calma: los mejores hallazgos están escondidos al fondo.' },
-    { pose: 'thinking', text: 'Si buscas algo concreto, pregunta: muchas tiendas encargan lo que no tienen.' },
-    { pose: 'happy', text: 'Apunto una cosa en mi lista de deseos… y otra… ¡y otra más!' },
+    { pose: 'happy', text: 'Mira con calma: los mejores hallazgos se esconden al fondo.' },
   ],
   // Dojos, centros culturales y asociaciones
   cultura: [
     { pose: 'happy', text: '¡Un sitio para aprender algo nuevo! ¿Te animas?' },
     { pose: 'pointing', text: 'En un dojo se saluda con una inclinación al entrar y al salir. ¡Rei!' },
-    { pose: 'thinking', text: 'Pregunta si tienen actividades para principiantes: es el mejor punto de partida.' },
-    { pose: 'happy', text: 'Idioma, caligrafía, artes marciales… La cultura japonesa se disfruta practicándola.' },
+    { pose: 'thinking', text: 'Pregunta si tienen actividades para principiantes.' },
   ],
   // Jardines y parques
   jardin: [
@@ -114,7 +121,11 @@ export const PLACE_REACTIONS: Record<PlaceReactionGroup, CartoTip[]> = {
 
 /** Grupo de reacciones de un sitio, por subcategoría o por rama (null = sólo su consejo). */
 export function placeReactionGroup(categorySlug: string, rootSlug: string): PlaceReactionGroup | null {
-  if (categorySlug === 'cafeterias-matcha') return 'matcha';
+  switch (categorySlug) {
+    case 'cafeterias-matcha': return 'matcha';
+    case 'manga-anime': return 'manga';
+    case 'supermercados-asiaticos': return 'supermercado';
+  }
   switch (rootSlug) {
     case 'gastronomia': return 'restaurante';
     case 'tiendas': return 'tienda';
