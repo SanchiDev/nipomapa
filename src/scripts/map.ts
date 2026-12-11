@@ -210,7 +210,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
   let mode: MapMode = systemMode();
   /**
    * Colores de los clusters: los de una rama llevan su color con número blanco; con
-   * «Todos» (o rama desconocida) van en tinta (claro) o invertidos en crema (oscuro).
+   * «Todos» (o rama desconocida) van en tinta: negra en claro, #161b24 con borde fino claro de noche.
    */
   const clusterStyle = (filter: string | null): { fill: string; ring: string; text: string } => {
     const T = paletteFor(mode);
@@ -223,6 +223,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const c = clusterStyle(activeFilter);
     map.setPaintProperty('clusters', 'circle-color', c.fill);
     map.setPaintProperty('clusters', 'circle-stroke-color', c.ring);
+    map.setPaintProperty('clusters', 'circle-stroke-width', paletteFor(mode).clusterRingWidth);
     if (map.getLayer('cluster-count')) map.setPaintProperty('cluster-count', 'text-color', c.text);
   };
   let all: PlacesCollection = { type: 'FeatureCollection', features: [] };
@@ -424,7 +425,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         // Un solo color: tinta con "Todos", o el de la rama activa. El tamaño indica la cantidad.
         'circle-color': clusterStyle(activeFilter).fill,
         'circle-radius': ['step', ['get', 'point_count'], 16, 25, 21, 150, 27],
-        'circle-stroke-width': 3,
+        'circle-stroke-width': paletteFor(mode).clusterRingWidth,
         'circle-stroke-color': clusterStyle(activeFilter).ring,
       },
     });

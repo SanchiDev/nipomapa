@@ -43,6 +43,8 @@ export interface MapPalette {
   clusterInkText: string;
   clusterInkRing: string;
   clusterRing: string;
+  /** Grosor del aro de los clusters (fino de noche). */
+  clusterRingWidth: number;
   /** Relleno de los pines sin rama conocida. */
   pinInk: string;
   placeLabel: string;
@@ -83,6 +85,7 @@ export const MAP_THEME: MapPalette = {
   clusterInkText: '#ffffff',
   clusterInkRing: '#F6F1E7',
   clusterRing: '#F6F1E7',
+  clusterRingWidth: 3,
   pinInk: '#1c1c1c',
   placeLabel: '#1c1c1c',
   pinRing: '#ffffff',
@@ -110,12 +113,13 @@ export const MAP_THEME_DARK: MapPalette = {
   waterLabel: '#8aa0ba',
   /** Arena y roca de Positron son casi blancas: de noche, como la tierra urbana. */
   bare: '#3d4658',
-  /** «Todos»: clusters invertidos, crema washi con número en tinta y borde sutil. */
-  clusterInk: '#f2ede4',
-  clusterInkText: '#181a1f',
-  clusterInkRing: '#c9c1b3',
+  /** «Todos»: interior de tinta nocturna con borde fino blanco roto y número blanco. */
+  clusterInk: '#161b24',
+  clusterInkText: '#ffffff',
+  clusterInkRing: '#e6e2da',
   /** Clusters de una rama (su color): aro blanco roto. */
   clusterRing: '#e6e2da',
+  clusterRingWidth: 1.5,
   pinInk: '#4a5262',
   placeLabel: '#e6e2da',
   pinRing: '#e6e2da',
