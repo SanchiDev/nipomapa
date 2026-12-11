@@ -65,12 +65,21 @@ const PENINSULA_BOUNDS: LngLatBoundsLike = [[-9.6, 35.8], [4.5, 43.9]];
 /** Islas Canarias. */
 const CANARIAS_BOUNDS: LngLatBoundsLike = [[-18.25, 27.6], [-13.35, 29.45]];
 /**
- * Zona en la que puede quedar el CENTRO del mapa: Península, Baleares, Canarias,
- * Ceuta y Melilla con un pequeño margen. No es un tope rígido (sin maxBounds):
- * el usuario puede arrastrar más allá y, al soltar, el mapa rebota hacia dentro.
+ * Zonas en las que puede quedar el CENTRO del mapa. No son un tope rígido (sin
+ * maxBounds): se puede arrastrar más allá y, al soltar, el mapa rebota a la zona
+ * de la que venía (Península o Canarias, las mismas del control de salto).
  */
-const SPAIN_CENTER_BOUNDS = { west: -18.8, south: 27.2, east: 5.2, north: 44.4 } as const;
-const MIN_ZOOM = 4;
+interface CenterBox { west: number; south: number; east: number; north: number }
+const CENTER_BOXES = {
+  /** Península, Baleares, Ceuta y Melilla. */
+  peninsula: { west: -9.8, south: 35.0, east: 4.8, north: 44.2 },
+  /** Islas Canarias. */
+  canarias: { west: -18.5, south: 27.4, east: -13.2, north: 29.6 },
+} as const satisfies Record<string, CenterBox>;
+type BoxName = keyof typeof CENTER_BOXES;
+
+/** Zoom mínimo deseado; en pantallas estrechas baja lo justo para que quepa la Península. */
+const MIN_ZOOM = 5;
 /** Duración del rebote elástico (ms). */
 const BOUNCE_MS = 450;
 
@@ -81,12 +90,30 @@ const easeOutBack = (t: number): number => {
   return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 };
 
-/** Centro recortado a la zona de España, o null si ya está dentro. */
-function clampToSpain(lng: number, lat: number): [number, number] | null {
-  const b = SPAIN_CENTER_BOUNDS;
-  const cLng = Math.min(Math.max(lng, b.west), b.east);
-  const cLat = Math.min(Math.max(lat, b.south), b.north);
-  return cLng === lng && cLat === lat ? null : [cLng, cLat];
+const clampToBox = (lng: number, lat: number, b: CenterBox): [number, number] => [
+  Math.min(Math.max(lng, b.west), b.east),
+  Math.min(Math.max(lat, b.south), b.north),
+];
+
+/** Zona que contiene el punto, o null si está fuera de ambas. */
+function boxOf(lng: number, lat: number): BoxName | null {
+  for (const name of Object.keys(CENTER_BOXES) as BoxName[]) {
+    const b = CENTER_BOXES[name];
+    if (lng >= b.west && lng <= b.east && lat >= b.south && lat <= b.north) return name;
+  }
+  return null;
+}
+
+/** Zona más cercana a un punto (para cuando no se sabe de dónde venía). */
+function nearestBox(lng: number, lat: number): BoxName {
+  let best: BoxName = 'peninsula';
+  let bestD = Infinity;
+  for (const name of Object.keys(CENTER_BOXES) as BoxName[]) {
+    const [x, y] = clampToBox(lng, lat, CENTER_BOXES[name]);
+    const d = (x - lng) ** 2 + (y - lat) ** 2;
+    if (d < bestD) [best, bestD] = [name, d];
+  }
+  return best;
 }
 
 /** Control discreto para saltar entre Península y Canarias. */
@@ -139,32 +166,47 @@ export async function createMap({ container, categories, onSelect, initialFilter
     style: STYLE_URL,
     bounds: PENINSULA_BOUNDS,
     fitBoundsOptions: { padding: 24 },
-    minZoom: MIN_ZOOM,
+    minZoom: 4, // provisional: updateMinZoom() lo ajusta tras el encuadre inicial
     attributionControl: false,
     maxPitch: 0,
     dragRotate: false,
   });
   map.touchZoomRotate.disableRotation();
 
-  // Rebote elástico: al terminar cualquier movimiento fuera de España, vuelve suavemente.
-  // El flag evita que el propio rebote (que también emite moveend) se re-evalúe en bucle.
-  let bouncing = false;
-  map.on('moveend', () => {
-    if (bouncing) {
-      bouncing = false;
-      const c = map.getCenter();
-      container.dataset['center'] = `${c.lng.toFixed(3)},${c.lat.toFixed(3)}`;
-      return;
-    }
-    const { lng, lat } = map.getCenter();
-    container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
-    const target = clampToSpain(lng, lat);
-    if (!target) return;
-    bouncing = true;
-    map.easeTo({ center: target, duration: BOUNCE_MS, easing: easeOutBack });
-  });
   // Paleta washi/índigo/matcha sobre el estilo base, antes del primer pintado completo.
   map.on('style.load', () => applyMapTheme(map));
+
+  // Zoom mínimo 5, salvo que la pantalla sea tan estrecha que la Península no quepa:
+  // entonces baja justo lo necesario (en un móvil de 390 px, ≈4,3).
+  const updateMinZoom = (): void => {
+    const fit = map.cameraForBounds(PENINSULA_BOUNDS, { padding: 24 })?.zoom ?? MIN_ZOOM;
+    map.setMinZoom(Math.min(MIN_ZOOM, Math.floor(fit * 10) / 10));
+  };
+  updateMinZoom();
+  map.on('resize', updateMinZoom);
+
+  // Rebote elástico: al terminar un movimiento con el centro fuera de las dos zonas,
+  // vuelve suavemente al punto más cercano de la zona de la que venía.
+  // El flag evita que el propio rebote (que también emite moveend) se re-evalúe en bucle.
+  let bouncing = false;
+  let lastBox: BoxName | null = boxOf(map.getCenter().lng, map.getCenter().lat);
+  map.on('moveend', () => {
+    const { lng, lat } = map.getCenter();
+    container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
+    if (bouncing) {
+      bouncing = false;
+      return;
+    }
+    const inside = boxOf(lng, lat);
+    if (inside) {
+      lastBox = inside;
+      return;
+    }
+    const home = lastBox ?? nearestBox(lng, lat);
+    bouncing = true;
+    map.easeTo({ center: clampToBox(lng, lat, CENTER_BOXES[home]), duration: BOUNCE_MS, easing: easeOutBack });
+  });
+
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(
     new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } }),
