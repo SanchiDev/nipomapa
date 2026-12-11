@@ -16,6 +16,7 @@ import {
 } from 'maplibre-gl';
 import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
+import { applyMapTheme, MAP_THEME } from './map-theme';
 import { cartoSay } from '../lib/carto-chan';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
@@ -133,6 +134,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
     dragRotate: false,
   });
   map.touchZoomRotate.disableRotation();
+  // Paleta washi/índigo/matcha sobre el estilo base, antes del primer pintado completo.
+  map.on('style.load', () => applyMapTheme(map));
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(
     new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } }),
@@ -218,7 +221,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'circle-color': clusterColor(activeFilter),
         'circle-radius': ['step', ['get', 'point_count'], 16, 25, 21, 150, 27],
         'circle-stroke-width': 3,
-        'circle-stroke-color': '#f7f4ee',
+        'circle-stroke-color': MAP_THEME.washi,
       },
     });
     map.addLayer({
@@ -242,7 +245,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'circle-color': colorExpression(rootColors),
         'circle-radius': ['case', ['has', 'f'], 9, 7],
         'circle-stroke-width': ['case', ['has', 'f'], 3, 2],
-        'circle-stroke-color': ['case', ['has', 'f'], '#b8860b', '#ffffff'],
+        'circle-stroke-color': ['case', ['has', 'f'], '#b8860b', '#fffdf8'],
         'circle-opacity': ['case', ['has', 'x'], 0.5, 1],
       },
     });
@@ -260,7 +263,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'text-anchor': 'top',
         'text-optional': true,
       },
-      paint: { 'text-color': '#1c1c1c', 'text-halo-color': '#f7f4ee', 'text-halo-width': 1.5 },
+      paint: { 'text-color': '#1c1c1c', 'text-halo-color': MAP_THEME.washi, 'text-halo-width': 1.5 },
     });
 
     map.on('click', 'clusters', async (e: MapLayerMouseEvent) => {

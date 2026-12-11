@@ -51,7 +51,7 @@ function banner(place: QuickPlace): HTMLElement {
 }
 
 function header(place: QuickPlace): HTMLElement {
-  const head = el('div', 'h-32 w-full shrink-0 overflow-hidden rounded-t-2xl bg-washi sm:h-36');
+  const head = el('div', 'h-32 w-full shrink-0 overflow-hidden rounded-t-xl border-b border-sumi/10 bg-washi sm:h-36');
   if (!place.image_url) {
     head.append(banner(place));
     return head;
@@ -70,7 +70,7 @@ function header(place: QuickPlace): HTMLElement {
 
 function badges(place: QuickPlace): HTMLElement {
   const row = el('div', 'flex flex-wrap gap-1 text-[11px] font-medium');
-  const cat = el('span', 'inline-flex items-center gap-1 rounded-full bg-sumi/5 px-2 py-0.5');
+  const cat = el('span', 'inline-flex items-center gap-1 rounded-sm border border-sumi/10 bg-shoji/70 px-2 py-0.5');
   const dot = el('span', 'inline-block size-2 rounded-full');
   dot.style.background = place.category.color;
   cat.append(dot, document.createTextNode(place.category.name));
@@ -114,13 +114,13 @@ function content(place: QuickPlace): HTMLElement[] {
     actions.append(
       link(
         `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`,
-        'rounded-full border border-sumi/20 px-3 py-2 text-center text-sm hover:bg-washi',
+        'rounded-md border border-sumi/20 px-3 py-2 text-center text-sm hover:border-sumi/40 hover:bg-sumi/5',
         'Cómo llegar',
         true,
       ),
     );
   }
-  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'rounded-full bg-sumi px-3 py-2 text-center text-sm text-white hover:bg-sumi/85', 'Ver ficha completa');
+  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
   if (actions.childElementCount === 0) full.classList.add('col-span-2');
   actions.append(full);
   body.append(actions);
@@ -128,7 +128,7 @@ function content(place: QuickPlace): HTMLElement[] {
 }
 
 function skeleton(): HTMLElement[] {
-  const head = el('div', 'h-32 w-full animate-pulse rounded-t-2xl bg-sumi/10 sm:h-36');
+  const head = el('div', 'h-32 w-full animate-pulse rounded-t-xl bg-sumi/10 sm:h-36');
   const body = el('div', 'space-y-2 p-4');
   body.append(el('div', 'h-4 w-24 animate-pulse rounded bg-sumi/10'), el('div', 'h-6 w-3/4 animate-pulse rounded bg-sumi/10'), el('div', 'h-4 w-full animate-pulse rounded bg-sumi/10'));
   return [head, body];
