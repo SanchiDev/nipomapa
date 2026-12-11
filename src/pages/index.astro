@@ -168,7 +168,8 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 <script>
   import type { MapCategory, SearchResult } from '../scripts/map';
   import { provinceNamesOf } from '../lib/provinces';
-  import { CARTO_SURPRISE_EVENT, cartoPresent, cartoRecover, cartoSay, cartoTip } from '../lib/carto-chan';
+  import { CARTO_SURPRISE_EVENT, cartoPresent, cartoRecover, cartoSay, cartoTip, cartoWelcome } from '../lib/carto-chan';
+  import { loadPlaces } from '../scripts/places';
   import { SURPRISE_EMPTY } from '../data/cartoChanMessages';
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
@@ -192,9 +193,19 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     if (mapErrorText) mapErrorText.textContent = message;
     if (mapError) mapError.hidden = false;
   };
+  let placesFailed = false;
   const hideMapError = (): void => {
-    if (mapError) mapError.hidden = true;
+    if (mapError && !placesFailed) mapError.hidden = true;
   };
+
+  // Lugares primero y sin MapLibre: aunque el mapa base falle (WebGL, worker, estilo),
+  // las categorías y el saludo de Carto-chan aparecen igual.
+  const places = loadPlaces(config.categories);
+  places.catch((err: unknown) => {
+    placesFailed = true;
+    console.error('[NipoMapa] Error al cargar los sitios:', err);
+    showMapError('No se pudieron cargar los sitios del mapa. Revisa tu conexión y vuelve a intentarlo.');
+  });
 
   /** Carga MapLibre y crea el mapa; si falla, deja un aviso visible en vez de un lienzo vacío. */
   async function startMap(el: HTMLElement) {
@@ -205,6 +216,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         categories: config.categories,
         onSelect: showQuick,
         initialFilter: config.initialFilter,
+        places,
         onError: showMapError,
         onReady: hideMapError,
       });
@@ -217,65 +229,69 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     }
   }
 
-  const started = container ? await startMap(container) : null;
-  if (container && started) {
-    const map = started;
+  type MapApi = NonNullable<Awaited<ReturnType<typeof startMap>>>;
+  let mapApi: MapApi | null = null;
+  /** Filtro elegido (puede cambiar antes de que exista el mapa). */
+  let currentFilter = config.initialFilter;
 
-    const chips = (): HTMLButtonElement[] => [...(filters?.querySelectorAll<HTMLButtonElement>('button[data-cat]') ?? [])];
-    const subfilters = document.getElementById('subfilters');
-    const subChips = (): HTMLButtonElement[] => [...(subfilters?.querySelectorAll<HTMLButtonElement>('button[data-sub]') ?? [])];
-    const rootOfSlug = new Map(config.categories.map((c) => [c.slug, c.root]));
-    let placeCounts: Map<string, number> | null = null;
 
-    /** Muestra la segunda fila con las subcategorías (con lugares) de la rama elegida. */
-    function updateSubfilters(root: string | null, active: string | null): void {
-      if (!subfilters) return;
-      let visible = 0;
-      for (const b of subChips()) {
-        const sub = b.dataset['sub'] ?? '';
-        if (sub) {
-          b.hidden = b.dataset['root'] !== root || !placeCounts || (placeCounts.get(sub) ?? 0) === 0;
-          if (!b.hidden) visible++;
-        }
-        b.setAttribute('aria-pressed', String(sub ? sub === active : active === root));
+  const chips = (): HTMLButtonElement[] => [...(filters?.querySelectorAll<HTMLButtonElement>('button[data-cat]') ?? [])];
+  const subfilters = document.getElementById('subfilters');
+  const subChips = (): HTMLButtonElement[] => [...(subfilters?.querySelectorAll<HTMLButtonElement>('button[data-sub]') ?? [])];
+  const rootOfSlug = new Map(config.categories.map((c) => [c.slug, c.root]));
+  let placeCounts: Map<string, number> | null = null;
+
+  /** Muestra la segunda fila con las subcategorías (con lugares) de la rama elegida. */
+  function updateSubfilters(root: string | null, active: string | null): void {
+    if (!subfilters) return;
+    let visible = 0;
+    for (const b of subChips()) {
+      const sub = b.dataset['sub'] ?? '';
+      if (sub) {
+        b.hidden = b.dataset['root'] !== root || !placeCounts || (placeCounts.get(sub) ?? 0) === 0;
+        if (!b.hidden) visible++;
       }
-      // Con una sola subcategoría, "Todas" ya la cubre: no hace falta la fila.
-      subfilters.hidden = !root || visible < 2;
-      if (!subfilters.hidden) subfilters.scrollLeft = 0;
+      b.setAttribute('aria-pressed', String(sub ? sub === active : active === root));
     }
+    // Con una sola subcategoría, "Todas" ya la cubre: no hace falta la fila.
+    subfilters.hidden = !root || visible < 2;
+    if (!subfilters.hidden) subfilters.scrollLeft = 0;
+  }
 
-    function select(slug: string | null): void {
-      const root = slug ? (rootOfSlug.get(slug) ?? slug) : null;
-      for (const b of chips()) b.setAttribute('aria-pressed', String((b.dataset['cat'] || null) === root));
-      updateSubfilters(root, slug);
-      // Antes de filtrar: si la nueva categoría queda vacía, map:empty tendrá la última palabra.
-      cartoRecover();
-      map.setFilter(slug);
-      const url = new URL(location.href);
-      if (slug) url.searchParams.set('categoria', slug);
-      else url.searchParams.delete('categoria');
-      history.replaceState(null, '', url);
-    }
+  function select(slug: string | null): void {
+    const root = slug ? (rootOfSlug.get(slug) ?? slug) : null;
+    for (const b of chips()) b.setAttribute('aria-pressed', String((b.dataset['cat'] || null) === root));
+    updateSubfilters(root, slug);
+    // Antes de filtrar: si la nueva categoría queda vacía, map:empty tendrá la última palabra.
+    cartoRecover();
+    currentFilter = slug;
+    mapApi?.setFilter(slug);
+    const url = new URL(location.href);
+    if (slug) url.searchParams.set('categoria', slug);
+    else url.searchParams.delete('categoria');
+    history.replaceState(null, '', url);
+  }
 
-    filters?.addEventListener('click', (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-cat]');
-      if (!button) return;
-      // Cambiar de categoría cierra la ficha rápida del sitio anterior.
-      quick?.close();
-      select(button.dataset['cat'] || null);
-    });
+  filters?.addEventListener('click', (e) => {
+    const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-cat]');
+    if (!button) return;
+    // Cambiar de categoría cierra la ficha rápida del sitio anterior.
+    quick?.close();
+    select(button.dataset['cat'] || null);
+  });
 
-    subfilters?.addEventListener('click', (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-sub]');
-      if (!button) return;
-      quick?.close();
-      const root = chips().find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset['cat'] || null;
-      // "Todas" = toda la rama; una subcategoría filtra puntos y clusters a esa categoría exacta.
-      select(button.dataset['sub'] || root);
-    });
+  subfilters?.addEventListener('click', (e) => {
+    const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-sub]');
+    if (!button) return;
+    quick?.close();
+    const root = chips().find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset['cat'] || null;
+    // "Todas" = toda la rama; una subcategoría filtra puntos y clusters a esa categoría exacta.
+    select(button.dataset['sub'] || root);
+  });
 
-    // Muestra sólo las categorías principales con al menos 1 lugar publicado.
-    void map.counts.then((counts) => {
+  // Muestra sólo las categorías principales con al menos 1 lugar publicado.
+  void places.then(({ counts }) => {
+    try {
       placeCounts = counts;
       for (const b of chips()) {
         const slug = b.dataset['cat'];
@@ -284,7 +300,21 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       // Un filtro inicial vacío (enlace antiguo) vuelve a "Todos".
       if (config.initialFilter && !counts.get(config.initialFilter)) select(null);
       else if (config.initialFilter) updateSubfilters(rootOfSlug.get(config.initialFilter) ?? config.initialFilter, config.initialFilter);
-    });
+    } catch (err) {
+      console.error('[NipoMapa] Error al mostrar las categorías:', err);
+    }
+    try {
+      cartoWelcome();
+    } catch (err) {
+      console.error('[NipoMapa] Error en el saludo de Carto-chan:', err);
+    }
+  }, () => undefined);
+
+  const started = container ? await startMap(container) : null;
+  if (container && started) {
+    const map = started;
+    mapApi = map;
+    if (currentFilter !== config.initialFilter) map.setFilter(currentFilter);
 
     // --- Buscador: filtra en tiempo real, nunca mueve la cámara al escribir ---------
     const form = document.getElementById('search') as HTMLFormElement | null;

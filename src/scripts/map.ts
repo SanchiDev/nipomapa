@@ -19,11 +19,11 @@ import {
 // detecta ni lo copia a dist/: en producción /_astro/maplibre-gl-worker.mjs daba 404
 // y el mapa se quedaba vacío. Con ?url Vite lo emite como asset con hash.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, MAP_THEME } from './map-theme';
 import { addPinImages } from './map-pins';
-import { cartoSay, cartoWelcome } from '../lib/carto-chan';
+import { cartoSay } from '../lib/carto-chan';
+import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
 import { provinceNamesOf } from '../lib/provinces';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
@@ -35,10 +35,7 @@ export interface SearchResult {
   km: number;
 }
 
-/** Minúsculas y sin tildes, para comparar texto. */
-export function normalize(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
+export { normalize } from './places';
 
 /** Zona encontrada al pulsar Enter con el nombre de una ciudad o provincia. */
 export interface SearchArea {
@@ -48,13 +45,6 @@ export interface SearchArea {
   count: number;
 }
 
-/** Datos de búsqueda de cada lugar, ya normalizados. */
-interface SearchEntry {
-  /** Nombre, ciudad, dirección, provincia, subcategoría y rama. */
-  text: string;
-  city: string;
-  provinces: string[];
-}
 
 /** Distancia haversine en km. */
 function haversineKm([lng1, lat1]: [number, number], [lng2, lat2]: [number, number]): number {
@@ -78,6 +68,8 @@ export interface MapOptions {
   /** city: ciudad del punto ('m'), por si la ficha no la trae. */
   onSelect: (slug: string, city?: string, lngLat?: [number, number]) => void;
   initialFilter: string | null;
+  /** Lugares (se cargan aparte, sin depender de MapLibre). Su fallo lo avisa quien los carga. */
+  places: Promise<PlacesData>;
   /** Fallo tras crear el mapa (estilo, teselas base o datos): texto para mostrar al usuario. */
   onError: (message: string) => void;
   /** El mapa terminó de cargar (oculta avisos previos como «tarda en cargar»). */
@@ -101,7 +93,6 @@ function hasWebGL2(): boolean {
 /** Si el estilo no ha cargado en este tiempo, se avisa (red lenta o bloqueada). */
 const SLOW_LOAD_MS = 15000;
 
-type PlacesCollection = FeatureCollection<Point, MapPointProps>;
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 /** Encuadre inicial: Península y Baleares. */
@@ -208,7 +199,7 @@ const INK = '#1c1c1c';
 
 setWorkerUrl(workerUrl);
 
-export async function createMap({ container, categories, onSelect, initialFilter, onError, onReady }: MapOptions) {
+export async function createMap({ container, categories, onSelect, initialFilter, places, onError, onReady }: MapOptions) {
   if (!hasWebGL2()) {
     throw new MapLoadError(
       'Tu navegador no permite dibujar el mapa (WebGL2 no disponible o desactivado). Actualiza el navegador o prueba con otro.',
@@ -223,9 +214,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   /** Texto del buscador ya normalizado ('' = sin búsqueda) y sus palabras. */
   let activeQuery = '';
   let activeWords: string[] = [];
-  const nameOf = new Map(categories.map((c) => [c.slug, c.name]));
   /** Índice de búsqueda por slug. */
-  const searchIndex = new Map<string, SearchEntry>();
+  let searchIndex = new Map<string, SearchEntry>();
 
   const map = new MapLibreMap({
     container,
@@ -316,11 +306,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
     map.addControl(attribution, 'bottom-right');
   }
 
-  const dataPromise = fetch('/api/map.geojson').then(async (res) => {
-    if (!res.ok) throw new Error(`Mapa: HTTP ${res.status}`);
-    return (await res.json()) as PlacesCollection;
-  });
-
   /**
    * Rama principal de un punto. La base la envía en 'r'; si faltara (API antigua),
    * se deduce de la jerarquía de categorías.
@@ -355,8 +340,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
   }
 
   let lastRandom: string | null = null;
-  let resolveCounts: (counts: Map<string, number>) => void = () => undefined;
-  const counts = new Promise<Map<string, number>>((resolve) => (resolveCounts = resolve));
 
   function refresh(): void {
     const source = map.getSource<GeoJSONSource>('places');
@@ -368,43 +351,17 @@ export async function createMap({ container, categories, onSelect, initialFilter
     if (activeFilter && !activeQuery && data.features.length === 0) cartoSay('map:empty');
   }
 
-  /**
-   * Índice de búsqueda y recuento por categoría en cuanto llegan los datos, sin
-   * esperar al 'load' del mapa: así los filtros aparecen aunque el mapa base falle.
-   */
-  const placesReady = dataPromise.then((data) => {
-    all = data;
-    // Garantiza 'r' en todos los puntos (API antigua sin 'r': se deduce de la jerarquía).
-    for (const ft of all.features) {
-      const p = ft.properties;
-      p.r ??= rootOf.get(p.c) ?? p.c;
-      const provinces = [...new Set([p.p, ...provinceNamesOf(p.z)].filter((x): x is string => !!x))];
-      searchIndex.set(p.s, {
-        text: normalize([p.n, p.m, p.a, ...provinces, nameOf.get(p.c), nameOf.get(p.r)].filter(Boolean).join(' · ')),
-        city: normalize(p.m ?? ''),
-        provinces: provinces.map(normalize),
-      });
-    }
-    const byRoot = new Map<string, number>();
-    for (const ft of all.features) {
-      const r = rootOfPoint(ft.properties);
-      byRoot.set(r, (byRoot.get(r) ?? 0) + 1);
-      // También por subcategoría, para la segunda fila de filtros.
-      const c = ft.properties.c;
-      if (c !== r) byRoot.set(c, (byRoot.get(c) ?? 0) + 1);
-    }
-    resolveCounts(byRoot);
+  const placesReady = places.then((data) => {
+    all = data.all;
+    searchIndex = data.searchIndex;
   });
-  placesReady.catch((err: unknown) => {
-    console.error('[NipoMapa] Error al cargar los sitios:', err);
-    onError('No se pudieron cargar los sitios del mapa. Revisa tu conexión y vuelve a intentarlo.');
-  });
+  placesReady.catch(() => undefined); // el aviso lo da quien carga los lugares
 
   map.on('load', async () => {
     try {
       await placesReady;
     } catch {
-      return; // ya avisado en placesReady.catch
+      return; // sin datos: el aviso ya lo da quien carga los lugares
     }
     const initial = filtered();
     container.dataset['visible'] = String(initial.features.length);
@@ -502,7 +459,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const m = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(location.hash);
     if (m?.[1] && m[2]) map.jumpTo({ center: [Number(m[2]), Number(m[1])], zoom: 16 });
 
-    cartoWelcome();
     if (all.features.some((f) => f.properties.f)) setTimeout(() => cartoSay('map:featured'), 12000);
   });
 
@@ -522,8 +478,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
   }
 
   return {
-    /** Nº de lugares publicados por categoría principal (cuando llegan los datos). */
-    counts,
     setFilter(slug: string | null): void {
       activeFilter = slug;
       refresh();
