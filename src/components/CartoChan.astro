@@ -18,25 +18,25 @@ const { surprise = false, initial } = Astro.props;
 const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp ${w}w`).join(', ');
 ---
 <div id="carto-chan" data-initial={initial}
-  class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[21rem] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[25rem]"
+  class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[19rem] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[25rem]"
   aria-live="polite">
   <button
     type="button"
     id="carto-toggle"
-    class="carto-float pointer-events-auto relative size-20 shrink-0 rounded-full focus-visible:outline-2 sm:size-32"
+    class="carto-float pointer-events-auto relative size-[68px] shrink-0 rounded-full focus-visible:outline-2 sm:size-32"
     aria-label="Mostrar u ocultar a Carto-chan"
     aria-expanded="false"
   >
-    <img id="carto-face" src="/carto-chan/web/neutral-192.webp" srcset={srcset('neutral')} sizes="(min-width: 640px) 128px, 80px"
+    <img id="carto-face" src="/carto-chan/web/neutral-192.webp" srcset={srcset('neutral')} sizes="(min-width: 640px) 128px, 68px"
       alt="Carto-chan" width="128" height="128" decoding="async"
       class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
   </button>
   <div id="carto-bubble" hidden
-    class="carto-bubble pointer-events-auto relative mb-4 washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-7 sm:text-sm">
+    class="carto-bubble pointer-events-auto relative mb-3 max-w-[min(210px,calc(100vw-10.5rem))] washi-panel washi-solid rounded-lg rounded-bl-sm px-2.5 py-1.5 text-xs leading-snug sm:mb-7 sm:max-w-none sm:px-3 sm:py-2 sm:text-sm">
     <p id="carto-text" class="pr-3"></p>
     {surprise && (
       <button type="button" id="carto-surprise"
-        class="mt-2 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+        class="mt-1.5 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2 py-0.5 text-[11px] sm:mt-2 sm:px-2.5 sm:py-1 sm:text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
         <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
       </button>
     )}
@@ -57,6 +57,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     to { opacity: 1; transform: none; }
   }
   .carto-bubble:not([hidden]) { animation: carto-in 180ms ease-out; }
+  /* Móvil: con la ficha de un sitio abierta, sólo queda el icono (el bocadillo taparía sus botones). */
+  @media (max-width: 639px) {
+    :global(body:has(#quick[data-open])) .carto-bubble { display: none; }
+  }
 </style>
 
 <script>
@@ -111,7 +115,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   function start(): void {
     if (!root) return;
     // Precarga de las poses en la resolución que usará esta pantalla.
-    const need = (window.innerWidth >= 640 ? 128 : 80) * window.devicePixelRatio;
+    const need = (window.innerWidth >= 640 ? 128 : 68) * window.devicePixelRatio;
     const w = [96, 192, 288, 384].find((x) => x >= need) ?? 384;
     for (const p of POSES) new Image().src = `/carto-chan/web/${p}-${w}.webp`;
 
