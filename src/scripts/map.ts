@@ -66,20 +66,31 @@ const PENINSULA_BOUNDS: LngLatBoundsLike = [[-9.6, 35.8], [4.5, 43.9]];
 const CANARIAS_BOUNDS: LngLatBoundsLike = [[-18.25, 27.6], [-13.35, 29.45]];
 /**
  * Zonas en las que puede quedar el CENTRO del mapa. No son un tope rígido (sin
- * maxBounds): se puede arrastrar más allá y, al soltar, el mapa rebota a la zona
- * de la que venía (Península o Canarias, las mismas del control de salto).
+ * maxBounds): se puede arrastrar más allá y, al soltar, el mapa rebota.
+ *
+ * Cada zona tiene una caja ceñida (zoom mínimo: al llegar al borde no se ve media
+ * Francia en monitores anchos) y una amplia (zoom de calle: permite centrar
+ * Finisterre, Menorca, Tarifa, Ceuta o Melilla). Entre ambas se interpola por zoom.
  */
 interface CenterBox { west: number; south: number; east: number; north: number }
 const CENTER_BOXES = {
   /** Península, Baleares, Ceuta y Melilla. */
-  peninsula: { west: -9.8, south: 35.0, east: 4.8, north: 44.2 },
+  peninsula: {
+    tight: { west: -8.2, south: 36.4, east: 3.0, north: 42.6 },
+    wide: { west: -9.8, south: 35.0, east: 4.8, north: 44.2 },
+  },
   /** Islas Canarias. */
-  canarias: { west: -18.5, south: 27.4, east: -13.2, north: 29.6 },
-} as const satisfies Record<string, CenterBox>;
+  canarias: {
+    tight: { west: -18.2, south: 27.6, east: -13.4, north: 29.4 },
+    wide: { west: -18.5, south: 27.4, east: -13.2, north: 29.6 },
+  },
+} as const satisfies Record<string, { tight: CenterBox; wide: CenterBox }>;
 type BoxName = keyof typeof CENTER_BOXES;
 
 /** Zoom mínimo deseado; en pantallas estrechas baja lo justo para que quepa la Península. */
-const MIN_ZOOM = 5;
+const MIN_ZOOM = 5.3;
+/** A partir de este zoom se usa la caja amplia completa. */
+const WIDE_ZOOM = 9;
 /** Duración del rebote elástico (ms). */
 const BOUNCE_MS = 450;
 
@@ -90,30 +101,30 @@ const easeOutBack = (t: number): number => {
   return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 };
 
+/** Caja de una zona al zoom dado (ceñida en zoom bajo, amplia en zoom de calle). */
+function boxAt(name: BoxName, zoom: number): CenterBox {
+  const { tight, wide } = CENTER_BOXES[name];
+  const t = Math.min(1, Math.max(0, (zoom - MIN_ZOOM) / (WIDE_ZOOM - MIN_ZOOM)));
+  const lerp = (a: number, b: number): number => a + (b - a) * t;
+  return { west: lerp(tight.west, wide.west), south: lerp(tight.south, wide.south), east: lerp(tight.east, wide.east), north: lerp(tight.north, wide.north) };
+}
+
+const inBox = (lng: number, lat: number, b: CenterBox): boolean =>
+  lng >= b.west && lng <= b.east && lat >= b.south && lat <= b.north;
+
 const clampToBox = (lng: number, lat: number, b: CenterBox): [number, number] => [
   Math.min(Math.max(lng, b.west), b.east),
   Math.min(Math.max(lat, b.south), b.north),
 ];
 
-/** Zona que contiene el punto, o null si está fuera de ambas. */
-function boxOf(lng: number, lat: number): BoxName | null {
-  for (const name of Object.keys(CENTER_BOXES) as BoxName[]) {
-    const b = CENTER_BOXES[name];
-    if (lng >= b.west && lng <= b.east && lat >= b.south && lat <= b.north) return name;
-  }
-  return null;
-}
-
-/** Zona más cercana a un punto (para cuando no se sabe de dónde venía). */
-function nearestBox(lng: number, lat: number): BoxName {
-  let best: BoxName = 'peninsula';
-  let bestD = Infinity;
-  for (const name of Object.keys(CENTER_BOXES) as BoxName[]) {
-    const [x, y] = clampToBox(lng, lat, CENTER_BOXES[name]);
-    const d = (x - lng) ** 2 + (y - lat) ** 2;
-    if (d < bestD) [best, bestD] = [name, d];
-  }
-  return best;
+/**
+ * Zona "de casa" según hacia dónde se arrastra, con histéresis para que no oscile:
+ * desde Península se pasa a Canarias al ir al suroeste (lng < -10.5 y lat < 34.5);
+ * desde Canarias se vuelve a Península al ir al noreste (lng > -12.5 o lat > 31).
+ */
+function homeBox(lng: number, lat: number, last: BoxName): BoxName {
+  if (last === 'peninsula') return lng < -10.5 && lat < 34.5 ? 'canarias' : 'peninsula';
+  return lng > -12.5 || lat > 31.0 ? 'peninsula' : 'canarias';
 }
 
 /** Control discreto para saltar entre Península y Canarias. */
@@ -185,26 +196,27 @@ export async function createMap({ container, categories, onSelect, initialFilter
   updateMinZoom();
   map.on('resize', updateMinZoom);
 
-  // Rebote elástico: al terminar un movimiento con el centro fuera de las dos zonas,
-  // vuelve suavemente al punto más cercano de la zona de la que venía.
-  // El flag evita que el propio rebote (que también emite moveend) se re-evalúe en bucle.
-  let bouncing = false;
-  let lastBox: BoxName | null = boxOf(map.getCenter().lng, map.getCenter().lat);
-  map.on('moveend', () => {
+  // Rebote elástico: al terminar un movimiento con el centro fuera de su zona
+  // (Península o Canarias, según hacia dónde se arrastre), vuelve suavemente a su borde.
+  // El propio rebote se marca con eventData ({ nmBounce: true }) para no re-evaluarlo
+  // en bucle; si el usuario lo interrumpe, su moveend no lleva la marca y se comprueba.
+  let lastBox: BoxName = 'peninsula';
+  const checkBounds = (): void => {
+    if (map.isMoving()) return; // otro movimiento en curso: se comprobará en su moveend
+    const { lng, lat } = map.getCenter();
+    const home = homeBox(lng, lat, lastBox);
+    lastBox = home;
+    const box = boxAt(home, map.getZoom());
+    if (inBox(lng, lat, box)) return;
+    map.easeTo({ center: clampToBox(lng, lat, box), duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
+  };
+  map.on('moveend', (e) => {
     const { lng, lat } = map.getCenter();
     container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
-    if (bouncing) {
-      bouncing = false;
-      return;
-    }
-    const inside = boxOf(lng, lat);
-    if (inside) {
-      lastBox = inside;
-      return;
-    }
-    const home = lastBox ?? nearestBox(lng, lat);
-    bouncing = true;
-    map.easeTo({ center: clampToBox(lng, lat, CENTER_BOXES[home]), duration: BOUNCE_MS, easing: easeOutBack });
+    if ((e as { nmBounce?: boolean }).nmBounce) return;
+    // Diferido: al soltar un arrastre, MapLibre aún cierra el gesto tras emitir moveend
+    // y cancelaría un easeTo lanzado en el mismo instante.
+    setTimeout(checkBounds, 0);
   });
 
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
@@ -396,7 +408,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     },
     /** Vuela a un lugar (sólo tras elegirlo el usuario). */
     focus(lngLat: [number, number]): void {
-      map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4 });
+      map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4, maxDuration: 2500 });
     },
     /** Avisa cuando el usuario termina de mover el mapa (para reordenar resultados). */
     onMoveEnd(fn: () => void): void {
