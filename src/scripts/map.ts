@@ -320,8 +320,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
     if (!res.ok) throw new Error(`Mapa: HTTP ${res.status}`);
     return (await res.json()) as PlacesCollection;
   });
-  // Se espera en el 'load' del mapa (y allí se avisa): evita un «unhandled rejection» previo.
-  dataPromise.catch(() => undefined);
 
   /**
    * Rama principal de un punto. La base la envía en 'r'; si faltara (API antigua),
@@ -370,14 +368,12 @@ export async function createMap({ container, categories, onSelect, initialFilter
     if (activeFilter && !activeQuery && data.features.length === 0) cartoSay('map:empty');
   }
 
-  map.on('load', async () => {
-    try {
-      all = await dataPromise;
-    } catch (err) {
-      console.error('[NipoMapa] Error al cargar los sitios:', err);
-      onError('No se pudieron cargar los sitios del mapa. Revisa tu conexión y vuelve a intentarlo.');
-      return;
-    }
+  /**
+   * Índice de búsqueda y recuento por categoría en cuanto llegan los datos, sin
+   * esperar al 'load' del mapa: así los filtros aparecen aunque el mapa base falle.
+   */
+  const placesReady = dataPromise.then((data) => {
+    all = data;
     // Garantiza 'r' en todos los puntos (API antigua sin 'r': se deduce de la jerarquía).
     for (const ft of all.features) {
       const p = ft.properties;
@@ -398,6 +394,18 @@ export async function createMap({ container, categories, onSelect, initialFilter
       if (c !== r) byRoot.set(c, (byRoot.get(c) ?? 0) + 1);
     }
     resolveCounts(byRoot);
+  });
+  placesReady.catch((err: unknown) => {
+    console.error('[NipoMapa] Error al cargar los sitios:', err);
+    onError('No se pudieron cargar los sitios del mapa. Revisa tu conexión y vuelve a intentarlo.');
+  });
+
+  map.on('load', async () => {
+    try {
+      await placesReady;
+    } catch {
+      return; // ya avisado en placesReady.catch
+    }
     const initial = filtered();
     container.dataset['visible'] = String(initial.features.length);
     map.addSource('places', {
