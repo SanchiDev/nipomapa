@@ -14,10 +14,10 @@ export const MAP_THEME = {
   /** Zonas urbanas: un punto más oscuro que el papel. */
   urban: '#EEE7DA',
   building: '#E8E0D2',
-  /** Azul grisáceo de grabado ukiyo-e: mar, ríos, embalses. */
-  water: '#CFE0EB',
-  /** Línea de costa y ríos: un punto más hondo que el agua para separarla del papel. */
-  waterEdge: '#B7CCDB',
+  /** Ai-iro suave de grabado japonés: mar, ríos, embalses. */
+  water: '#B4CEDF',
+  /** Línea de costa y ríos: añil más hondo para que la tierra destaque al instante. */
+  waterEdge: '#7FA3BD',
   /** Matcha muy suave: parques y vegetación. */
   green: '#DCE5D4',
   /** Carreteras: piedra clara. */
@@ -27,8 +27,8 @@ export const MAP_THEME = {
   roadCasing: '#C9BDA9',
   /** Frontera de país: tinta media. */
   border: '#8A8178',
-  /** Límites de comunidades autónomas y provincias: tinta clara pero legible. */
-  borderAdmin: '#A1978A',
+  /** Límites de comunidades autónomas y provincias: tierra cálida. */
+  borderAdmin: '#C4B9A8',
   /** Rótulos: tinta diluida sobre washi. */
   label: '#5E574E',
   /** Ciudades y pueblos: tinta carbón nítida. */
@@ -45,9 +45,18 @@ type Paint = Partial<Record<PaintProp, unknown>>;
 const MID_ZOOM = 8;
 /** Aumento de grosor a zooms medios/altos (ligero, sin estridencias). */
 const ROAD_WIDTH_FACTOR = 1.3;
+/** Aumento de grosor de la frontera de país a zooms medios/altos. */
 const BORDER_WIDTH_FACTOR = 1.4;
-/** Los límites de CC. AA. y provincias aparecen desde este zoom (Positron los da desde el 8). */
-const ADMIN_BORDER_MINZOOM = 7;
+/**
+ * Los límites de CC. AA. aparecen desde este zoom (Positron los da desde el 8). Las
+ * teselas OpenMapTiles traen admin_level 4 desde el zoom 5; las provincias
+ * (admin_level 6) no llegan hasta el 9, así que antes no se pueden pintar.
+ */
+const ADMIN_BORDER_MINZOOM = 5;
+/** Capa propia con la línea de costa, más gruesa que el contorno de 1 px del relleno. */
+const COASTLINE_LAYER = 'nm-coastline';
+/** Grosor de los límites autonómicos/provinciales: legible en zoom 5 y algo más marcado al acercarse. */
+const ADMIN_BORDER_WIDTH = ['interpolate', ['linear'], ['zoom'], 5, 1.4, 8, 1.7, 11, 2.6, 14, 3];
 
 /** Valor de una rampa `interpolate` (lineal o exponencial) en un zoom dado. */
 function rampAt(base: number, stops: [number, number][], zoom: number): number {
@@ -104,7 +113,7 @@ function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
 
   switch (layer.type) {
     case 'fill': {
-      if (src === 'water') return { 'fill-color': T.water, 'fill-outline-color': T.waterEdge };
+      if (src === 'water') return { 'fill-color': T.water, 'fill-outline-color': T.water };
       if (src === 'park') return { 'fill-color': T.green, 'fill-outline-color': T.green };
       if (src === 'landcover') {
         if (['ice', 'glacier', 'sand', 'rock'].some((c) => id.includes(c))) return null;
@@ -120,7 +129,9 @@ function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
       if (src === 'boundary') {
         // admin_level 2 = país; el resto (CC. AA. y provincias) va en tinta más clara.
         const country = id.includes('_2') || id.includes('country');
-        return { 'line-color': country ? T.border : T.borderAdmin, 'line-width': scaleWidth(width, BORDER_WIDTH_FACTOR) };
+        if (country) return { 'line-color': T.border, 'line-width': scaleWidth(width, BORDER_WIDTH_FACTOR) };
+        // CC. AA. (y provincias desde zoom 9): trazo discontinuo visible ya en la vista de España.
+        return { 'line-color': T.borderAdmin, 'line-width': ADMIN_BORDER_WIDTH, 'line-dasharray': [4, 2] };
       }
       if (src === 'transportation' && isMajorRoad(id) && !id.includes('tunnel')) {
         if (id.includes('subtle')) return { 'line-color': T.roadMajor };
@@ -146,8 +157,41 @@ function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
   }
 }
 
+/**
+ * Añade sobre el relleno del agua una línea de costa (y orillas de embalses) que
+ * crece con el zoom. Reutiliza la fuente y el filtro de la capa de agua del estilo.
+ */
+function addCoastline(map: MapLibreMap): void {
+  if (map.getLayer(COASTLINE_LAYER)) return;
+  const layers = map.getStyle().layers ?? [];
+  const index = layers.findIndex((l) => l.type === 'fill' && 'source-layer' in l && l['source-layer'] === 'water');
+  const water = layers[index];
+  if (!water || water.type !== 'fill') return;
+  map.addLayer(
+    {
+      id: COASTLINE_LAYER,
+      type: 'line',
+      source: water.source,
+      'source-layer': 'water',
+      ...(water.filter ? { filter: water.filter } : {}),
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': MAP_THEME.waterEdge,
+        'line-opacity': 0.85,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.9, 8, 1.2, 12, 1.6, 16, 2],
+      },
+    },
+    layers[index + 1]?.id,
+  );
+}
+
 /** Aplica el tema al estilo cargado. Tolera capas o propiedades inesperadas. */
 export function applyMapTheme(map: MapLibreMap): void {
+  try {
+    addCoastline(map);
+  } catch {
+    // Sin capa de agua reconocible: se queda el contorno del relleno.
+  }
   for (const layer of map.getStyle().layers ?? []) {
     if ('source' in layer && layer.source === 'places') continue;
     if (layer.type === 'line' && 'source-layer' in layer && layer['source-layer'] === 'boundary' && (layer.minzoom ?? 0) > ADMIN_BORDER_MINZOOM) {
