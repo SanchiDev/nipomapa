@@ -16,9 +16,11 @@ const mapCategories: MapCategory[] = tree.all.map((c) => {
   const root = tree.bySlug.get(tree.rootSlugOf[c.slug] ?? c.slug);
   return { slug: c.slug, name: c.name_es, color: c.color ?? root?.color ?? '#1c1c1c', root: root?.slug ?? c.slug };
 });
-// Sólo categorías principales en la barra; un enlace a subcategoría filtra por su raíz.
+// Fila principal: ramas. Segunda fila (contextual): subcategorías de la rama elegida.
 const requested = Astro.url.searchParams.get('categoria');
-const initialFilter = requested && tree.bySlug.has(requested) ? (tree.rootSlugOf[requested] ?? requested) : null;
+const initialFilter = requested && tree.bySlug.has(requested) ? requested : null;
+const initialRoot = initialFilter ? (tree.rootSlugOf[initialFilter] ?? initialFilter) : null;
+const subsOf = (rootId: number) => tree.all.filter((c) => c.parent_id === rootId);
 
 Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
@@ -56,19 +58,29 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           </div>
         </form>
       </div>
+      <div id="filter-bar" class="pointer-events-auto flex flex-col gap-1.5">
       <nav id="filters" aria-label="Filtrar por categoría"
-        class="pointer-events-auto -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
-        <button type="button" data-cat="" aria-pressed={initialFilter === null ? 'true' : 'false'} class="chip">
+        class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip">
           Todos
         </button>
         {/* Ocultas hasta saber que tienen al menos 1 lugar publicado (ver script). */}
         {tree.roots.map((root) => (
-          <button type="button" data-cat={root.slug} hidden aria-pressed={initialFilter === root.slug ? 'true' : 'false'} class="chip">
+          <button type="button" data-cat={root.slug} hidden aria-pressed={initialRoot === root.slug ? 'true' : 'false'} class="chip">
             <span class="inline-block size-2 rounded-full" style={`background:${root.color ?? '#1c1c1c'}`} aria-hidden="true"></span>
             {root.name_es}
           </button>
         ))}
       </nav>
+      {/* Segunda fila: sólo con una rama elegida y sólo subcategorías con lugares (ver script). */}
+      <nav id="subfilters" aria-label="Filtrar por subcategoría" hidden
+        class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        <button type="button" data-sub="" aria-pressed="true" class="chip-sm">Todas</button>
+        {tree.roots.flatMap((root) => subsOf(root.id).map((sub) => (
+          <button type="button" data-sub={sub.slug} data-root={root.slug} hidden aria-pressed="false" class="chip-sm">{sub.name_es}</button>
+        )))}
+      </nav>
+      </div>
     </div>
 
     <!--
@@ -106,6 +118,11 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   .chip[aria-pressed='true'] { @apply border-sumi bg-sumi bg-none text-shoji; }
   /* Trazo bermellón bajo la categoría activa, como un subrayado a pincel. */
   .chip[aria-pressed='true'] { box-shadow: inset 0 -2px 0 var(--color-shu); }
+  /* Subcategorías: más pequeñas y discretas que las ramas. */
+  .chip-sm {
+    @apply washi-panel inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-xs text-sumi/80 shadow-none transition hover:border-sumi/35 hover:text-sumi;
+  }
+  .chip-sm[aria-pressed='true'] { @apply border-sumi/70 bg-sumi/85 bg-none font-medium text-shoji; }
   /* Control Península/Canarias: botones de texto dentro del grupo de MapLibre. */
   :global(.maplibregl-ctrl-group.nm-region-jump button) {
     width: auto;
@@ -137,9 +154,32 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     const map = await createMap({ container, categories: config.categories, onSelect: showQuick, initialFilter: config.initialFilter });
 
     const chips = (): HTMLButtonElement[] => [...(filters?.querySelectorAll<HTMLButtonElement>('button[data-cat]') ?? [])];
+    const subfilters = document.getElementById('subfilters');
+    const subChips = (): HTMLButtonElement[] => [...(subfilters?.querySelectorAll<HTMLButtonElement>('button[data-sub]') ?? [])];
+    const rootOfSlug = new Map(config.categories.map((c) => [c.slug, c.root]));
+    let placeCounts: Map<string, number> | null = null;
+
+    /** Muestra la segunda fila con las subcategorías (con lugares) de la rama elegida. */
+    function updateSubfilters(root: string | null, active: string | null): void {
+      if (!subfilters) return;
+      let visible = 0;
+      for (const b of subChips()) {
+        const sub = b.dataset['sub'] ?? '';
+        if (sub) {
+          b.hidden = b.dataset['root'] !== root || !placeCounts || (placeCounts.get(sub) ?? 0) === 0;
+          if (!b.hidden) visible++;
+        }
+        b.setAttribute('aria-pressed', String(sub ? sub === active : active === root));
+      }
+      // Con una sola subcategoría, "Todas" ya la cubre: no hace falta la fila.
+      subfilters.hidden = !root || visible < 2;
+      if (!subfilters.hidden) subfilters.scrollLeft = 0;
+    }
 
     function select(slug: string | null): void {
-      for (const b of chips()) b.setAttribute('aria-pressed', String((b.dataset['cat'] || null) === slug));
+      const root = slug ? (rootOfSlug.get(slug) ?? slug) : null;
+      for (const b of chips()) b.setAttribute('aria-pressed', String((b.dataset['cat'] || null) === root));
+      updateSubfilters(root, slug);
       map.setFilter(slug);
       const url = new URL(location.href);
       if (slug) url.searchParams.set('categoria', slug);
@@ -155,14 +195,25 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       select(button.dataset['cat'] || null);
     });
 
+    subfilters?.addEventListener('click', (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-sub]');
+      if (!button) return;
+      quick?.close();
+      const root = chips().find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset['cat'] || null;
+      // "Todas" = toda la rama; una subcategoría filtra puntos y clusters a esa categoría exacta.
+      select(button.dataset['sub'] || root);
+    });
+
     // Muestra sólo las categorías principales con al menos 1 lugar publicado.
     void map.counts.then((counts) => {
+      placeCounts = counts;
       for (const b of chips()) {
         const slug = b.dataset['cat'];
         if (slug) b.hidden = (counts.get(slug) ?? 0) === 0;
       }
       // Un filtro inicial vacío (enlace antiguo) vuelve a "Todos".
       if (config.initialFilter && !counts.get(config.initialFilter)) select(null);
+      else if (config.initialFilter) updateSubfilters(rootOfSlug.get(config.initialFilter) ?? config.initialFilter, config.initialFilter);
     });
 
     // --- Buscador: filtra en tiempo real, nunca mueve la cámara al escribir ---------
@@ -290,10 +341,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       });
       // Pulsar una categoría limpia la búsqueda: el filtro se aplica sobre todos los lugares.
       // (Fase de captura: se ejecuta antes que el manejador que aplica el filtro.)
-      filters?.addEventListener(
+      document.getElementById('filter-bar')?.addEventListener(
         'click',
         (e) => {
-          if (!(e.target as HTMLElement).closest('button[data-cat]') || input.value === '') return;
+          if (!(e.target as HTMLElement).closest('button[data-cat], button[data-sub]') || input.value === '') return;
           clearTimeout(timer);
           input.value = '';
           render();

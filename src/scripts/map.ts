@@ -248,11 +248,14 @@ export async function createMap({ container, categories, onSelect, initialFilter
 
   /** Filtra por categoría principal (con sus subcategorías) y por el texto del buscador. */
   function filtered(): PlacesCollection {
-    const f = activeFilter ? rootOf.get(activeFilter) ?? activeFilter : null;
+    const f = activeFilter;
     if (!f && !activeQuery) return all;
+    // Rama principal: todos sus lugares. Subcategoría: sólo esa categoría exacta.
+    const isRoot = f !== null && (rootOf.get(f) ?? f) === f;
+    const matchesCat = (p: MapPointProps): boolean => !f || (isRoot ? rootOfPoint(p) === f : p.c === f);
     return {
       ...all,
-      features: all.features.filter((ft) => (!f || rootOfPoint(ft.properties) === f) && matchesQuery(ft.properties)),
+      features: all.features.filter((ft) => matchesCat(ft.properties) && matchesQuery(ft.properties)),
     };
   }
 
@@ -281,6 +284,9 @@ export async function createMap({ container, categories, onSelect, initialFilter
     for (const ft of all.features) {
       const r = rootOfPoint(ft.properties);
       byRoot.set(r, (byRoot.get(r) ?? 0) + 1);
+      // También por subcategoría, para la segunda fila de filtros.
+      const c = ft.properties.c;
+      if (c !== r) byRoot.set(c, (byRoot.get(c) ?? 0) + 1);
     }
     resolveCounts(byRoot);
     const initial = filtered();
