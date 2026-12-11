@@ -12,7 +12,13 @@ import {
   type LngLatBoundsLike,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
+  setWorkerUrl,
 } from 'maplibre-gl';
+// MapLibre 6 calcula la URL de su web worker en tiempo de ejecución
+// (new URL(`./${nombre}`, import.meta.url) con nombre variable), así que Vite no lo
+// detecta ni lo copia a dist/: en producción /_astro/maplibre-gl-worker.mjs daba 404
+// y el mapa se quedaba vacío. Con ?url Vite lo emite como asset con hash.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, MAP_THEME } from './map-theme';
@@ -72,7 +78,28 @@ export interface MapOptions {
   /** city: ciudad del punto ('m'), por si la ficha no la trae. */
   onSelect: (slug: string, city?: string, lngLat?: [number, number]) => void;
   initialFilter: string | null;
+  /** Fallo tras crear el mapa (estilo, teselas base o datos): texto para mostrar al usuario. */
+  onError: (message: string) => void;
+  /** El mapa terminó de cargar (oculta avisos previos como «tarda en cargar»). */
+  onReady?: () => void;
 }
+
+/** Error con un mensaje ya pensado para el usuario. */
+export class MapLoadError extends Error {
+  override name = 'MapLoadError';
+}
+
+/** MapLibre 6 sólo funciona con WebGL2 (iOS 15+, Android con Chrome moderno). */
+function hasWebGL2(): boolean {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+}
+
+/** Si el estilo no ha cargado en este tiempo, se avisa (red lenta o bloqueada). */
+const SLOW_LOAD_MS = 15000;
 
 type PlacesCollection = FeatureCollection<Point, MapPointProps>;
 
@@ -179,7 +206,14 @@ class RegionJumpControl implements IControl {
 /** Tinta neutra: puntos sin rama conocida y clusters con el filtro "Todos". */
 const INK = '#1c1c1c';
 
-export async function createMap({ container, categories, onSelect, initialFilter }: MapOptions) {
+setWorkerUrl(workerUrl);
+
+export async function createMap({ container, categories, onSelect, initialFilter, onError, onReady }: MapOptions) {
+  if (!hasWebGL2()) {
+    throw new MapLoadError(
+      'Tu navegador no permite dibujar el mapa (WebGL2 no disponible o desactivado). Actualiza el navegador o prueba con otro.',
+    );
+  }
   const rootOf = new Map(categories.map((c) => [c.slug, c.root]));
   /** Color de cada rama principal (el de la categoría raíz en Supabase). */
   const rootColors = new Map(categories.filter((c) => c.slug === c.root).map((c) => [c.slug, c.color]));
@@ -204,6 +238,23 @@ export async function createMap({ container, categories, onSelect, initialFilter
     dragRotate: false,
   });
   map.touchZoomRotate.disableRotation();
+
+  // Avisos visibles si algo falla antes de que el mapa termine de cargar.
+  let loaded = false;
+  const slowTimer = setTimeout(() => {
+    if (!loaded) onError(navigator.onLine ? 'El mapa está tardando en cargar. Revisa tu conexión y vuelve a intentarlo.' : 'Sin conexión: el mapa necesita internet para cargar.');
+  }, SLOW_LOAD_MS);
+  map.once('load', () => {
+    loaded = true;
+    clearTimeout(slowTimer);
+    onReady?.();
+  });
+  map.on('error', (e) => {
+    console.error('[NipoMapa] Error del mapa:', e.error);
+    // Una tesela suelta que falla no impide usar el mapa; un fallo antes de cargar sí.
+    if (!loaded && !(e as { sourceId?: string }).sourceId) onError('No se pudo cargar el mapa base. Revisa tu conexión y vuelve a intentarlo.');
+  });
+  map.getCanvas().addEventListener('webglcontextlost', () => onError('El navegador ha perdido el contexto gráfico del mapa. Recarga la página.'));
 
   // Paleta washi/índigo/matcha sobre el estilo base, antes del primer pintado completo.
   map.on('style.load', () => applyMapTheme(map));
@@ -269,6 +320,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
     if (!res.ok) throw new Error(`Mapa: HTTP ${res.status}`);
     return (await res.json()) as PlacesCollection;
   });
+  // Se espera en el 'load' del mapa (y allí se avisa): evita un «unhandled rejection» previo.
+  dataPromise.catch(() => undefined);
 
   /**
    * Rama principal de un punto. La base la envía en 'r'; si faltara (API antigua),
@@ -318,7 +371,13 @@ export async function createMap({ container, categories, onSelect, initialFilter
   }
 
   map.on('load', async () => {
-    all = await dataPromise;
+    try {
+      all = await dataPromise;
+    } catch (err) {
+      console.error('[NipoMapa] Error al cargar los sitios:', err);
+      onError('No se pudieron cargar los sitios del mapa. Revisa tu conexión y vuelve a intentarlo.');
+      return;
+    }
     // Garantiza 'r' en todos los puntos (API antigua sin 'r': se deduce de la jerarquía).
     for (const ft of all.features) {
       const p = ft.properties;

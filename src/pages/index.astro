@@ -33,7 +33,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   jsonLd={[websiteJsonLd(site)]}
   fullBleed
 >
-  <main class="relative h-dvh w-full">
+  <main class="relative h-[100vh] w-full supports-[height:100dvh]:h-dvh">
     <h1 class="sr-only">NipoMapa: mapa de la cultura japonesa en España</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
@@ -98,6 +98,13 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     -->
     <div class="absolute inset-0 z-0">
       <div id="map" class="h-full w-full" role="region" aria-label="Mapa interactivo"></div>
+    </div>
+
+    <!-- Aviso si el mapa no puede cargar (sin WebGL2, sin red, worker o estilo caídos). -->
+    <div id="map-error" role="alert" hidden
+      class="absolute inset-x-4 top-1/3 z-20 mx-auto max-w-sm rounded-xl washi-panel washi-solid p-4 text-center text-sm text-sumi">
+      <p id="map-error-text">No se pudo cargar el mapa.</p>
+      <button type="button" id="map-error-retry" class="mt-3 rounded-md border border-sumi/20 px-3 py-1.5 font-medium hover:border-shu/40 hover:text-shu">Reintentar</button>
     </div>
 
     <!-- Ficha rápida: hoja inferior en móvil, panel lateral en escritorio (animada) -->
@@ -178,9 +185,41 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   const quick = quickRoot && quickBody && quickClose ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose }) : null;
   const showQuick = (slug: string, city?: string, lngLat?: [number, number]): void => void quick?.open(slug, city, undefined, lngLat);
 
-  if (container) {
-    const { createMap } = await import('../scripts/map');
-    const map = await createMap({ container, categories: config.categories, onSelect: showQuick, initialFilter: config.initialFilter });
+  const mapError = document.getElementById('map-error');
+  const mapErrorText = document.getElementById('map-error-text');
+  document.getElementById('map-error-retry')?.addEventListener('click', () => location.reload());
+  const showMapError = (message: string): void => {
+    if (mapErrorText) mapErrorText.textContent = message;
+    if (mapError) mapError.hidden = false;
+  };
+  const hideMapError = (): void => {
+    if (mapError) mapError.hidden = true;
+  };
+
+  /** Carga MapLibre y crea el mapa; si falla, deja un aviso visible en vez de un lienzo vacío. */
+  async function startMap(el: HTMLElement) {
+    try {
+      const { createMap } = await import('../scripts/map');
+      return await createMap({
+        container: el,
+        categories: config.categories,
+        onSelect: showQuick,
+        initialFilter: config.initialFilter,
+        onError: showMapError,
+        onReady: hideMapError,
+      });
+    } catch (err) {
+      console.error('[NipoMapa] No se pudo iniciar el mapa:', err);
+      showMapError(err instanceof Error && err.name === 'MapLoadError'
+        ? err.message
+        : 'No se pudo cargar el mapa. Revisa tu conexión y vuelve a intentarlo.');
+      return null;
+    }
+  }
+
+  const started = container ? await startMap(container) : null;
+  if (container && started) {
+    const map = started;
 
     const chips = (): HTMLButtonElement[] => [...(filters?.querySelectorAll<HTMLButtonElement>('button[data-cat]') ?? [])];
     const subfilters = document.getElementById('subfilters');
