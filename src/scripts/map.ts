@@ -17,7 +17,7 @@ import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, MAP_THEME } from './map-theme';
 import { addPinImages } from './map-pins';
-import { cartoSay } from '../lib/carto-chan';
+import { cartoSay, cartoWelcome } from '../lib/carto-chan';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
 export interface SearchResult {
@@ -400,7 +400,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const m = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(location.hash);
     if (m?.[1] && m[2]) map.jumpTo({ center: [Number(m[2]), Number(m[1])], zoom: 16 });
 
-    cartoSay('map:ready');
+    cartoWelcome();
     if (all.features.some((f) => f.properties.f)) setTimeout(() => cartoSay('map:featured'), 12000);
   });
 

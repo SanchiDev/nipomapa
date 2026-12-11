@@ -25,7 +25,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     type="button"
     id="carto-toggle"
     class="carto-float pointer-events-auto relative h-[96px] w-[96px] max-h-none max-w-none shrink-0 rounded-full focus-visible:outline-2 sm:h-[112px] sm:w-[112px]"
-    aria-label="Mostrar u ocultar a Carto-chan"
+    aria-label="Carto-chan: otra frase"
     aria-expanded="false"
   >
     <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=2" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
@@ -103,12 +103,56 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     setOpen(true);
   }
 
-  /** Frase al tocarla: al azar entre bienvenidas, consejos y curiosidades, sin repetir hasta agotarlas. */
-  const IDLE_POOL: CartoTip[] = [...WELCOME_MESSAGES, ...TIP_MESSAGES, ...CURIOSITY_MESSAGES];
-  let idleQueue: CartoTip[] = [];
-  function nextIdle(): CartoTip {
-    if (idleQueue.length === 0) idleQueue = [...IDLE_POOL].sort(() => Math.random() - 0.5);
-    return idleQueue.pop() ?? CONTEXT_MESSAGES.idle;
+  /*
+   * Baraja general (bienvenidas + consejos + curiosidades): única fuente de la
+   * bienvenida, del toque y del rotador. Se baraja y no repite hasta agotarla.
+   */
+  const DECK: CartoTip[] = [...WELCOME_MESSAGES, ...TIP_MESSAGES, ...CURIOSITY_MESSAGES];
+  let queue: CartoTip[] = [];
+  let lastTip: CartoTip | undefined;
+  const shuffle = <T,>(list: T[]): T[] => {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j] as T, a[i] as T];
+    }
+    return a;
+  };
+  function nextFromDeck(): CartoTip {
+    if (queue.length === 0) {
+      queue = shuffle(DECK);
+      // Que el primero de la nueva vuelta no sea el último de la anterior.
+      if (queue.length > 1 && queue[queue.length - 1] === lastTip) queue.unshift(queue.pop() as CartoTip);
+    }
+    lastTip = queue.pop() as CartoTip;
+    return lastTip;
+  }
+
+  /*
+   * Rotador: mientras el bocadillo está abierto con una frase de la baraja,
+   * cambia a otra cada ROTATE_MS. Se para al cerrarlo, al salir un mensaje de
+   * contexto o de un sitio, o tras ROTATE_MAX cambios (para no cansar).
+   */
+  const ROTATE_MS = 20000;
+  const ROTATE_MAX = 4;
+  let rotateTimer: number | undefined;
+  let rotations = 0;
+  function stopRotation(): void {
+    window.clearTimeout(rotateTimer);
+    rotateTimer = undefined;
+  }
+  function scheduleRotation(): void {
+    stopRotation();
+    if (rotations >= ROTATE_MAX) return;
+    rotateTimer = window.setTimeout(() => {
+      if (!bubble || bubble.hidden || document.hidden) return;
+      rotations++;
+      showDeck();
+    }, ROTATE_MS);
+  }
+  function showDeck(tip: CartoTip = nextFromDeck()): void {
+    show(tip);
+    if (bubble && !bubble.hidden) scheduleRotation();
   }
 
   /** Consejos de contexto: una sola vez por visita. */
@@ -128,19 +172,37 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     root.classList.remove('hidden');
     root.classList.add('flex');
     setOpen(false);
-    document.addEventListener('carto:say', (e) => say((e as CustomEvent<CartoContext>).detail));
+    document.addEventListener('carto:say', (e) => {
+      stopRotation();
+      say((e as CustomEvent<CartoContext>).detail);
+    });
     // Comentarios al abrir un sitio o al proponer uno: se muestran cada vez.
-    document.addEventListener('carto:tip', (e) => show((e as CustomEvent<CartoTip>).detail));
+    document.addEventListener('carto:tip', (e) => {
+      stopRotation();
+      show((e as CustomEvent<CartoTip>).detail);
+    });
+    // Bienvenida al cargar el mapa: una vez por visita, de WELCOME_MESSAGES.
+    let welcomed = false;
+    document.addEventListener('carto:welcome', () => {
+      if (welcomed) return;
+      welcomed = true;
+      const tip = WELCOME_MESSAGES[Math.floor(Math.random() * WELCOME_MESSAGES.length)];
+      if (tip) {
+        queue = shuffle(DECK).filter((t) => t !== tip);
+        lastTip = tip;
+        showDeck(tip);
+      }
+    });
     close?.addEventListener('click', () => {
+      stopRotation();
       setOpen(false);
       localStorage.setItem(STORAGE_KEY, 'muted');
     });
+    // Cada toque: otra frase de la baraja (para cerrar, la ×).
     toggle?.addEventListener('click', () => {
-      const isOpen = bubble ? !bubble.hidden : false;
-      if (isOpen) return setOpen(false);
       localStorage.removeItem(STORAGE_KEY);
-      // Al llamarla a mano: frase de reposo con el botón «¡Sorpréndeme!».
-      show(nextIdle());
+      rotations = 0;
+      showDeck();
     });
     surprise?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_SURPRISE_EVENT)));
     const initial = root.dataset['initial'] as CartoContext | undefined;

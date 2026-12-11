@@ -17,6 +17,11 @@ export function cartoSay(context: CartoContext): void {
   document.dispatchEvent(new CustomEvent<CartoContext>('carto:say', { detail: context }));
 }
 
+/** Bienvenida al cargar el mapa (una vez por visita, de WELCOME_MESSAGES). */
+export function cartoWelcome(): void {
+  document.dispatchEvent(new CustomEvent('carto:welcome'));
+}
+
 /** Mensaje libre (se muestra siempre que Carto-chan no esté silenciada). */
 export function cartoTip(tip: CartoTip): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));

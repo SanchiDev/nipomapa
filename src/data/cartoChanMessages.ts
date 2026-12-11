@@ -19,15 +19,17 @@ export interface CartoTip {
   text: string;
 }
 
-/** Mensajes por situación del mapa (cada uno sale como mucho una vez por visita). */
+/**
+ * Mensajes por situación concreta (cada uno sale como mucho una vez por visita).
+ * La bienvenida, el reposo, el rotador y el toque NO salen de aquí, sino de la
+ * baraja de abajo (WELCOME_MESSAGES + TIP_MESSAGES + CURIOSITY_MESSAGES).
+ */
 export const CONTEXT_MESSAGES = {
-  'map:ready': { pose: 'happy', text: '¡Hola! Soy Carto-chan. Toca un círculo para acercarte, filtra arriba o pulsa «¡Sorpréndeme!».' },
   'map:empty': { pose: 'thinking', text: 'Aquí no veo nada con ese filtro. Prueba otra categoría o aleja el mapa.' },
   'map:featured': { pose: 'happy', text: 'Los pines con aro dorado son selección de la redacción. ¡Echa un vistazo!' },
   'search:empty': { pose: 'thinking', text: 'Mmm… no encuentro nada así. Prueba con otra palabra, una ciudad o sin tildes raras.' },
   'place:closed': { pose: 'thinking', text: 'Ojo: este sitio figura como cerrado. Si no es así, avísanos con «Sugerir un cambio».' },
   'suggest:thanks': { pose: 'happy', text: '¡Arigatō! Revisaremos tu sugerencia en unos días.' },
-  idle: { pose: 'neutral', text: '¿Te ayudo a descubrir algo? Pulsa «¡Sorpréndeme!» y te llevo a un sitio al azar.' },
 } as const satisfies Record<string, CartoTip>;
 
 export type CartoContext = keyof typeof CONTEXT_MESSAGES;
@@ -63,8 +65,10 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
 };
 
 /*
- * Frases al tocar a Carto-chan: sale una al azar de estas tres listas, sin
- * repetir hasta haberlas dicho todas. Mantenlas cortas: en móvil el bocadillo es estrecho.
+ * Baraja general de Carto-chan: la bienvenida al cargar el mapa sale de
+ * WELCOME_MESSAGES; al tocarla y en el rotador automático sale una al azar de
+ * las tres listas, sin repetir hasta haberlas dicho todas. Mantenlas cortas:
+ * en móvil el bocadillo es estrecho.
  */
 
 /** Bienvenida / reposo. */
