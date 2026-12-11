@@ -380,13 +380,15 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       });
     }
 
-    // --- «¡Sorpréndeme!» de Carto-chan: un sitio al azar (respeta la categoría activa) ---
+    // --- «¡Sorpréndeme!» de Carto-chan: vuelve a «Todos» y elige entre todos los sitios de España ---
     document.addEventListener(CARTO_SURPRISE_EVENT, () => {
       const q = document.getElementById('q') as HTMLInputElement | null;
       if (q?.value) {
         q.value = '';
         q.dispatchEvent(new Event('input'));
       }
+      map.search(''); // sin esperar al debounce del buscador
+      select(null); // chip «Todos», oculta la fila de subcategorías y limpia ?categoria
       const pick = map.randomPlace();
       if (!pick) return cartoTip(SURPRISE_EMPTY);
       map.focus(pick.lngLat);

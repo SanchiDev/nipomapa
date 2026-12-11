@@ -118,4 +118,4 @@ export const SURPRISE_MESSAGES: string[] = [
 
 /** Texto del botón y del mensaje si no hay ningún sitio que proponer. */
 export const SURPRISE_BUTTON = '¡Sorpréndeme!';
-export const SURPRISE_EMPTY: CartoTip = { pose: 'thinking', text: 'Ahora mismo no tengo ningún sitio que proponerte. Prueba con «Todos».' };
+export const SURPRISE_EMPTY: CartoTip = { pose: 'thinking', text: 'Ahora mismo no tengo ningún sitio que proponerte. ¡Vuelve en un rato!' };

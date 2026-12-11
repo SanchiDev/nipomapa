@@ -432,12 +432,9 @@ export async function createMap({ container, categories, onSelect, initialFilter
     focus(lngLat: [number, number]): void {
       map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4, maxDuration: 2500 });
     },
-    /**
-     * Un lugar al azar para «¡Sorpréndeme!»: dentro de la categoría activa si la hay
-     * (si está vacía, de todo el mapa) y sin repetir el anterior.
-     */
+    /** Un lugar al azar de toda España para «¡Sorpréndeme!», sin repetir el anterior. */
     randomPlace(): SearchResult | null {
-      const pool = filtered().features.length ? filtered().features : all.features;
+      const pool = all.features;
       if (!pool.length) return null;
       let ft = pool[Math.floor(Math.random() * pool.length)]!;
       if (pool.length > 1 && ft.properties.s === lastRandom) ft = pool[(pool.indexOf(ft) + 1) % pool.length]!;
