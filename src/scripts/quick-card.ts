@@ -169,7 +169,11 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
     syncSheetHeight();
   }
 
-  async function open(slug: string, cityHint?: string): Promise<void> {
+  /**
+   * Abre la ficha. `present` sustituye la reacción normal de Carto-chan
+   * (p. ej. «¡Sorpréndeme!» la presenta con la pose `pointing`).
+   */
+  async function open(slug: string, cityHint?: string, present?: (place: QuickPlace) => void): Promise<void> {
     controller?.abort();
     controller = new AbortController();
     const cached = cache.get(slug);
@@ -192,7 +196,8 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
       }
       body.replaceChildren(...content(place));
     }
-    if (place.operational_status !== 'open') cartoSay('place:closed');
+    if (present) present(place);
+    else if (place.operational_status !== 'open') cartoSay('place:closed');
     else cartoReactToPlace(place.category.slug, place.category.root);
   }
 

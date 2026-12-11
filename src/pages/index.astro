@@ -105,7 +105,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     </noscript>
   </main>
 
-  <CartoChan />
+  <CartoChan surprise />
 
   <script type="application/json" id="map-config" set:html={JSON.stringify({ categories: mapCategories, initialFilter }).replace(/</g, '\\u003c')} />
 </BaseLayout>
@@ -134,6 +134,8 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 
 <script>
   import type { MapCategory, SearchResult } from '../scripts/map';
+  import { CARTO_SURPRISE_EVENT, cartoPresent, cartoSay, cartoTip } from '../lib/carto-chan';
+  import { SURPRISE_EMPTY } from '../data/cartoChanMessages';
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
     categories: MapCategory[];
@@ -253,6 +255,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         const { results: found, total } = map.search(query);
         results = found;
         if (!query.trim()) return setOpen(false);
+        if (total === 0) cartoSay('search:empty');
         status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · ${found.length} más cercanos` : ''}`;
         list!.replaceChildren(...found.map((r, i) => {
           const cat = catBySlug.get(r.props.c);
@@ -356,5 +359,18 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         if (!panel.hidden && input.value.trim()) render();
       });
     }
+
+    // --- «¡Sorpréndeme!» de Carto-chan: un sitio al azar (respeta la categoría activa) ---
+    document.addEventListener(CARTO_SURPRISE_EVENT, () => {
+      const q = document.getElementById('q') as HTMLInputElement | null;
+      if (q?.value) {
+        q.value = '';
+        q.dispatchEvent(new Event('input'));
+      }
+      const pick = map.randomPlace();
+      if (!pick) return cartoTip(SURPRISE_EMPTY);
+      map.focus(pick.lngLat);
+      void quick?.open(pick.props.s, pick.props.m, (place) => cartoPresent(place.name, place.category.slug, place.category.root));
+    });
   }
 </script>

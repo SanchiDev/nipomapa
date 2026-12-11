@@ -259,6 +259,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     };
   }
 
+  let lastRandom: string | null = null;
   let resolveCounts: (counts: Map<string, number>) => void = () => undefined;
   const counts = new Promise<Map<string, number>>((resolve) => (resolveCounts = resolve));
 
@@ -415,6 +416,19 @@ export async function createMap({ container, categories, onSelect, initialFilter
     /** Vuela a un lugar (sólo tras elegirlo el usuario). */
     focus(lngLat: [number, number]): void {
       map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4, maxDuration: 2500 });
+    },
+    /**
+     * Un lugar al azar para «¡Sorpréndeme!»: dentro de la categoría activa si la hay
+     * (si está vacía, de todo el mapa) y sin repetir el anterior.
+     */
+    randomPlace(): SearchResult | null {
+      const pool = filtered().features.length ? filtered().features : all.features;
+      if (!pool.length) return null;
+      let ft = pool[Math.floor(Math.random() * pool.length)]!;
+      if (pool.length > 1 && ft.properties.s === lastRandom) ft = pool[(pool.indexOf(ft) + 1) % pool.length]!;
+      lastRandom = ft.properties.s;
+      const lngLat = ft.geometry.coordinates as [number, number];
+      return { props: ft.properties, lngLat, inView: true, km: 0 };
     },
     /** Avisa cuando el usuario termina de mover el mapa (para reordenar resultados). */
     onMoveEnd(fn: () => void): void {

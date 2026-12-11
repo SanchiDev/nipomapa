@@ -2,45 +2,101 @@
 /**
  * Carto-chan: guía contextual no intrusiva.
  * - Se carga en reposo (requestIdleCallback) tras el primer render.
+ * - Cuatro poses (WebP optimizados de los PNG originales en /public/carto-chan/):
+ *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
  * - Nunca tapa los controles del mapa; se puede minimizar y lo recuerda.
  */
+import { SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
+
+interface Props {
+  /** Muestra el botón «¡Sorpréndeme!» (sólo en la página del mapa). */
+  surprise?: boolean;
+  /** Mensaje de contexto que dice al aparecer (p. ej. 'suggest:thanks'). */
+  initial?: CartoContext | undefined;
+}
+const { surprise = false, initial } = Astro.props;
+const srcset = (pose: string) => `/carto-chan/web/${pose}-96.webp 96w, /carto-chan/web/${pose}-192.webp 192w, /carto-chan/web/${pose}-288.webp 288w`;
 ---
-<div id="carto-chan" class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+1rem)] left-3 z-30 hidden max-w-[17rem] items-end gap-2 transition-[bottom] duration-300 sm:bottom-6 sm:left-4" aria-live="polite">
+<div id="carto-chan" data-initial={initial}
+  class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[19rem] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[22rem]"
+  aria-live="polite">
   <button
     type="button"
     id="carto-toggle"
-    class="pointer-events-auto size-12 shrink-0 washi-panel rounded-full transition hover:scale-105"
+    class="carto-float pointer-events-auto relative size-16 shrink-0 rounded-full focus-visible:outline-2 sm:size-24"
     aria-label="Mostrar u ocultar a Carto-chan"
-    aria-expanded="true"
+    aria-expanded="false"
   >
-    <img id="carto-face" src="/carto-chan/saludo.svg" alt="" width="48" height="48" class="size-full" />
+    <img id="carto-face" src="/carto-chan/web/neutral-192.webp" srcset={srcset('neutral')} sizes="(min-width: 640px) 96px, 64px"
+      alt="Carto-chan" width="96" height="96" decoding="async"
+      class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
   </button>
-  <div id="carto-bubble" class="pointer-events-auto relative washi-panel rounded-lg rounded-bl-sm px-3 py-2 text-sm leading-snug">
-    <p id="carto-text"></p>
-    <button type="button" id="carto-close" class="absolute -top-2 -right-2 size-6 rounded-full bg-sumi text-xs text-white" aria-label="Cerrar mensaje">×</button>
+  <div id="carto-bubble" hidden
+    class="carto-bubble pointer-events-auto relative mb-3 washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-5 sm:text-sm">
+    <p id="carto-text" class="pr-3"></p>
+    {surprise && (
+      <button type="button" id="carto-surprise"
+        class="mt-2 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+        <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
+      </button>
+    )}
+    <button type="button" id="carto-close" class="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-sumi text-xs text-white" aria-label="Cerrar mensaje">×</button>
   </div>
 </div>
 
+<style>
+  /* Flotación muy sutil (se desactiva con prefers-reduced-motion en global.css). */
+  @keyframes carto-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  .carto-float { animation: carto-float 4.5s ease-in-out infinite; }
+  .carto-float:hover { animation-play-state: paused; }
+  @keyframes carto-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  .carto-bubble:not([hidden]) { animation: carto-in 180ms ease-out; }
+</style>
+
 <script>
-  import { CARTO_TIPS, type CartoContext, type CartoTip } from '../lib/carto-chan';
+  import { CONTEXT_MESSAGES, CARTO_SURPRISE_EVENT, type CartoContext, type CartoPose, type CartoTip } from '../lib/carto-chan';
 
   const STORAGE_KEY = 'nipomapa:carto-chan';
+  const POSES: CartoPose[] = ['neutral', 'happy', 'pointing', 'thinking'];
   const root = document.getElementById('carto-chan');
   const face = document.getElementById('carto-face') as HTMLImageElement | null;
   const bubble = document.getElementById('carto-bubble');
   const text = document.getElementById('carto-text');
   const toggle = document.getElementById('carto-toggle');
   const close = document.getElementById('carto-close');
+  const surprise = document.getElementById('carto-surprise');
   const seen = new Set<CartoContext>();
+  let pose: CartoPose = 'neutral';
+
+  const srcsetOf = (p: CartoPose): string => [96, 192, 288].map((w) => `/carto-chan/web/${p}-${w}.webp ${w}w`).join(', ');
+
+  /** Cambia de pose con un fundido breve (las imágenes ya están precargadas). */
+  function setPose(next: CartoPose): void {
+    if (!face || next === pose) return;
+    pose = next;
+    face.style.opacity = '0';
+    window.setTimeout(() => {
+      face.srcset = srcsetOf(next);
+      face.src = `/carto-chan/web/${next}-192.webp`;
+      face.style.opacity = '1';
+    }, 120);
+  }
 
   function setOpen(open: boolean): void {
-    bubble?.classList.toggle('hidden', !open);
+    if (bubble) bubble.hidden = !open;
     toggle?.setAttribute('aria-expanded', String(open));
+    if (!open) setPose('neutral');
   }
 
   function show(tip: CartoTip): void {
     if (localStorage.getItem(STORAGE_KEY) === 'muted') return;
-    if (face) face.src = `/carto-chan/${tip.expression}.svg`;
+    setPose(tip.pose);
     if (text) text.textContent = tip.text;
     setOpen(true);
   }
@@ -49,26 +105,35 @@
   function say(context: CartoContext): void {
     if (seen.has(context)) return;
     seen.add(context);
-    show(CARTO_TIPS[context]);
+    show(CONTEXT_MESSAGES[context]);
   }
 
   function start(): void {
     if (!root) return;
+    // Precarga de las poses en la resolución que usará esta pantalla.
+    const w = window.devicePixelRatio > 2 ? 288 : window.devicePixelRatio > 1 || window.innerWidth >= 640 ? 192 : 96;
+    for (const p of POSES) new Image().src = `/carto-chan/web/${p}-${w}.webp`;
+
     root.classList.remove('hidden');
     root.classList.add('flex');
     setOpen(false);
     document.addEventListener('carto:say', (e) => say((e as CustomEvent<CartoContext>).detail));
-    // Comentarios al abrir un sitio: se muestran cada vez (si no está silenciada).
+    // Comentarios al abrir un sitio o al proponer uno: se muestran cada vez.
     document.addEventListener('carto:tip', (e) => show((e as CustomEvent<CartoTip>).detail));
     close?.addEventListener('click', () => {
       setOpen(false);
       localStorage.setItem(STORAGE_KEY, 'muted');
     });
     toggle?.addEventListener('click', () => {
-      const isOpen = !bubble?.classList.contains('hidden');
-      if (!isOpen) localStorage.removeItem(STORAGE_KEY);
-      setOpen(!isOpen);
+      const isOpen = bubble ? !bubble.hidden : false;
+      if (isOpen) return setOpen(false);
+      localStorage.removeItem(STORAGE_KEY);
+      // Al llamarla a mano: frase de reposo con el botón «¡Sorpréndeme!».
+      show(CONTEXT_MESSAGES.idle);
     });
+    surprise?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_SURPRISE_EVENT)));
+    const initial = root.dataset['initial'] as CartoContext | undefined;
+    if (initial && initial in CONTEXT_MESSAGES) say(initial);
     document.dispatchEvent(new CustomEvent('carto:ready'));
   }
 

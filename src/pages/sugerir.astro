@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import CartoChan from '../components/CartoChan.astro';
 import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
 import { publicClient } from '../lib/supabase';
 import { loadCategories } from '../lib/categories';
@@ -77,6 +78,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
     </form>
   </main>
   <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer slot="head"></script>
+  {status === 'ok' && <CartoChan initial="suggest:thanks" />}
 </BaseLayout>
 
 <style>
