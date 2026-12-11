@@ -7,7 +7,6 @@ import {
   GeolocateControl,
   Map as MapLibreMap,
   NavigationControl,
-  type ExpressionSpecification,
   type GeoJSONSource,
   type IControl,
   type LngLatBoundsLike,
@@ -17,6 +16,7 @@ import {
 import type { FeatureCollection, Point } from 'geojson';
 import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, MAP_THEME } from './map-theme';
+import { addPinImages } from './map-pins';
 import { cartoSay } from '../lib/carto-chan';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
@@ -101,13 +101,6 @@ class RegionJumpControl implements IControl {
 }
 /** Tinta neutra: puntos sin rama conocida y clusters con el filtro "Todos". */
 const INK = '#1c1c1c';
-
-/** Color de punto por rama principal ('r'): las subcategorías nunca usan color propio. */
-function colorExpression(rootColors: Map<string, string>): ExpressionSpecification {
-  const pairs = [...rootColors].flat();
-  if (pairs.length === 0) return INK as unknown as ExpressionSpecification;
-  return ['match', ['get', 'r'], ...pairs, INK] as unknown as ExpressionSpecification;
-}
 
 export async function createMap({ container, categories, onSelect, initialFilter }: MapOptions) {
   const rootOf = new Map(categories.map((c) => [c.slug, c.root]));
@@ -236,18 +229,22 @@ export async function createMap({ container, categories, onSelect, initialFilter
       },
       paint: { 'text-color': '#ffffff' },
     });
+    // Lugares individuales: pin del color de la rama con icono blanco (canvas → addImage).
+    const pinImage = addPinImages(map, rootColors);
     map.addLayer({
       id: 'places',
-      type: 'circle',
+      type: 'symbol',
       source: 'places',
       filter: ['!', ['has', 'point_count']],
-      paint: {
-        'circle-color': colorExpression(rootColors),
-        'circle-radius': ['case', ['has', 'f'], 9, 7],
-        'circle-stroke-width': ['case', ['has', 'f'], 3, 2],
-        'circle-stroke-color': ['case', ['has', 'f'], '#b8860b', '#fffdf8'],
-        'circle-opacity': ['case', ['has', 'x'], 0.5, 1],
+      layout: {
+        'icon-image': pinImage,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.8, 12, 1],
+        // Los destacados se dibujan por encima.
+        'symbol-sort-key': ['case', ['has', 'f'], 1, 0],
       },
+      paint: { 'icon-opacity': ['case', ['has', 'x'], 0.5, 1] },
     });
     map.addLayer({
       id: 'places-label',
@@ -259,7 +256,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'text-field': ['get', 'n'],
         'text-font': ['Noto Sans Regular'],
         'text-size': 12,
-        'text-offset': [0, 1.2],
+        'text-offset': [0, 1.5],
         'text-anchor': 'top',
         'text-optional': true,
       },
