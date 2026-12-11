@@ -2,7 +2,8 @@
 /**
  * Carto-chan: guía contextual no intrusiva.
  * - Se carga en reposo (requestIdleCallback) tras el primer render.
- * - Cuatro poses (WebP optimizados de los PNG originales en /public/carto-chan/):
+ * - Cuatro poses (WebP recortados al personaje desde los PNG originales en /public/carto-chan/;
+ *   ?v=2 invalida la caché si se regeneran):
  *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
  * - Nunca tapa los controles del mapa; se puede minimizar y lo recuerda.
  */
@@ -15,7 +16,7 @@ interface Props {
   initial?: CartoContext | undefined;
 }
 const { surprise = false, initial } = Astro.props;
-const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp ${w}w`).join(', ');
+const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp?v=2 ${w}w`).join(', ');
 ---
 <div id="carto-chan" data-initial={initial}
   class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[calc(100vw-0.75rem)] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[25rem]"
@@ -23,16 +24,16 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   <button
     type="button"
     id="carto-toggle"
-    class="carto-float pointer-events-auto relative size-[88px] shrink-0 rounded-full focus-visible:outline-2 sm:size-32"
+    class="carto-float pointer-events-auto relative h-[96px] w-[96px] max-h-none max-w-none shrink-0 rounded-full focus-visible:outline-2 sm:h-[112px] sm:w-[112px]"
     aria-label="Mostrar u ocultar a Carto-chan"
     aria-expanded="false"
   >
-    <img id="carto-face" src="/carto-chan/web/neutral-192.webp" srcset={srcset('neutral')} sizes="(min-width: 640px) 128px, 88px"
+    <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=2" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
       alt="Carto-chan" width="128" height="128" decoding="async"
       class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
   </button>
   <div id="carto-bubble" hidden
-    class="carto-bubble pointer-events-auto relative mb-4 max-w-[calc(100vw-13.25rem)] sm:max-w-none washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-7 sm:text-sm">
+    class="carto-bubble pointer-events-auto relative mb-4 max-w-[calc(100vw-13.75rem)] sm:max-w-none washi-panel washi-solid rounded-lg rounded-bl-sm px-3 py-2 text-[13px] leading-snug sm:mb-7 sm:text-sm">
     <p id="carto-text" class="pr-3"></p>
     {surprise && (
       <button type="button" id="carto-surprise"
@@ -74,7 +75,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   const seen = new Set<CartoContext>();
   let pose: CartoPose = 'neutral';
 
-  const srcsetOf = (p: CartoPose): string => [96, 192, 288, 384].map((w) => `/carto-chan/web/${p}-${w}.webp ${w}w`).join(', ');
+  const srcsetOf = (p: CartoPose): string => [96, 192, 288, 384].map((w) => `/carto-chan/web/${p}-${w}.webp?v=2 ${w}w`).join(', ');
 
   /** Cambia de pose con un fundido breve (las imágenes ya están precargadas). */
   function setPose(next: CartoPose): void {
@@ -83,7 +84,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     face.style.opacity = '0';
     window.setTimeout(() => {
       face.srcset = srcsetOf(next);
-      face.src = `/carto-chan/web/${next}-192.webp`;
+      face.src = `/carto-chan/web/${next}-192.webp?v=2`;
       face.style.opacity = '1';
     }, 120);
   }
@@ -111,9 +112,9 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   function start(): void {
     if (!root) return;
     // Precarga de las poses en la resolución que usará esta pantalla.
-    const need = (window.innerWidth >= 640 ? 128 : 88) * window.devicePixelRatio;
+    const need = (window.innerWidth >= 640 ? 112 : 96) * window.devicePixelRatio;
     const w = [96, 192, 288, 384].find((x) => x >= need) ?? 384;
-    for (const p of POSES) new Image().src = `/carto-chan/web/${p}-${w}.webp`;
+    for (const p of POSES) new Image().src = `/carto-chan/web/${p}-${w}.webp?v=2`;
 
     root.classList.remove('hidden');
     root.classList.add('flex');
