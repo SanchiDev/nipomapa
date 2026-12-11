@@ -20,7 +20,7 @@ import {
 // y el mapa se quedaba vacío. Con ?url Vite lo emite como asset con hash.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { MapPointProps } from '../lib/types';
-import { applyMapTheme, MAP_THEME } from './map-theme';
+import { applyMapTheme, DARK_QUERY, paletteFor, systemMode, type MapMode } from './map-theme';
 import { addPinImages } from './map-pins';
 import { cartoSay } from '../lib/carto-chan';
 import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
@@ -194,8 +194,6 @@ class RegionJumpControl implements IControl {
     this.container = null;
   }
 }
-/** Tinta neutra: puntos sin rama conocida y clusters con el filtro "Todos". */
-const INK = '#1c1c1c';
 
 setWorkerUrl(workerUrl);
 
@@ -208,7 +206,11 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const rootOf = new Map(categories.map((c) => [c.slug, c.root]));
   /** Color de cada rama principal (el de la categoría raíz en Supabase). */
   const rootColors = new Map(categories.filter((c) => c.slug === c.root).map((c) => [c.slug, c.color]));
-  const clusterColor = (filter: string | null): string => (filter ? rootColors.get(rootOf.get(filter) ?? filter) ?? INK : INK);
+  /** Tema claro/oscuro del sistema; cambia en caliente (ver más abajo). */
+  let mode: MapMode = systemMode();
+  /** Tinta neutra para clusters con el filtro "Todos" (o rama desconocida), según el tema. */
+  const ink = (): string => paletteFor(mode).clusterInk;
+  const clusterColor = (filter: string | null): string => (filter ? rootColors.get(rootOf.get(filter) ?? filter) ?? ink() : ink());
   let all: PlacesCollection = { type: 'FeatureCollection', features: [] };
   let activeFilter = initialFilter;
   /** Texto del buscador ya normalizado ('' = sin búsqueda) y sus palabras. */
@@ -246,8 +248,35 @@ export async function createMap({ container, categories, onSelect, initialFilter
   });
   map.getCanvas().addEventListener('webglcontextlost', () => onError('El navegador ha perdido el contexto gráfico del mapa. Recarga la página.'));
 
-  // Paleta washi/índigo/matcha sobre el estilo base, antes del primer pintado completo.
-  map.on('style.load', () => applyMapTheme(map));
+  // Paleta washi/índigo/matcha (o sumi-e de noche) sobre el estilo base, antes del primer pintado completo.
+  let styleReady = false;
+  map.on('style.load', () => {
+    styleReady = true;
+    applyMapTheme(map, mode);
+  });
+
+  // Cambio claro ↔ oscuro del sistema con la página abierta: sólo se reescriben los
+  // colores (sin setStyle, que recargaría el estilo y borraría sitios y clusters).
+  const darkQuery = window.matchMedia(DARK_QUERY);
+  darkQuery.addEventListener('change', () => {
+    mode = systemMode();
+    if (!styleReady) return; // 'style.load' aplicará el modo nuevo
+    applyMapTheme(map, mode, { colorsOnly: true });
+    themeOwnLayers();
+  });
+
+  /** Colores de las capas propias que dependen del tema. */
+  function themeOwnLayers(): void {
+    const T = paletteFor(mode);
+    if (map.getLayer('clusters')) {
+      map.setPaintProperty('clusters', 'circle-color', clusterColor(activeFilter));
+      map.setPaintProperty('clusters', 'circle-stroke-color', T.clusterRing);
+    }
+    if (map.getLayer('places-label')) {
+      map.setPaintProperty('places-label', 'text-color', T.placeLabel);
+      map.setPaintProperty('places-label', 'text-halo-color', T.washi);
+    }
+  }
 
   // Zoom mínimo 5, salvo que la pantalla sea tan estrecha que la Península no quepa:
   // entonces baja justo lo necesario (en un móvil de 390 px, ≈4,3).
@@ -384,7 +413,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'circle-color': clusterColor(activeFilter),
         'circle-radius': ['step', ['get', 'point_count'], 16, 25, 21, 150, 27],
         'circle-stroke-width': 3,
-        'circle-stroke-color': MAP_THEME.washi,
+        'circle-stroke-color': paletteFor(mode).clusterRing,
       },
     });
     map.addLayer({
@@ -430,7 +459,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'text-anchor': 'top',
         'text-optional': true,
       },
-      paint: { 'text-color': '#1c1c1c', 'text-halo-color': MAP_THEME.washi, 'text-halo-width': 1.5 },
+      paint: { 'text-color': paletteFor(mode).placeLabel, 'text-halo-color': paletteFor(mode).washi, 'text-halo-width': 1.5 },
     });
 
     map.on('click', 'clusters', async (e: MapLayerMouseEvent) => {

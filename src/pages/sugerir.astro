@@ -74,7 +74,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       <!-- Campo trampa para bots: debe quedar vacío -->
       <input type="text" name="company" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
       <div class="cf-turnstile" data-sitekey={PUBLIC_TURNSTILE_SITE_KEY} data-language="es"></div>
-      <button type="submit" class="rounded-full bg-sumi px-5 py-2 text-white">Enviar sugerencia</button>
+      <button type="submit" class="rounded-full bg-sumi px-5 py-2 text-paper">Enviar sugerencia</button>
     </form>
   </main>
   <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer slot="head"></script>
@@ -83,5 +83,5 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 
 <style>
   @reference "../styles/global.css";
-  .field { @apply mt-1 block w-full rounded-lg border border-sumi/20 bg-white px-3 py-2; }
+  .field { @apply mt-1 block w-full rounded-lg border border-sumi/20 bg-paper px-3 py-2; }
 </style>

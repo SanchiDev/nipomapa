@@ -43,7 +43,7 @@ const rows = data ?? [];
   {rows.length === 0 && <p class="text-nezumi">No hay nada pendiente. 🎌</p>}
   <ul class="space-y-3">
     {rows.map((s) => (
-      <li class="rounded-xl bg-white p-4 shadow-sm">
+      <li class="rounded-xl bg-paper p-4 shadow-sm">
         <div class="flex flex-wrap items-baseline gap-2 text-sm">
           <span class="rounded bg-sumi/5 px-1.5 py-0.5 text-xs font-medium uppercase">{KIND_LABEL[s.kind]}</span>
           {s.places && <a class="text-ai underline" href={`/admin/lugares/${s.places.id}`}>{s.places.name}</a>}
@@ -58,10 +58,10 @@ const rows = data ?? [];
         {s.contact_email && <p class="mt-1 text-xs text-nezumi">Contacto: <a class="underline" href={`mailto:${s.contact_email}`}>{s.contact_email}</a></p>}
         <div class="mt-3 flex flex-wrap items-center gap-2">
           {s.kind === 'new_place' && (
-            <a class="rounded-full bg-matcha px-3 py-1 text-sm text-white" href={`/admin/lugares/nuevo?sugerencia=${s.id}`}>Crear lugar con estos datos</a>
+            <a class="rounded-full bg-matcha px-3 py-1 text-sm text-paper" href={`/admin/lugares/nuevo?sugerencia=${s.id}`}>Crear lugar con estos datos</a>
           )}
           {s.places && s.kind !== 'new_place' && (
-            <a class="rounded-full bg-ai px-3 py-1 text-sm text-white" href={`/admin/lugares/${s.places.id}`}>Editar lugar</a>
+            <a class="rounded-full bg-ai px-3 py-1 text-sm text-paper" href={`/admin/lugares/${s.places.id}`}>Editar lugar</a>
           )}
           <form method="post" class="flex flex-wrap items-center gap-2">
             <input type="hidden" name="id" value={s.id} />

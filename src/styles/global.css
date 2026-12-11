@@ -12,8 +12,38 @@
   --color-ai-soft: #c4d5e3; /* índigo de grabado (agua del mapa) */
   --color-matcha: #3a7d44;
   --color-kin: #b8860b;     /* dorado: destacados */
+  --color-paper: #ffffff;   /* tarjetas, campos y texto sobre botones de tinta */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", "Hiragino Mincho ProN", "Noto Serif JP", Georgia, serif;
+}
+
+/*
+ * Tema oscuro automático (prefers-color-scheme): tinta sumi-e / noche japonesa.
+ * Se invierten los tokens, no los componentes: bg-washi pasa a ser la noche,
+ * text-sumi la tinta clara (blanco roto) y los acentos se aclaran para mantener
+ * un contraste AA sobre fondo oscuro. El sello 図 (hanko.svg) no cambia.
+ * El modo claro queda exactamente como estaba.
+ */
+:root {
+  color-scheme: light dark;
+  /* Sombra de los paneles flotantes. */
+  --nm-shadow: 0 1px 2px rgb(28 28 28 / 0.06), 0 6px 18px -8px rgb(28 28 28 / 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-washi: #14171c;   /* noche: fondo de página */
+    --color-shoji: #1e222a;   /* paneles */
+    --color-paper: #252a33;   /* tarjetas y campos */
+    --color-sumi: #e6e2da;    /* tinta clara (blanco roto) */
+    --color-nezumi: #a29e94;
+    --color-beni: #ef7c84;
+    --color-shu: #f06a4a;     /* bermellón aclarado para texto (el sello conserva el suyo) */
+    --color-ai: #8db4dc;
+    --color-ai-soft: #2a3a4c;
+    --color-matcha: #7fbf8a;
+    --color-kin: #e0b040;
+    --nm-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 22px -8px rgb(0 0 0 / 0.6);
+  }
 }
 
 @layer base {
@@ -33,7 +63,7 @@
   background-color: color-mix(in oklab, var(--color-shoji) var(--washi-alpha, 88%), transparent);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .33 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
   border: 1px solid color-mix(in oklab, var(--color-sumi) 14%, transparent);
-  box-shadow: 0 1px 2px rgb(28 28 28 / 0.06), 0 6px 18px -8px rgb(28 28 28 / 0.18);
+  box-shadow: var(--nm-shadow);
   backdrop-filter: blur(6px) saturate(1.1);
   -webkit-backdrop-filter: blur(6px) saturate(1.1);
 }
@@ -60,4 +90,15 @@
 .maplibregl-ctrl-attrib {
   background: color-mix(in oklab, var(--color-shoji) 85%, transparent);
   color: var(--color-nezumi);
+}
+
+/* Cabeceras ilustradas (place-banner.ts): un punto más apagadas de noche para no deslumbrar. */
+@media (prefers-color-scheme: dark) {
+  .nm-banner { filter: brightness(0.86) saturate(0.95); }
+  /* Iconos de los controles de MapLibre (SVG en tinta oscura): en claro sobre la noche.
+     hue-rotate devuelve el azul del «Cerca de mí» activo a su tono. */
+  .maplibregl-ctrl button .maplibregl-ctrl-icon,
+  .maplibregl-ctrl-attrib-button { filter: invert(0.9) hue-rotate(180deg); }
+  .maplibregl-ctrl-group:not(:empty) { box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+  .maplibregl-ctrl-attrib a { color: var(--color-nezumi); }
 }

@@ -127,7 +127,7 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       </dl>
       {coords && (
         <div class="space-y-2 text-sm">
-          <a class="block rounded-full bg-sumi px-4 py-2 text-center text-white" href={`/?categoria=${category.slug}#${coords[1].toFixed(5)},${coords[0].toFixed(5)}`}>Ver en el mapa</a>
+          <a class="block rounded-full bg-sumi px-4 py-2 text-center text-paper" href={`/?categoria=${category.slug}#${coords[1].toFixed(5)},${coords[0].toFixed(5)}`}>Ver en el mapa</a>
           <a class="block rounded-full border border-sumi/20 px-4 py-2 text-center" href={`https://www.openstreetmap.org/directions?to=${coords[1]},${coords[0]}`} rel="noopener">Cómo llegar</a>
         </div>
       )}
@@ -137,7 +137,7 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       <section class="prose mt-8 max-w-none whitespace-pre-line text-base leading-relaxed">{place.description_es}</section>
     )}
 
-    <aside class="mt-10 rounded-lg bg-white p-4 text-sm">
+    <aside class="mt-10 rounded-lg bg-paper p-4 text-sm">
       <p>¿Algún dato incorrecto o el sitio ha cerrado?</p>
       <a class="mt-2 inline-block text-ai underline" href={`/sugerir?sitio=${place.slug}&tipo=edit_place`}>Sugerir un cambio</a>
     </aside>

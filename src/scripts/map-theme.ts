@@ -8,7 +8,46 @@
  */
 import type { Map as MapLibreMap, LayerSpecification } from 'maplibre-gl';
 
-export const MAP_THEME = {
+/** Colores del mapa base. Las dos paletas comparten claves. */
+export interface MapPalette {
+  /** Tierra y fondo. */
+  washi: string;
+  /** Zonas urbanas. */
+  urban: string;
+  building: string;
+  /** Mar, ríos, embalses. */
+  water: string;
+  /** Línea de costa y ríos. */
+  waterEdge: string;
+  /** Parques y vegetación. */
+  green: string;
+  /** Carreteras. */
+  road: string;
+  /** Carreteras principales (autovías, nacionales, autonómicas): relleno y borde. */
+  roadMajor: string;
+  roadCasing: string;
+  /** Frontera de país. */
+  border: string;
+  /** Límites de comunidades autónomas y provincias. */
+  borderAdmin: string;
+  /** Rótulos. */
+  label: string;
+  /** Ciudades y pueblos. */
+  labelStrong: string;
+  /** Nombres de mares y ríos. */
+  waterLabel: string;
+  /** Hielo, arena y roca: null deja el color del estilo original. */
+  bare: string | null;
+  /** Capas propias: tinta de los clusters con «Todos», su aro y los nombres de sitios. */
+  clusterInk: string;
+  clusterRing: string;
+  placeLabel: string;
+}
+
+export type MapMode = 'light' | 'dark';
+
+/** Washi + tinta + índigo (modo claro, sin cambios). */
+export const MAP_THEME: MapPalette = {
   /** Papel washi cálido: tierra y fondo. */
   washi: '#F6F1E7',
   /** Zonas urbanas: un punto más oscuro que el papel. */
@@ -22,7 +61,6 @@ export const MAP_THEME = {
   green: '#DCE5D4',
   /** Carreteras: piedra clara. */
   road: '#DDD6C8',
-  /** Carreteras principales (autovías, nacionales, autonómicas): relleno y borde. */
   roadMajor: '#E2D9C8',
   roadCasing: '#C9BDA9',
   /** Frontera de país: tinta media. */
@@ -33,7 +71,44 @@ export const MAP_THEME = {
   label: '#5E574E',
   /** Ciudades y pueblos: tinta carbón nítida. */
   labelStrong: '#3A3532',
-} as const;
+  waterLabel: '#6F8BA4',
+  bare: null,
+  clusterInk: '#1c1c1c',
+  clusterRing: '#F6F1E7',
+  placeLabel: '#1c1c1c',
+};
+
+/** Tinta sumi-e / noche japonesa (modo oscuro): carbón, azul noche y blanco roto. */
+export const MAP_THEME_DARK: MapPalette = {
+  washi: '#1c1f26',
+  urban: '#22262e',
+  building: '#292d36',
+  water: '#11161d',
+  /** Costa: azul noche algo más claro que el mar, para que la tierra se recorte. */
+  waterEdge: '#2e3f52',
+  green: '#1d2420',
+  road: '#2c313c',
+  roadMajor: '#363c48',
+  roadCasing: '#2c313c',
+  /** Frontera de país un punto más visible que las autonómicas. */
+  border: '#525a69',
+  borderAdmin: '#3a404e',
+  label: '#a9a59d',
+  labelStrong: '#e6e2da',
+  waterLabel: '#6d8299',
+  /** Arena y roca de Positron son casi blancas: de noche, como la tierra urbana. */
+  bare: '#22262e',
+  /** «Todos»: pizarra clara con aro blanco roto (la tinta negra se perdería de noche). */
+  clusterInk: '#4a5262',
+  clusterRing: '#e6e2da',
+  placeLabel: '#e6e2da',
+};
+
+export const paletteFor = (mode: MapMode): MapPalette => (mode === 'dark' ? MAP_THEME_DARK : MAP_THEME);
+
+/** Modo del sistema ahora mismo (sólo cliente). */
+export const DARK_QUERY = '(prefers-color-scheme: dark)';
+export const systemMode = (): MapMode => (window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light');
 
 const GREEN_CLASSES = new Set(['grass', 'wood', 'forest', 'park', 'meadow', 'scrub', 'farmland', 'wetland', 'cemetery']);
 
@@ -104,8 +179,7 @@ export function scaleWidth(width: unknown, factor: number, fromZoom = MID_ZOOM):
 const isMajorRoad = (id: string): boolean => id.includes('motorway') || id.includes('major') || id.includes('trunk') || id.includes('primary');
 
 /** Pinta de cada capa del mapa base según lo que representa (o null para dejarla). */
-function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
-  const T = MAP_THEME;
+function paintFor(layer: LayerSpecification, width: unknown, T: MapPalette): Paint | null {
   if (layer.type === 'background') return { 'background-color': T.washi };
   if (!('source-layer' in layer) || !layer['source-layer']) return null;
   const src = layer['source-layer'];
@@ -116,7 +190,7 @@ function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
       if (src === 'water') return { 'fill-color': T.water, 'fill-outline-color': T.water };
       if (src === 'park') return { 'fill-color': T.green, 'fill-outline-color': T.green };
       if (src === 'landcover') {
-        if (['ice', 'glacier', 'sand', 'rock'].some((c) => id.includes(c))) return null;
+        if (['ice', 'glacier', 'sand', 'rock'].some((c) => id.includes(c))) return { 'fill-color': T.bare ?? undefined };
         return { 'fill-color': T.green };
       }
       if (src === 'landuse') return { 'fill-color': [...GREEN_CLASSES].some((c) => id.includes(c)) ? T.green : T.urban };
@@ -142,7 +216,7 @@ function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
       return null;
     }
     case 'symbol': {
-      if (src === 'water_name') return { 'text-color': '#6F8BA4', 'text-halo-color': T.washi };
+      if (src === 'water_name') return { 'text-color': T.waterLabel, 'text-halo-color': T.washi };
       // Ciudades, pueblos y países: tinta carbón con halo nítido (sin desenfoque).
       // Las teselas OpenMapTiles no dicen a qué país pertenece cada ciudad, así que
       // no se puede limitar a España: se aplica a todas (el encuadre ya es España).
@@ -161,8 +235,11 @@ function paintFor(layer: LayerSpecification, width: unknown): Paint | null {
  * Añade sobre el relleno del agua una línea de costa (y orillas de embalses) que
  * crece con el zoom. Reutiliza la fuente y el filtro de la capa de agua del estilo.
  */
-function addCoastline(map: MapLibreMap): void {
-  if (map.getLayer(COASTLINE_LAYER)) return;
+function addCoastline(map: MapLibreMap, T: MapPalette): void {
+  if (map.getLayer(COASTLINE_LAYER)) {
+    map.setPaintProperty(COASTLINE_LAYER, 'line-color', T.waterEdge);
+    return;
+  }
   const layers = map.getStyle().layers ?? [];
   const index = layers.findIndex((l) => l.type === 'fill' && 'source-layer' in l && l['source-layer'] === 'water');
   const water = layers[index];
@@ -176,7 +253,7 @@ function addCoastline(map: MapLibreMap): void {
       ...(water.filter ? { filter: water.filter } : {}),
       layout: { 'line-join': 'round' },
       paint: {
-        'line-color': MAP_THEME.waterEdge,
+        'line-color': T.waterEdge,
         'line-opacity': 0.85,
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.9, 8, 1.2, 12, 1.6, 16, 2],
       },
@@ -185,24 +262,47 @@ function addCoastline(map: MapLibreMap): void {
   );
 }
 
-/** Aplica el tema al estilo cargado. Tolera capas o propiedades inesperadas. */
-export function applyMapTheme(map: MapLibreMap): void {
+/**
+ * Colores originales del estilo, guardados antes de sobrescribirlos por primera vez,
+ * para poder devolverlos al volver a claro (paleta con `bare: null`).
+ */
+const originals = new WeakMap<MapLibreMap, Map<string, unknown>>();
+
+/** Propiedades de pintura que son colores: lo único que cambia entre claro y oscuro. */
+const isColorProp = (prop: string): boolean => prop.endsWith('-color');
+
+/**
+ * Aplica el tema al estilo cargado. Tolera capas o propiedades inesperadas.
+ *
+ * La primera vez (en 'style.load') ajusta también grosores, rayado y zoom mínimo de
+ * los límites. Con `colorsOnly` (cambio claro ↔ oscuro en caliente) sólo reescribe
+ * los colores: sin setStyle, así que no se recargan fuentes ni teselas y las capas
+ * propias (sitios y clusters) siguen ahí; y los grosores no se vuelven a engrosar.
+ */
+export function applyMapTheme(map: MapLibreMap, mode: MapMode = 'light', { colorsOnly = false } = {}): void {
+  const T = paletteFor(mode);
+  let saved = originals.get(map);
+  if (!saved) originals.set(map, (saved = new Map()));
   try {
-    addCoastline(map);
+    addCoastline(map, T);
   } catch {
     // Sin capa de agua reconocible: se queda el contorno del relleno.
   }
   for (const layer of map.getStyle().layers ?? []) {
     if ('source' in layer && layer.source === 'places') continue;
-    if (layer.type === 'line' && 'source-layer' in layer && layer['source-layer'] === 'boundary' && (layer.minzoom ?? 0) > ADMIN_BORDER_MINZOOM) {
+    if (!colorsOnly && layer.type === 'line' && 'source-layer' in layer && layer['source-layer'] === 'boundary' && (layer.minzoom ?? 0) > ADMIN_BORDER_MINZOOM) {
       map.setLayerZoomRange(layer.id, ADMIN_BORDER_MINZOOM, layer.maxzoom ?? 24);
     }
-    const width = layer.type === 'line' ? map.getPaintProperty(layer.id, 'line-width') : undefined;
-    const paint = paintFor(layer, width);
+    const width = !colorsOnly && layer.type === 'line' ? map.getPaintProperty(layer.id, 'line-width') : undefined;
+    const paint = paintFor(layer, width, T);
     if (!paint) continue;
-    for (const [prop, value] of Object.entries(paint) as [PaintProp, unknown][]) {
+    for (const [prop, themed] of Object.entries(paint) as [PaintProp, unknown][]) {
+      if (colorsOnly && !isColorProp(prop)) continue;
+      const key = `${layer.id}|${prop}`;
+      const value = themed === undefined ? saved.get(key) : themed;
       if (value === undefined) continue;
       try {
+        if (themed !== undefined && !saved.has(key)) saved.set(key, map.getPaintProperty(layer.id, prop) ?? null);
         map.setPaintProperty(layer.id, prop, value as PaintValue);
       } catch {
         // Propiedad no válida para esta capa: se deja la del estilo original.

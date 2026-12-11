@@ -23,11 +23,11 @@ const stats = [
 <AdminLayout title="Panel">
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
     {stats.map((s) => (
-      <a href={s.href} class="rounded-xl bg-white p-4 shadow-sm hover:shadow">
+      <a href={s.href} class="rounded-xl bg-paper p-4 shadow-sm hover:shadow">
         <p class="text-3xl font-semibold tabular-nums">{s.value.toLocaleString('es-ES')}</p>
         <p class="text-sm text-nezumi">{s.label}</p>
       </a>
     ))}
   </div>
-  <a href="/admin/lugares/nuevo" class="mt-6 inline-block rounded-full bg-sumi px-5 py-2 text-white">Nuevo lugar</a>
+  <a href="/admin/lugares/nuevo" class="mt-6 inline-block rounded-full bg-sumi px-5 py-2 text-paper">Nuevo lugar</a>
 </AdminLayout>

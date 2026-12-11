@@ -157,7 +157,7 @@ const v = (k: keyof Place | string): string => {
   {errors.length > 0 && <ul class="mb-4 rounded bg-beni/10 p-2 text-sm text-beni" role="alert">{errors.map((e) => <li>{e}</li>)}</ul>}
   {place?.status === 'published' && <p class="mb-4 text-sm"><a class="text-ai underline" href={`/sitio/${place.slug}`} target="_blank">Ver ficha pública ↗</a></p>}
 
-  <form method="post" class="grid gap-4 rounded-xl bg-white p-4 shadow-sm sm:grid-cols-2">
+  <form method="post" class="grid gap-4 rounded-xl bg-paper p-4 shadow-sm sm:grid-cols-2">
     {suggestionId && <input type="hidden" name="suggestion_id" value={suggestionId} />}
     <label class="lbl">Nombre *<input name="name" required value={v('name')} class="fld" /></label>
     <label class="lbl">Slug (URL)<input name="slug" value={v('slug')} placeholder="se genera del nombre" class="fld" /></label>
@@ -206,11 +206,11 @@ const v = (k: keyof Place | string): string => {
     {place && place.locked_fields.length > 0 && (
       <p class="text-xs text-nezumi sm:col-span-2">Protegido frente a reimportaciones: {place.locked_fields.join(', ')}</p>
     )}
-    <div class="sm:col-span-2"><button class="rounded-full bg-sumi px-5 py-2 text-white">Guardar</button></div>
+    <div class="sm:col-span-2"><button class="rounded-full bg-sumi px-5 py-2 text-paper">Guardar</button></div>
   </form>
 
   {place && (
-    <section id="fotos" class="mt-6 rounded-xl bg-white p-4 shadow-sm">
+    <section id="fotos" class="mt-6 rounded-xl bg-paper p-4 shadow-sm">
       <h2 class="mb-3 font-serif text-lg">Fotos</h2>
       {fotoMsg && <p class={`mb-3 rounded p-2 text-sm ${fotoMsg[0] ? 'bg-matcha/10 text-matcha' : 'bg-beni/10 text-beni'}`} role="status">{fotoMsg[1]}</p>}
       {photos.length > 0 && (
@@ -245,7 +245,7 @@ const v = (k: keyof Place | string): string => {
         <label class="lbl">Autor (obligatorio en CC BY)<input name="author" maxlength="120" class="fld" /></label>
         <label class="lbl sm:col-span-2">URL de origen (opcional, nunca Google)<input name="source_url" type="url" class="fld" /></label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover" checked /> Usar como portada</label>
-        <div class="sm:col-span-2"><button class="rounded-full bg-sumi px-5 py-2 text-white">Subir foto</button></div>
+        <div class="sm:col-span-2"><button class="rounded-full bg-sumi px-5 py-2 text-paper">Subir foto</button></div>
       </form>
     </section>
   )}
@@ -280,5 +280,5 @@ const v = (k: keyof Place | string): string => {
 <style>
   @reference "../../../styles/global.css";
   .lbl { @apply block text-sm font-medium; }
-  .fld { @apply mt-1 block w-full rounded border border-sumi/20 bg-white px-3 py-2 font-normal; }
+  .fld { @apply mt-1 block w-full rounded border border-sumi/20 bg-paper px-3 py-2 font-normal; }
 </style>

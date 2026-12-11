@@ -455,7 +455,7 @@ export function placeBannerSvg(input: BannerInput): string {
   const label = input.label ? esc(input.label.toUpperCase()) : '';
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 288" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${label || 'Ilustración de la categoría'}" class="block h-full w-full">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 288" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${label || 'Ilustración de la categoría'}" class="nm-banner block h-full w-full">` +
     `<defs>` +
     `<linearGradient id="g-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>` +
     `<linearGradient id="f-${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="0.55" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0.15"/></linearGradient>` +
