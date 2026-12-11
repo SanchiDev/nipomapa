@@ -43,7 +43,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         <form id="search" class="washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
           {/* Sin JS recarga la portada; con JS (ver script) vuelve a España y limpia filtros y búsqueda sin recargar. */}
           <a href="/" id="home-link" title="Volver a toda España"
-            class="flex shrink-0 items-center gap-2 self-stretch rounded-l-lg border-r border-sumi/10 py-1.5 pr-2 pl-1.5 transition-colors hover:bg-sumi/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:pr-3"
+            class="flex shrink-0 items-center gap-2 self-stretch rounded-l-lg py-1.5 pr-2 pl-1.5 transition-colors hover:bg-sumi/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:pr-3"
             aria-label="NipoMapa, inicio: volver a toda España">
             {/* Sello hanko en bermellón con 図 (mapa) */}
             <Hanko class="size-7 sm:size-8" />
