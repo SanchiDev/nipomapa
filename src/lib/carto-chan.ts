@@ -4,7 +4,9 @@
  */
 import {
   PLACE_MESSAGES,
+  PLACE_REACTIONS,
   SURPRISE_MESSAGES,
+  placeReactionGroup,
   type CartoContext,
   type CartoTip,
 } from '../data/cartoChanMessages';
@@ -35,10 +37,40 @@ export function cartoTip(tip: CartoTip): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));
 }
 
-/** Comentario del sitio abierto, por subcategoría o por rama. */
-export function cartoReactToPlace(categorySlug: string, rootSlug: string): void {
-  const tip = PLACE_MESSAGES[categorySlug] ?? PLACE_MESSAGES[rootSlug];
-  if (tip) cartoTip(tip);
+/*
+ * Barajas de reacciones al abrir un sitio, una por tipo (restaurante, matcha…):
+ * reacciones de PLACE_REACTIONS + el consejo de la subcategoría, sin repetir
+ * hasta agotarlas y sin empezar una vuelta con la última frase de la anterior.
+ */
+const placeDecks = new Map<string, { queue: CartoTip[]; last: CartoTip | undefined }>();
+
+function nextPlaceTip(categorySlug: string, rootSlug: string): CartoTip | undefined {
+  const group = placeReactionGroup(categorySlug, rootSlug);
+  const ownTip = PLACE_MESSAGES[categorySlug] ?? PLACE_MESSAGES[rootSlug];
+  const pool = [...(group ? PLACE_REACTIONS[group] : []), ...(ownTip ? [ownTip] : [])];
+  if (pool.length === 0) return undefined;
+  // Una baraja por grupo y subcategoría: cada una tiene su propio consejo.
+  const key = `${group ?? rootSlug}:${categorySlug}`;
+  const deck = placeDecks.get(key) ?? { queue: [], last: undefined };
+  placeDecks.set(key, deck);
+  if (deck.queue.length === 0) {
+    deck.queue = [...pool];
+    for (let i = deck.queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck.queue[i], deck.queue[j]] = [deck.queue[j] as CartoTip, deck.queue[i] as CartoTip];
+    }
+    if (deck.queue.length > 1 && deck.queue[deck.queue.length - 1] === deck.last) deck.queue.unshift(deck.queue.pop() as CartoTip);
+  }
+  deck.last = deck.queue.pop();
+  return deck.last;
+}
+
+/** Reacción al abrir un sitio: variada según su tipo y sin repetir seguidas. */
+export function cartoReactToPlace(categorySlug: string, rootSlug: string, name = ''): void {
+  const tip = nextPlaceTip(categorySlug, rootSlug);
+  if (!tip) return;
+  const text = name ? tip.text.replaceAll('{nombre}', name) : tip.text.replaceAll(' en {nombre}', '').replaceAll('{nombre}', 'este sitio');
+  cartoTip({ pose: tip.pose, text });
 }
 
 /** Presentación de un sitio elegido con «¡Sorpréndeme!» (pose pointing). */

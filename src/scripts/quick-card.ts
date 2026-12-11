@@ -205,7 +205,7 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
     }
     if (present) present(place);
     else if (place.operational_status !== 'open') cartoSay('place:closed');
-    else cartoReactToPlace(place.category.slug, place.category.root);
+    else cartoReactToPlace(place.category.slug, place.category.root, place.name);
   }
 
   close.addEventListener('click', hide);

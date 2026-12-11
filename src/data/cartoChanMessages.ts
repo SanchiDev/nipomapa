@@ -34,7 +34,10 @@ export const CONTEXT_MESSAGES = {
 
 export type CartoContext = keyof typeof CONTEXT_MESSAGES;
 
-/** Comentario al abrir un sitio: por subcategoría (si existe) o por rama. */
+/**
+ * Consejo propio de cada subcategoría (o de la rama, si no tiene). Al abrir un sitio
+ * entra en la baraja junto a PLACE_REACTIONS; «¡Sorpréndeme!» lo usa como coletilla.
+ */
 export const PLACE_MESSAGES: Record<string, CartoTip> = {
   // Gastronomía
   'restaurantes-japoneses': { pose: 'thinking', text: 'Consejo: en los restaurantes pequeños conviene reservar, sobre todo el fin de semana.' },
@@ -63,6 +66,63 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
   naturaleza: { pose: 'neutral', text: 'Un buen sitio para un paseo tranquilo. En primavera puede haber floración.' },
   instituciones: { pose: 'thinking', text: 'Institución oficial: consulta su web para horarios y cita previa.' },
 };
+
+/*
+ * Reacciones al abrir un sitio, por tipo. Cada vez que se abre un sitio, Carto-chan
+ * saca la siguiente de una baraja que mezcla estas reacciones con el consejo de su
+ * subcategoría (PLACE_MESSAGES), sin repetir hasta haberlas dicho todas.
+ * {nombre} se sustituye por el nombre del sitio.
+ */
+export type PlaceReactionGroup = 'restaurante' | 'matcha' | 'tienda' | 'cultura' | 'jardin';
+
+export const PLACE_REACTIONS: Record<PlaceReactionGroup, CartoTip[]> = {
+  // Restaurantes, ramen, sushi, izakayas…
+  restaurante: [
+    { pose: 'happy', text: '¡Qué hambre me está entrando! ¿Ya sabes qué vas a pedir en {nombre}?' },
+    { pose: 'happy', text: 'Itadakimasu… ¡uy, me he adelantado! Mira antes el horario, por si acaso.' },
+    { pose: 'thinking', text: 'Si dudas con la carta, pregunta por el plato de la casa: suele ser la mejor pista.' },
+    { pose: 'happy', text: 'Atrévete con algo que no hayas probado nunca. ¡Para eso estamos aquí!' },
+  ],
+  // Matcha y dulces
+  matcha: [
+    { pose: 'happy', text: 'Matcha y dulces… ¡mi rincón favorito del mapa!' },
+    { pose: 'happy', text: 'Un matcha y un mochi en {nombre}: plan de tarde resuelto.' },
+    { pose: 'thinking', text: 'El matcha tradicional se bate con un chasen, un batidor de bambú. ¡Fíjate si lo preparan así!' },
+    { pose: 'happy', text: 'Los dulces japoneses suelen ser poco empalagosos: perfectos para probar varios.' },
+  ],
+  // Manga y anime, supermercados, librerías, cerámica y papelería, karaoke
+  tienda: [
+    { pose: 'happy', text: '¡Peligro para la cartera! Seguro que en {nombre} encuentras algo.' },
+    { pose: 'happy', text: 'Mira las estanterías con calma: los mejores hallazgos están escondidos al fondo.' },
+    { pose: 'thinking', text: 'Si buscas algo concreto, pregunta: muchas tiendas encargan lo que no tienen.' },
+    { pose: 'happy', text: 'Apunto una cosa en mi lista de deseos… y otra… ¡y otra más!' },
+  ],
+  // Dojos, centros culturales y asociaciones
+  cultura: [
+    { pose: 'happy', text: '¡Un sitio para aprender algo nuevo! ¿Te animas?' },
+    { pose: 'pointing', text: 'En un dojo se saluda con una inclinación al entrar y al salir. ¡Rei!' },
+    { pose: 'thinking', text: 'Pregunta si tienen actividades para principiantes: es el mejor punto de partida.' },
+    { pose: 'happy', text: 'Idioma, caligrafía, artes marciales… La cultura japonesa se disfruta practicándola.' },
+  ],
+  // Jardines y parques
+  jardin: [
+    { pose: 'neutral', text: 'Respira hondo… Aquí el ritmo lo marcan el agua y las piedras.' },
+    { pose: 'happy', text: 'Si vienes en primavera, ¡quizá te toque hanami!' },
+    { pose: 'thinking', text: 'Los jardines japoneses cambian con cada estación: vale la pena volver.' },
+  ],
+};
+
+/** Grupo de reacciones de un sitio, por subcategoría o por rama (null = sólo su consejo). */
+export function placeReactionGroup(categorySlug: string, rootSlug: string): PlaceReactionGroup | null {
+  if (categorySlug === 'cafeterias-matcha') return 'matcha';
+  switch (rootSlug) {
+    case 'gastronomia': return 'restaurante';
+    case 'tiendas': return 'tienda';
+    case 'cultura': return 'cultura';
+    case 'naturaleza': return 'jardin';
+    default: return null;
+  }
+}
 
 /*
  * Baraja general de Carto-chan: la bienvenida al cargar el mapa sale de
