@@ -8,6 +8,7 @@ export const prerender = false;
 
 const MAX_PER_HOUR = 5;
 const ALLOWED_KINDS: readonly SuggestionKind[] = ['new_place', 'edit_place', 'report_closed'];
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function str(form: FormData, key: string, max: number): string | null {
@@ -47,6 +48,23 @@ export const POST: APIRoute = async ({ request, redirect }) => {
   const ipHash = ip ? await hashIp(ip, IP_HASH_SALT) : null;
 
   const db = serviceClient();
+
+  // Categoría: slug de rama o de subcategoría activa (las mismas que el mapa).
+  // Obligatoria al proponer un sitio nuevo; un slug que ya no exista se rechaza.
+  const categoryRaw = str(form, 'category', 80);
+  let category: string | null = null;
+  if (categoryRaw) {
+    if (!SLUG.test(categoryRaw)) return back('error');
+    const { data } = await db
+      .from('categories')
+      .select('slug')
+      .eq('slug', categoryRaw)
+      .eq('is_active', true)
+      .maybeSingle<{ slug: string }>();
+    if (!data) return back('error');
+    category = data.slug;
+  }
+  if (kind === 'new_place' && !category) return back('error');
   if (ipHash) {
     const since = new Date(Date.now() - 3600_000).toISOString();
     const { count } = await db
@@ -61,7 +79,6 @@ export const POST: APIRoute = async ({ request, redirect }) => {
   if (name) payload['name'] = name;
   if (address) payload['address'] = address;
   if (website && /^https?:\/\//i.test(website)) payload['website'] = website;
-  const category = str(form, 'category', 80);
   if (category) payload['category'] = category;
 
   const { error } = await db.from('suggestions').insert({

@@ -15,6 +15,12 @@ const tree = await loadCategories(db);
 const place = slug
   ? (await db.from('places').select('id,name,slug').eq('slug', slug).maybeSingle<{ id: string; name: string; slug: string }>()).data
   : null;
+// Mismas categorías que el mapa (tabla categories, solo activas): cada rama abre
+// su grupo como opción general, seguida de sus subcategorías.
+const categoryGroups = tree.roots.map((root) => ({
+  root,
+  children: tree.all.filter((c) => c.parent_id === root.id),
+}));
 const status = Astro.url.searchParams.get('estado');
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
@@ -47,10 +53,17 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
             <input required name="name" maxlength="160" class="field" />
           </label>
           <label class="block text-sm">
-            <span class="font-medium">Tipo</span>
-            <select name="category" class="field">
-              {tree.all.filter((c) => c.parent_id !== null).map((c) => <option value={c.slug}>{c.name_es}</option>)}
+            <span class="font-medium">Categoría *</span>
+            <select required name="category" class="field category-select" aria-describedby="category-help">
+              <option value="" disabled selected>Selecciona una categoría...</option>
+              {categoryGroups.map(({ root, children }) => (
+                <optgroup label={root.name_es}>
+                  <option value={root.slug}>{root.name_es} (general)</option>
+                  {children.map((c) => <option value={c.slug}>{c.name_es}</option>)}
+                </optgroup>
+              ))}
             </select>
+            <span id="category-help" class="mt-1 block text-xs text-nezumi">Si no encaja en una subcategoría exacta, elige la categoría general y cuéntanoslo en las notas.</span>
           </label>
           <label class="block text-sm">
             <span class="font-medium">Dirección o ciudad *</span>
@@ -84,4 +97,9 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 <style>
   @reference "../styles/global.css";
   .field { @apply mt-1 block w-full rounded-lg border border-sumi/20 bg-paper px-3 py-2; }
+  /* Placeholder del select en gris (también legible en oscuro); las opciones, en tinta normal. */
+  .category-select:invalid { @apply text-nezumi; }
+  .category-select option,
+  .category-select optgroup { @apply bg-paper text-sumi; }
+  .category-select option[value=''] { @apply text-nezumi; }
 </style>
