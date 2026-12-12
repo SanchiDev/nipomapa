@@ -62,9 +62,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
               class="max-h-[min(60dvh,22rem)] overflow-y-auto overscroll-contain py-1"></ul>
           </div>
         </form>
-        {/* Enlace a sugerencias: «+ Sugerir» en móvil, píldora «+ Sugerir sitio» a la izquierda del zoom en escritorio. */}
+        {/* Enlace a sugerencias: «+ Sugerir» en móvil, «+ Sugerir sitio» en escritorio; siempre junto a la cápsula, lejos de los controles del mapa. */}
         <a href="/sugerir" aria-label="Sugerir un sitio"
-          class="washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi transition-colors hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:ml-auto sm:px-4">
+          class="washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi transition-colors hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:px-4">
           <span class="text-base leading-none text-shu" aria-hidden="true">+</span>
           <span>Sugerir<span class="hidden sm:inline">&nbsp;sitio</span></span>
         </a>
