@@ -127,9 +127,8 @@ export const MAP_THEME_DARK: MapPalette = {
 
 export const paletteFor = (mode: MapMode): MapPalette => (mode === 'dark' ? MAP_THEME_DARK : MAP_THEME);
 
-/** Modo del sistema ahora mismo (sólo cliente). */
-export const DARK_QUERY = '(prefers-color-scheme: dark)';
-export const systemMode = (): MapMode => (window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light');
+/** Tema elegido en la página (clase .dark en <html>; sólo cliente). */
+export const pageMode = (): MapMode => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
 
 const GREEN_CLASSES = new Set(['grass', 'wood', 'forest', 'park', 'meadow', 'scrub', 'farmland', 'wetland', 'cemetery']);
 

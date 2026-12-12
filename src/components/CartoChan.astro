@@ -77,7 +77,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   }
   /* Tinta del borde del bocadillo: sumi cálido en claro, borde de panel de noche. */
   #carto-chan { --carto-ink: #3d3530; }
-  @media (prefers-color-scheme: dark) {
+  :global(html.dark) {
     #carto-chan { --carto-ink: #3d4654; }
     /* Halo claro sutil: el contorno oscuro de Carto-chan se despega del mapa nocturno. */
     #carto-face { filter: drop-shadow(0 0 1.5px rgb(230 226 218 / 0.55)) drop-shadow(0 2px 3px rgb(0 0 0 / 0.5)); }

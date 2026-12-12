@@ -1,0 +1,21 @@
+---
+/**
+ * Metas de tema + script inline que aplica el modo oscuro ANTES del primer pintado
+ * si el usuario lo eligió (localStorage 'nipomapa-theme' === 'dark'). Sin elección,
+ * siempre claro. Mantener en sincronía con src/lib/theme.ts (clave y colores).
+ */
+import { THEME_COLOR } from '../lib/theme';
+---
+<meta name="color-scheme" content="light" />
+<meta name="theme-color" content={THEME_COLOR.light} />
+<script is:inline define:vars={{ darkColor: THEME_COLOR.dark }}>
+  try {
+    if (localStorage.getItem('nipomapa-theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+      document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'dark');
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', darkColor);
+    }
+  } catch (e) {
+    /* sin localStorage: modo claro */
+  }
+</script>

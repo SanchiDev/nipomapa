@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import Hanko from '../components/Hanko.astro';
+import ThemeInit from '../components/ThemeInit.astro';
 import { TAGLINE } from '../lib/seo';
 
 interface Props {
@@ -38,9 +39,7 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     {noindex && <meta name="robots" content="noindex, follow" />}
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)" />
+    <ThemeInit />
     <!-- ?v=2: obliga a refrescar la caché del favicon antiguo (bandera) -->
     <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />

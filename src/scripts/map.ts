@@ -21,7 +21,8 @@ import {
 // y el mapa se quedaba vacío. Con ?url Vite lo emite como asset con hash.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { MapPointProps } from '../lib/types';
-import { applyMapTheme, DARK_QUERY, paletteFor, systemMode, type MapMode } from './map-theme';
+import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
+import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
 import { cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
@@ -220,8 +221,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const categoryName = new Map(categories.map((c) => [c.slug, c.name]));
   /** Color de cada rama principal (el de la categoría raíz en Supabase). */
   const rootColors = new Map(categories.filter((c) => c.slug === c.root).map((c) => [c.slug, c.color]));
-  /** Tema claro/oscuro del sistema; cambia en caliente (ver más abajo). */
-  let mode: MapMode = systemMode();
+  /** Tema claro/oscuro elegido con el botón sol/luna; cambia en caliente (ver más abajo). */
+  let mode: MapMode = pageMode();
   /**
    * Colores de los clusters: los de una rama llevan su color con número blanco; con
    * «Todos» (o rama desconocida) van en tinta: negra en claro, #161b24 con borde fino claro de noche.
@@ -284,11 +285,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
     applyMapTheme(map, mode);
   });
 
-  // Cambio claro ↔ oscuro del sistema con la página abierta: sólo se reescriben los
-  // colores (sin setStyle, que recargaría el estilo y borraría sitios y clusters).
-  const darkQuery = window.matchMedia(DARK_QUERY);
-  darkQuery.addEventListener('change', () => {
-    mode = systemMode();
+  // Cambio claro ↔ oscuro con el botón sol/luna: sólo se reescriben los colores
+  // (sin setStyle, que recargaría el estilo y borraría sitios y clusters).
+  document.addEventListener(THEME_EVENT, () => {
+    mode = pageMode();
     if (!styleReady) return; // 'style.load' aplicará el modo nuevo
     applyMapTheme(map, mode, { colorsOnly: true });
     themeOwnLayers();

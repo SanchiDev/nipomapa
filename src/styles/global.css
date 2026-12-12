@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Variante dark: con la clase .dark en <html> (botón sol/luna), no con prefers-color-scheme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Paleta inspirada en colores tradicionales japoneses. */
 @theme {
   --color-washi: #f4efe6;   /* papel washi */
@@ -18,35 +21,35 @@
 }
 
 /*
- * Tema oscuro automático (prefers-color-scheme): tinta sumi-e / noche japonesa.
+ * Tema oscuro (html.dark, botón sol/luna): tinta sumi-e / noche japonesa.
+ * Por defecto siempre claro; la clase la pone el script inline de ThemeInit.astro.
  * Se invierten los tokens, no los componentes: bg-washi pasa a ser la noche,
  * text-sumi la tinta clara (blanco roto) y los acentos se aclaran para mantener
  * un contraste AA sobre fondo oscuro. El sello 図 (hanko.svg) no cambia.
  * El modo claro queda exactamente como estaba.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   /* Sombra de los paneles flotantes. */
   --nm-shadow: 0 1px 2px rgb(28 28 28 / 0.06), 0 6px 18px -8px rgb(28 28 28 / 0.18);
   /* Borde fino de los paneles flotantes. */
   --nm-panel-border: color-mix(in oklab, var(--color-sumi) 14%, transparent);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-washi: #14171c;   /* noche: fondo de página */
-    --color-shoji: #1e232b;   /* paneles: buscador, píldoras, ficha rápida */
-    --color-paper: #252a33;   /* tarjetas y campos */
-    --color-sumi: #e6e2da;    /* tinta clara (blanco roto) */
-    --color-nezumi: #a29e94;
-    --color-beni: #ef7c84;
-    --color-shu: #f06a4a;     /* bermellón aclarado para texto (el sello conserva el suyo) */
-    --color-ai: #8db4dc;
-    --color-ai-soft: #2a3a4c;
-    --color-matcha: #7fbf8a;
-    --color-kin: #e0b040;
-    --nm-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 22px -8px rgb(0 0 0 / 0.6);
-    --nm-panel-border: #3d4654;
-  }
+html.dark {
+  color-scheme: dark;
+  --color-washi: #14171c;   /* noche: fondo de página */
+  --color-shoji: #1e232b;   /* paneles: buscador, píldoras, ficha rápida */
+  --color-paper: #252a33;   /* tarjetas y campos */
+  --color-sumi: #e6e2da;    /* tinta clara (blanco roto) */
+  --color-nezumi: #a29e94;
+  --color-beni: #ef7c84;
+  --color-shu: #f06a4a;     /* bermellón aclarado para texto (el sello conserva el suyo) */
+  --color-ai: #8db4dc;
+  --color-ai-soft: #2a3a4c;
+  --color-matcha: #7fbf8a;
+  --color-kin: #e0b040;
+  --nm-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 22px -8px rgb(0 0 0 / 0.6);
+  --nm-panel-border: #3d4654;
 }
 
 @layer base {
@@ -95,7 +98,7 @@
 }
 
 /* Cabeceras ilustradas (place-banner.ts): un punto más apagadas de noche para no deslumbrar. */
-@media (prefers-color-scheme: dark) {
+html.dark {
   .nm-banner { filter: brightness(0.86) saturate(0.95); }
   /* Iconos de los controles de MapLibre (SVG en tinta oscura): en claro sobre la noche.
      hue-rotate devuelve el azul del «Cerca de mí» activo a su tono. */
