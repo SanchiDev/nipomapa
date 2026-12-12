@@ -16,6 +16,7 @@ El mapa de la cultura japonesa en España: restaurantes, cafeterías de matcha, 
 ![MapLibre](https://img.shields.io/badge/MapLibre_GL-OpenFreeMap-396CB2?logo=maplibre&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-estricto-3178C6?logo=typescript&logoColor=white)
+![Licencia MIT](https://img.shields.io/badge/c%C3%B3digo-MIT-blue)
 
 <a href="https://nipomapa.es"><img src="public/og-image.png" alt="NipoMapa: mapa interactivo de la cultura japonesa en España" width="820" /></a>
 
@@ -140,6 +141,17 @@ npm run deploy   # = npm run build && wrangler deploy
 | `npm run import:osm` | Importa y deduplica lugares desde OpenStreetMap |
 | `npm run import:referencias` | Da de alta los espacios culturales de referencia |
 
-## Licencia de los datos
+## Licencia
 
-Lugares: © colaboradores de OpenStreetMap ([ODbL](https://www.openstreetmap.org/copyright)), Wikidata (CC0) y edición propia de NipoMapa. Cartografía base: [OpenFreeMap](https://openfreemap.org) y OpenMapTiles.
+| Qué | Licencia |
+| --- | --- |
+| **Código fuente** | Open source bajo **[MIT](LICENSE)** |
+| **Ilustraciones de Carto-chan** (`public/carto-chan/`) | © Álvaro (SanchiDev). **Todos los derechos reservados** (*All rights reserved*) |
+| **Marca NipoMapa** (nombre, lema, sello 図, favicons y `og-image.png`) | © Álvaro (SanchiDev). **Todos los derechos reservados** (*All rights reserved*) |
+| **Datos de lugares** | © colaboradores de OpenStreetMap, bajo [ODbL](https://www.openstreetmap.org/copyright) |
+
+La licencia MIT cubre **solo el código**. Las ilustraciones de Carto-chan y la marca NipoMapa no se pueden reutilizar, modificar ni redistribuir sin permiso por escrito: si haces un fork, sustitúyelas por las tuyas. Detalle en [`NOTICE`](NOTICE).
+
+### Licencia de los datos
+
+Lugares: © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright) ([ODbL](https://opendatacommons.org/licenses/odbl/)), Wikidata (CC0) y edición propia de NipoMapa. Cartografía base: [OpenFreeMap](https://openfreemap.org) y OpenMapTiles.
