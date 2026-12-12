@@ -28,6 +28,7 @@
     "@types/geojson": "^7946.0.16",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.0",
+    "undici": "^7.30.5",
     "wrangler": "^4.173.1"
   }
 }

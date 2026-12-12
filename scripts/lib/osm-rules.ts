@@ -27,53 +27,59 @@ const MARTIAL_RE = MARTIAL.join('|');
  * las lanza en serie, con pausa entre una y otra. Las líneas marcadas «(filtro)» traen más
  * de la cuenta a propósito: admit() descarta después los falsos positivos.
  */
+/**
+ * Una sentencia por valor exacto («amenity=restaurant», «amenity=fast_food»…) en vez de
+ * un regex sobre la clave («amenity~^(restaurant|fast_food)$»): con el valor exacto
+ * Overpass usa su índice; con regex recorre todos los amenity de España.
+ */
+const each = (key: string, vals: string[], rest = ''): string[] => vals.map((v) => `nwr["${key}"="${v}"]${rest}(area.es);`);
+
 const BLOCKS: Record<string, string[]> = {
   'Gastronomía': [
-    `nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i](area.es);`,
-    `nwr["amenity"~"^(restaurant|fast_food)$"]["name"~"${DISH_NAME}",i](area.es);`,
+    ...each('amenity', ['restaurant', 'fast_food', 'cafe'], `["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i]`),
+    ...each('amenity', ['restaurant', 'fast_food'], `["name"~"${DISH_NAME}",i]`),
   ],
   // Dulces partido en tres: buscar por nombre en todas las panaderías y cafeterías de
   // España es lo más pesado y en un solo bloque superaba el tiempo máximo de Overpass.
   'Dulces (cocina) y té': [
-    `nwr["shop"~"^(confectionery|pastry|bakery)$"]["cuisine"~"japanese|${SWEETS}",i](area.es);`,
-    `nwr["amenity"~"^(cafe|ice_cream)$"]["cuisine"~"${SWEETS}",i](area.es);`,
-    `nwr["shop"="tea"]["name"~"${SHOP_NAME}",i](area.es);`,
+    ...each('shop', ['confectionery', 'pastry', 'bakery'], `["cuisine"~"japanese|${SWEETS}",i]`),
+    ...each('amenity', ['cafe', 'ice_cream'], `["cuisine"~"${SWEETS}",i]`),
+    ...each('shop', ['tea'], `["name"~"${SHOP_NAME}",i]`),
   ],
-  'Pastelerías por nombre': [`nwr["shop"~"^(confectionery|pastry|bakery)$"]["name"~"${JP_NAME}|${SWEETS}",i](area.es);`],
-  'Cafeterías por nombre': [`nwr["amenity"~"^(cafe|ice_cream)$"]["name"~"${SWEETS}|matcha",i](area.es);`],
+  'Pastelerías por nombre': each('shop', ['confectionery', 'pastry', 'bakery'], `["name"~"${JP_NAME}|${SWEETS}",i]`),
+  'Cafeterías por nombre': each('amenity', ['cafe', 'ice_cream'], `["name"~"${SWEETS}|matcha",i]`),
   // Tiendas partido en cuatro: un regex de nombre sobre todas las tiendas de España a la
   // vez superaba el tiempo máximo de Overpass. Cada bloque fija antes el tipo de tienda.
-  'Tiendas (etiquetas exactas)': [
-    `nwr["shop"~"^(anime|comics|oriental|japanese)$"](area.es);`,
-    `nwr["shop"="books"]["books"~"comic|manga",i](area.es);`,
-  ],
-  'Librerías y regalos por nombre': [`nwr["shop"~"^(books|gift)$"]["name"~"${SHOP_NAME}",i](area.es);`],
+  'Tiendas (etiquetas exactas)': [...each('shop', ['anime', 'comics', 'oriental', 'japanese']), ...each('shop', ['books'], '["books"~"comic|manga",i]')],
+  'Librerías y regalos por nombre': each('shop', ['books', 'gift'], `["name"~"${SHOP_NAME}",i]`),
   'Supermercados y konbinis': [
-    `nwr["shop"~"^(supermarket|convenience)$"]["origin"~"asian|japanese",i](area.es);`,
-    `nwr["shop"~"^(supermarket|convenience)$"]["name"~"${SHOP_NAME}|(^| )asia|asi[aá]tic",i](area.es); // (filtro)`,
+    ...each('shop', ['supermarket', 'convenience'], '["origin"~"asian|japanese",i]'),
+    ...each('shop', ['supermarket', 'convenience'], `["name"~"${SHOP_NAME}|(^| )asia|asi[aá]tic",i]`), // (filtro)
   ],
-  'Artesanía y papelería por nombre': [`nwr["shop"~"^(pottery|stationery|craft|art)$"]["name"~"${JP_NAME}",i](area.es);`],
-  'Karaoke': [
-    `nwr["amenity"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);`,
-    `nwr["leisure"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);`,
-    `nwr["amenity"~"^(karaoke_box|bar|pub|nightclub)$"]["cuisine"~"japanese",i]["karaoke"~"^(yes|only)$"](area.es);`,
-    `nwr["amenity"="karaoke_box"]["cuisine"~"japanese",i](area.es);`,
-    `nwr["amenity"~"^(bar|pub|nightclub)$"]["karaoke"~"^(yes|only)$"]["name"~"${KARAOKE_JP}",i](area.es);`,
-  ],
-  'Artes marciales': [`nwr["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"](area.es); // (filtro)`],
+  'Artesanía y papelería por nombre': each('shop', ['pottery', 'stationery', 'craft', 'art'], `["name"~"${JP_NAME}",i]`),
+  // Sólo locales de karaoke etiquetados como tales (pocos, consulta de segundos). admit()
+  // exige después nombre japonés o cocina japonesa. Ya no se rastrean bares y pubs con
+  // karaoke=yes: ese regex sobre todos los bares de España agotaba el tiempo.
+  'Karaoke': [...each('amenity', ['karaoke_box']), ...each('leisure', ['karaoke_box'])], // (filtro)
+  // Artes marciales: una sentencia por disciplina (sport=judo…) y, para los que tienen
+  // varias (sport=judo;karate), sólo dentro de centros deportivos y clubes.
+  'Artes marciales': [
+    ...each('sport', MARTIAL),
+    ...each('leisure', ['sports_centre'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
+    ...each('club', ['sport'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
+  ], // (filtro)
   'Centros y cultura': [
-    `nwr["tourism"~"^(museum|gallery)$"]["name"~"${JP_NAME}|oriental",i](area.es);`,
-    `nwr["amenity"~"^(arts_centre|community_centre)$"]["name"~"${JP_NAME}",i](area.es);`,
+    ...each('tourism', ['museum', 'gallery'], `["name"~"${JP_NAME}|oriental",i]`),
+    ...each('amenity', ['arts_centre', 'community_centre', 'cultural_centre'], `["name"~"${JP_NAME}",i]`),
     `nwr["club"]["name"~"${JP_NAME}",i](area.es);`,
-    `nwr["amenity"="cultural_centre"]["name"~"${JP_NAME}",i](area.es);`,
-    `nwr["office"~"^(association|foundation|ngo)$"]["name"~"${JP_NAME}",i](area.es);`,
+    ...each('office', ['association', 'foundation', 'ngo'], `["name"~"${JP_NAME}",i]`),
   ],
   'Jardines e instituciones': [
-    `nwr["leisure"="garden"]["garden:style"="japanese"](area.es);`,
-    `nwr["garden:type"="japanese"](area.es);`,
-    `nwr["leisure"="garden"]["name"~"${JP_NAME}",i](area.es);`,
-    `nwr["leisure"="park"]["name"~"${JP_NAME}",i](area.es);`,
-    `nwr["office"="diplomatic"]["country"="JP"](area.es);`,
+    ...each('garden:type', ['japanese']),
+    ...each('garden:style', ['japanese']),
+    ...each('leisure', ['garden', 'park'], `["name"~"${JP_NAME}",i]`),
+    ...each('country', ['JP'], '["office"="diplomatic"]'),
+    ...each('diplomatic', ['embassy', 'consulate'], '["country"="JP"]'),
   ],
 };
 
@@ -97,6 +103,7 @@ const re = (src: string) => new RegExp(src, 'i');
 const RE_SHOP_NAME = re(SHOP_NAME);
 const RE_JP_NAME = re(JP_NAME);
 const RE_MANGA_NAME = /manga|anime|otaku/i;
+const RE_KARAOKE_JP = re(KARAOKE_JP);
 /** Nombre de dojo o de club dedicado a un arte marcial japonés. */
 const RE_DOJO_NAME = re(`dojo|d[oō]j[oō]|budo|bushido|${MARTIAL_RE}|ju-?jitsu|jiu-?jitsu|shotokan|goju|wado|kyokushin|shito|\\b(?:ryu|kai|kan)\\b|${JP_NAME}`);
 /** Jiu-jitsu brasileño: no es una disciplina japonesa. */
@@ -146,6 +153,9 @@ export function admit(tags: Tags): string | null {
     if (!isDojo && !onlyMartial && !RE_DOJO_NAME.test(name)) return 'polideportivo multideporte';
   }
 
+  const isKaraokeBox = get(tags, 'amenity') === 'karaoke_box' || get(tags, 'leisure') === 'karaoke_box';
+  if (isKaraokeBox && !RE_KARAOKE_JP.test(name) && !/japanese/i.test(get(tags, 'cuisine'))) return 'karaoke sin temática japonesa';
+
   const shop = get(tags, 'shop');
   if (['supermarket', 'convenience', 'oriental', 'japanese'].includes(shop) && !/asian|japanese/i.test(get(tags, 'origin'))) {
     if (RE_BAZAR.test(name)) return 'bazar con nombre «japonés»';
@@ -155,7 +165,7 @@ export function admit(tags: Tags): string | null {
 
 /**
  * Devuelve la subcategoría de NipoMapa para unas etiquetas OSM, o null si no encaja.
- * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261212200000_clasificador_tiendas.sql):
+ * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261212210000_clasificador_diplomaticos.sql):
  * cualquier cambio aquí debe hacerse también allí, en el mismo orden.
  */
 export function categoryFor(tags: Tags): string | null {
@@ -168,7 +178,7 @@ export function categoryFor(tags: Tags): string | null {
   const dish = `${t('cuisine')} ${name}`.toLowerCase();
 
   // Instituciones
-  if (t('office') === 'diplomatic') return 'embajada-consulados';
+  if (t('office') === 'diplomatic' || ['embassy', 'consulate'].includes(t('diplomatic'))) return 'embajada-consulados';
   // Jardines y Naturaleza
   if (leisure === 'garden' || t('garden:type') === 'japanese' || t('garden:style') === 'japanese') return 'jardines-japoneses';
   if (leisure === 'park') return 'parques';

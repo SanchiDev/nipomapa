@@ -3,6 +3,7 @@
  * Se ejecutan en Node (local o GitHub Actions), NUNCA en el Worker.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { Agent, fetch } from 'undici';
 
 export const ATTRIBUTION = '© OpenStreetMap contributors';
 
@@ -29,6 +30,11 @@ const ROUNDS = 3;
 const REQUEST_TIMEOUT_MS = 6 * 60_000;
 /** Pausa de cortesía entre consultas seguidas (evita el HTTP 429 de Overpass). */
 export const COURTESY_PAUSE_MS = 4_000;
+/**
+ * fetch de undici con plazos propios: el de Node corta la conexión a los 10 s y espera
+ * las cabeceras 300 s como mucho, y Overpass, saturado, puede tardar más en ambas cosas.
+ */
+const overpassAgent = new Agent({ connectTimeout: 30_000, headersTimeout: REQUEST_TIMEOUT_MS, bodyTimeout: REQUEST_TIMEOUT_MS });
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -61,6 +67,7 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
           body: new URLSearchParams({ data: query }),
           headers: { 'User-Agent': 'NipoMapa-importer/0.2 (+https://nipomapa.es)' },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          dispatcher: overpassAgent,
         });
         const text = await res.text();
         if (res.ok) {

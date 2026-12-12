@@ -43,3 +43,10 @@ test('admisión: bazares con «Japón» fuera', () => {
   assert.equal(admit({ shop: 'supermarket', origin: 'asian', name: 'Bazar Asia' }), null);
   assert.equal(admit({ amenity: 'restaurant', cuisine: 'japanese' }), 'sin nombre');
 });
+
+test('karaoke y diplomáticos', () => {
+  assert.equal(admit({ amenity: 'karaoke_box', name: 'Karaoke Tokyo' }), null);
+  assert.equal(admit({ amenity: 'karaoke_box', name: 'Karaoke Paco', cuisine: 'japanese' }), null);
+  assert.equal(admit({ amenity: 'karaoke_box', name: 'Karaoke Paco' }), 'karaoke sin temática japonesa');
+  assert.equal(categoryFor({ diplomatic: 'consulate', country: 'JP', name: 'Consulado del Japón' }), 'embajada-consulados');
+});
