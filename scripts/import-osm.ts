@@ -24,7 +24,7 @@ import { writeFileSync, appendFileSync } from 'node:fs';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ATTRIBUTION, fetchOverpass, fieldsFrom, slugify, type OsmElement } from './lib/osm.ts';
 import { PlaceIndex } from './lib/dedupe.ts';
-import { QUERY, admit, categoryFor } from './lib/osm-rules.ts';
+import { QUERIES, admit, categoryFor } from './lib/osm-rules.ts';
 import { lngLat } from '../src/lib/geo.ts';
 
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -282,8 +282,17 @@ async function main(): Promise<void> {
   const state = haveDb ? await loadDb(url as string, key as string) : null;
   if (state && !DRY_RUN) await assertPendingStatus(state.db);
 
-  const elements = await fetchOverpass(QUERY);
-  console.log(`${elements.length} elementos recibidos`);
+  // Consultas por bloques, en serie y con pausa: más llevadero para los servidores públicos.
+  const seen = new Map<string, OsmElement>();
+  for (const [i, { label, query }] of QUERIES.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 5_000));
+    console.log(`\n[${i + 1}/${QUERIES.length}] ${label}`);
+    const found = await fetchOverpass(query);
+    for (const el of found) seen.set(`${el.type}/${el.id}`, el);
+    console.log(`  ${found.length} elementos`);
+  }
+  const elements = [...seen.values()];
+  console.log(`${elements.length} elementos distintos recibidos`);
   const report = emptyReport(haveDb, elements.length);
 
   for (const el of elements) {

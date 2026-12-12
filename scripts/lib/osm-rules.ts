@@ -22,50 +22,65 @@ export const MARTIAL = ['judo', 'aikido', 'kendo', 'karate', 'kyudo', 'iaido', '
 const MARTIAL_RE = MARTIAL.join('|');
 
 /**
- * Consulta Overpass para toda España. Los bloques marcados «(filtro)» traen más de la
- * cuenta a propósito: admit() descarta después los falsos positivos.
+ * Consultas Overpass para toda España, por bloques: varias consultas medianas en vez de
+ * una enorme (que los servidores públicos cortan con 502 o «out of memory»). El importador
+ * las lanza en serie, con pausa entre una y otra. Las líneas marcadas «(filtro)» traen más
+ * de la cuenta a propósito: admit() descarta después los falsos positivos.
  */
-export const QUERY = `
-[out:json][timeout:300];
+const BLOCKS: Record<string, string[]> = {
+  'Gastronomía': [
+    `nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i](area.es);`,
+    `nwr["amenity"~"^(restaurant|fast_food)$"]["name"~"${DISH_NAME}",i](area.es);`,
+  ],
+  'Matcha y dulces': [
+    `nwr["shop"~"^(confectionery|pastry|bakery)$"]["cuisine"~"japanese|${SWEETS}",i](area.es);`,
+    `nwr["shop"~"^(confectionery|pastry|bakery)$"]["name"~"${JP_NAME}|${SWEETS}",i](area.es);`,
+    `nwr["amenity"~"^(cafe|ice_cream)$"]["cuisine"~"${SWEETS}",i](area.es);`,
+    `nwr["amenity"~"^(cafe|ice_cream)$"]["name"~"${SWEETS}|matcha",i](area.es);`,
+    `nwr["shop"="tea"]["name"~"${SHOP_NAME}",i](area.es);`,
+  ],
+  'Tiendas': [
+    `nwr["shop"="anime"](area.es);`,
+    `nwr["shop"="books"]["books"~"comic|manga",i](area.es);`,
+    `nwr["shop"~"^(books|gift)$"]["name"~"${SHOP_NAME}",i](area.es);`,
+    `nwr["shop"~"^(supermarket|convenience)$"]["origin"~"asian|japanese",i](area.es);`,
+    `nwr["shop"~"^(supermarket|convenience)$"]["name"~"${SHOP_NAME}",i](area.es); // (filtro)`,
+    `nwr["shop"~"^(pottery|stationery|craft|art)$"]["name"~"${JP_NAME}",i](area.es);`,
+  ],
+  'Karaoke': [
+    `nwr["amenity"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);`,
+    `nwr["leisure"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);`,
+    `nwr["amenity"~"^(karaoke_box|bar|pub|nightclub)$"]["cuisine"~"japanese",i]["karaoke"~"^(yes|only)$"](area.es);`,
+    `nwr["amenity"="karaoke_box"]["cuisine"~"japanese",i](area.es);`,
+    `nwr["amenity"~"^(bar|pub|nightclub)$"]["karaoke"~"^(yes|only)$"]["name"~"${KARAOKE_JP}",i](area.es);`,
+  ],
+  'Artes marciales': [`nwr["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"](area.es); // (filtro)`],
+  'Centros y cultura': [
+    `nwr["tourism"~"^(museum|gallery)$"]["name"~"${JP_NAME}|oriental",i](area.es);`,
+    `nwr["amenity"~"^(arts_centre|community_centre)$"]["name"~"${JP_NAME}",i](area.es);`,
+    `nwr["club"]["name"~"${JP_NAME}",i](area.es);`,
+    `nwr["amenity"="cultural_centre"]["name"~"${JP_NAME}",i](area.es);`,
+    `nwr["office"~"^(association|foundation|ngo)$"]["name"~"${JP_NAME}",i](area.es);`,
+  ],
+  'Jardines e instituciones': [
+    `nwr["leisure"="garden"]["garden:style"="japanese"](area.es);`,
+    `nwr["garden:type"="japanese"](area.es);`,
+    `nwr["leisure"="garden"]["name"~"${JP_NAME}",i](area.es);`,
+    `nwr["leisure"="park"]["name"~"${JP_NAME}",i](area.es);`,
+    `nwr["office"="diplomatic"]["country"="JP"](area.es);`,
+  ],
+};
+
+export const QUERIES: { label: string; query: string }[] = Object.entries(BLOCKS).map(([label, lines]) => ({
+  label,
+  query: `[out:json][timeout:240];
 area["ISO3166-1"="ES"][admin_level=2]->.es;
 (
-  // Gastronomía
-  nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i](area.es);
-  nwr["amenity"~"^(restaurant|fast_food)$"]["name"~"${DISH_NAME}",i](area.es);
-  nwr["shop"~"^(confectionery|pastry|bakery)$"]["cuisine"~"japanese|${SWEETS}",i](area.es);
-  nwr["shop"~"^(confectionery|pastry|bakery)$"]["name"~"${JP_NAME}|${SWEETS}",i](area.es);
-  nwr["amenity"~"^(cafe|ice_cream)$"]["cuisine"~"${SWEETS}",i](area.es);
-  nwr["amenity"~"^(cafe|ice_cream)$"]["name"~"${SWEETS}|matcha",i](area.es);
-  nwr["shop"="tea"]["name"~"${SHOP_NAME}",i](area.es);
-  // Tiendas y Ocio
-  nwr["shop"="anime"](area.es);
-  nwr["shop"="books"]["books"~"comic|manga",i](area.es);
-  nwr["shop"~"^(books|gift)$"]["name"~"${SHOP_NAME}",i](area.es);
-  nwr["shop"~"^(supermarket|convenience)$"]["origin"~"asian|japanese",i](area.es);
-  nwr["shop"~"^(supermarket|convenience)$"]["name"~"${SHOP_NAME}",i](area.es); // (filtro)
-  nwr["shop"~"^(pottery|stationery|craft|art)$"]["name"~"${JP_NAME}",i](area.es);
-  nwr["amenity"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);
-  nwr["leisure"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);
-  nwr["amenity"~"^(karaoke_box|bar|pub|nightclub)$"]["cuisine"~"japanese",i]["karaoke"~"^(yes|only)$"](area.es);
-  nwr["amenity"="karaoke_box"]["cuisine"~"japanese",i](area.es);
-  nwr["amenity"~"^(bar|pub|nightclub)$"]["karaoke"~"^(yes|only)$"]["name"~"${KARAOKE_JP}",i](area.es);
-  // Cultura y Tradición
-  nwr["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"](area.es); // (filtro)
-  nwr["tourism"~"^(museum|gallery)$"]["name"~"${JP_NAME}|oriental",i](area.es);
-  nwr["amenity"~"^(arts_centre|community_centre)$"]["name"~"${JP_NAME}",i](area.es);
-  nwr["club"]["name"~"${JP_NAME}",i](area.es);
-  nwr["amenity"="cultural_centre"]["name"~"${JP_NAME}",i](area.es);
-  nwr["office"~"^(association|foundation|ngo)$"]["name"~"${JP_NAME}",i](area.es);
-  // Jardines y Naturaleza
-  nwr["leisure"="garden"]["garden:style"="japanese"](area.es);
-  nwr["garden:type"="japanese"](area.es);
-  nwr["leisure"="garden"]["name"~"${JP_NAME}",i](area.es);
-  nwr["leisure"="park"]["name"~"${JP_NAME}",i](area.es);
-  // Instituciones
-  nwr["office"="diplomatic"]["country"="JP"](area.es);
+  ${lines.join('\n  ')}
 );
 out center tags;
-`;
+`,
+}));
 
 type Tags = Record<string, string>;
 const get = (tags: Tags, k: string): string => tags[k] ?? '';

@@ -48,7 +48,16 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         if (res.ok) {
-          const body = (await res.json()) as { elements?: OsmElement[]; remark?: string };
+          const text = await res.text();
+          let body: { elements?: OsmElement[]; remark?: string };
+          try {
+            body = JSON.parse(text) as typeof body;
+          } catch {
+            // Overpass devuelve sus errores como página XML/HTML aunque se pida JSON.
+            const detail = overpassError(text);
+            if (/static error|parse error/i.test(detail)) throw new QueryError(`consulta no válida: ${detail}`);
+            throw new Error(`respuesta no JSON: ${detail}`);
+          }
           // Overpass puede responder 200 con un "remark" de timeout y datos incompletos.
           if (body.remark && /timed out|out of memory/i.test(body.remark)) throw new Error(`respuesta incompleta: ${body.remark}`);
           if (!Array.isArray(body.elements)) throw new Error('respuesta sin "elements"');
@@ -65,7 +74,9 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
         console.warn(`${msg}; reintento en ${Math.round(wait / 1000)} s`);
         if (attempt < ATTEMPTS_PER_MIRROR) await sleep(wait);
       } catch (err) {
-        const msg = `${host}: ${err instanceof Error ? err.message : String(err)}`;
+        if (err instanceof QueryError) throw err; // reintentar no arregla una consulta mal escrita
+        const cause = err instanceof Error && err.cause instanceof Error ? ` (${err.cause.message})` : '';
+        const msg = `${host}: ${err instanceof Error ? err.message : String(err)}${cause}`;
         errors.push(msg);
         console.warn(`${msg}; reintento en ${Math.round(backoff(attempt) / 1000)} s`);
         if (attempt < ATTEMPTS_PER_MIRROR) await sleep(backoff(attempt));
@@ -73,6 +84,15 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
     }
   }
   throw new Error(`Overpass falló en todos los servidores:\n  ${errors.join('\n  ')}`);
+}
+
+class QueryError extends Error {}
+
+/** Texto del error de una página de error de Overpass (sin etiquetas, recortado). */
+function overpassError(page: string): string {
+  const text = page.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const at = text.search(/error|remark/i);
+  return (at >= 0 ? text.slice(at) : text).slice(0, 300);
 }
 
 /** 10 s, 20 s, 40 s… (máx. 2 min) con ±20 % de jitter. */
