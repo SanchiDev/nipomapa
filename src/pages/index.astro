@@ -37,7 +37,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     <h1 class="sr-only">NipoMapa: {TAGLINE}</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
-    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
+    <div id="topbar" class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
       <div class="pointer-events-auto relative z-10 flex items-center gap-2">
         {/* Cápsula única: sello (y nombre en escritorio) a la izquierda del campo, como en Google Maps. */}
         <form id="search" class="washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
@@ -131,6 +131,12 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     <aside id="quick" aria-live="polite" aria-label="Vista previa del sitio" aria-hidden="true" inert
       class="pointer-events-none absolute inset-x-2 bottom-2 z-20 max-h-[60dvh] translate-y-[110%] overflow-y-auto overscroll-contain rounded-xl washi-panel washi-solid opacity-0 transition duration-300 ease-out data-[open]:pointer-events-auto data-[open]:translate-y-0 data-[open]:opacity-100 sm:inset-x-auto sm:top-28 sm:left-4 sm:bottom-auto sm:max-h-[calc(100dvh-16rem)] sm:w-80 sm:-translate-x-8 sm:translate-y-0 sm:data-[open]:translate-x-0">
       <button type="button" id="quick-close" class="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-md border border-sumi/15 bg-shoji/90 text-xl text-sumi hover:text-shu" aria-label="Cerrar vista previa">×</button>
+      {/* Asa de cajón (solo móvil): se arrastra hacia abajo para cerrar. Pegada arriba aunque el contenido se desplace; no ocupa alto. */}
+      <div class="pointer-events-none sticky top-0 z-10 flex h-0 justify-center sm:hidden" aria-hidden="true">
+        <span id="quick-handle" class="pointer-events-auto block touch-none px-8 pt-2 pb-4">
+          <span class="block h-1.5 w-10 rounded-full bg-paper/90 shadow-[0_1px_2px_rgb(0_0_0/0.25)] ring-1 ring-sumi/20"></span>
+        </span>
+      </div>
       <div id="quick-body"></div>
     </aside>
 
@@ -174,7 +180,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
      * Con la lista de «¿Qué más hay cerca?» el bocadillo de Carto-chan necesita casi todo
      * el ancho: los controles se apartan mientras dura (vuelven al cerrar la ficha o la lista).
      */
-    :global(html[data-carto-nearby] .maplibregl-ctrl-bottom-right) {
+    :global(html[data-carto-nearby] .maplibregl-ctrl-bottom-right),
+    /* Sin sitio entre la barra superior y la ficha (pantallas bajas): se apartan igual. */
+    :global(html[data-ctrl-cramped] .maplibregl-ctrl-bottom-right) {
       opacity: 0;
       pointer-events: none;
       transition: bottom 300ms, opacity 200ms;
@@ -215,6 +223,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     type CartoNearbyItem,
   } from '../lib/carto-chan';
   import { loadPlaces } from '../scripts/places';
+  import { keepBottomControlsClear } from '../scripts/mobile-controls';
   import { initThemeToggles } from '../lib/theme';
   import {
     NEAR_ME_DENIED,
@@ -238,9 +247,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   const quickRoot = document.getElementById('quick');
   const quickBody = document.getElementById('quick-body');
   const quickClose = document.getElementById('quick-close') as HTMLButtonElement | null;
+  const quickHandle = document.getElementById('quick-handle');
 
   const { createQuickCard } = await import('../scripts/quick-card');
-  const quick = quickRoot && quickBody && quickClose ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose }) : null;
+  const quick = quickRoot && quickBody && quickClose ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose, handle: quickHandle }) : null;
   const showQuick = (slug: string, city?: string, lngLat?: [number, number]): void => void quick?.open(slug, city, undefined, lngLat);
 
   const mapError = document.getElementById('map-error');
@@ -377,6 +387,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     const map = started;
     mapApi = map;
     if (currentFilter !== config.initialFilter) map.setFilter(currentFilter);
+
+    // Móvil: que «Cerca de mí» y Península/Canarias nunca suban hasta pisar el sol/luna de arriba.
+    const topbar = document.getElementById('topbar');
+    if (topbar) keepBottomControlsClear(topbar, container);
 
     // --- Buscador: filtra en tiempo real, nunca mueve la cámara al escribir ---------
     const form = document.getElementById('search') as HTMLFormElement | null;

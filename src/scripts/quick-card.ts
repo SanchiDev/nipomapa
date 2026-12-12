@@ -6,11 +6,14 @@
 import type { QuickPlace } from '../lib/types';
 import { cartoForgetPlace, cartoPlaceOpened, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
 import { placeBannerSvg } from '../lib/place-banner';
+import { enableSwipeDismiss } from './swipe-dismiss';
 
 interface QuickCardElements {
   root: HTMLElement;
   body: HTMLElement;
   close: HTMLButtonElement;
+  /** Asa de la hoja en móvil (deslizar hacia abajo para cerrar). */
+  handle?: HTMLElement | null | undefined;
 }
 
 const MOBILE = window.matchMedia('(max-width: 639px)');
@@ -143,7 +146,7 @@ function skeleton(): HTMLElement[] {
   return [head, body];
 }
 
-export function createQuickCard({ root, body, close }: QuickCardElements) {
+export function createQuickCard({ root, body, close, handle }: QuickCardElements) {
   let controller: AbortController | null = null;
   const cache = new Map<string, QuickPlace>();
 
@@ -214,6 +217,13 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
   }
 
   close.addEventListener('click', () => hide());
+  // Móvil: deslizar la hoja hacia abajo cierra por el mismo camino que la X.
+  enableSwipeDismiss({
+    sheet: root,
+    handle,
+    enabled: () => MOBILE.matches && root.hasAttribute('data-open'),
+    dismiss: hide,
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && root.hasAttribute('data-open')) hide();
   });
