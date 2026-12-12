@@ -96,6 +96,18 @@ html.dark {
   --washi-alpha: 100%;
 }
 
+/*
+ * Sin selección ni arrastre nativo sobre el mapa: si hay texto seleccionado en la página,
+ * Chrome y Safari arrastran esa selección (con una copia fantasma del canvas) en vez de
+ * dejar que MapLibre mueva el mapa. Se completa con el dragstart de map.ts.
+ */
+#map,
+#map canvas {
+  user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
+}
+
 /* Controles de MapLibre con el mismo papel y borde fino. */
 .maplibregl-ctrl-group:not(:empty) {
   background: color-mix(in oklab, var(--color-shoji) 92%, transparent);

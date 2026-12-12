@@ -293,6 +293,22 @@ export async function createMap({ container, categories, onSelect, initialFilter
     // Una tesela suelta que falla no impide usar el mapa; un fallo antes de cargar sí.
     if (!loaded && !(e as { sourceId?: string }).sourceId) onError('No se pudo cargar el mapa base. Revisa tu conexión y vuelve a intentarlo.');
   });
+  // Sin arrastre nativo del navegador sobre el mapa (copia fantasma de los clústers en
+  // escritorio). Pasaba al arrastrar con texto seleccionado en la página: el navegador
+  // arrastraba la selección y MapLibre dejaba de recibir el movimiento. Se borra la
+  // selección al pulsar (como haría cualquier clic fuera de ella) y, por si acaso, se
+  // cancela todo dragstart. No afecta a pines ni controles: no usan arrastre nativo.
+  map.getCanvas().draggable = false;
+  container.addEventListener('dragstart', (e) => e.preventDefault());
+  container.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) sel.removeAllRanges();
+    },
+    { capture: true },
+  );
   map.getCanvas().addEventListener('webglcontextlost', () => onError('El navegador ha perdido el contexto gráfico del mapa. Recarga la página.'));
 
   // Paleta washi/índigo/matcha (o sumi-e de noche) sobre el estilo base, antes del primer pintado completo.
