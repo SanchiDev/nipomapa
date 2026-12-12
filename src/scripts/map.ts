@@ -24,7 +24,7 @@ import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
-import { cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
+import { cartoEdge, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
 import { provinceNamesOf } from '../lib/provinces';
 
@@ -330,14 +330,24 @@ export async function createMap({ container, categories, onSelect, initialFilter
   // El propio rebote se marca con eventData ({ nmBounce: true }) para no re-evaluarlo
   // en bucle; si el usuario lo interrumpe, su moveend no lleva la marca y se comprueba.
   let lastBox: BoxName = 'peninsula';
+  // Arrastre del usuario desde el último moveend: si acaba en rebote, Carto-chan lo
+  // comenta (easter egg del borde). Los vuelos del código (clústers, «¡Sorpréndeme!»,
+  // Península/Canarias…) y el zoom con rueda o pellizco no cuentan.
+  let userDragged = false;
+  map.on('dragstart', () => {
+    userDragged = true;
+  });
   const checkBounds = (): void => {
     if (map.isMoving()) return; // otro movimiento en curso: se comprobará en su moveend
+    const dragged = userDragged;
+    userDragged = false;
     const { lng, lat } = map.getCenter();
     const home = homeBox(lng, lat, lastBox);
     lastBox = home;
     const box = boxAt(home, map.getZoom());
     if (inBox(lng, lat, box)) return;
     map.easeTo({ center: clampToBox(lng, lat, box), duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
+    if (dragged) cartoEdge();
   };
   map.on('moveend', (e) => {
     const { lng, lat } = map.getCenter();

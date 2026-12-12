@@ -172,6 +172,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     CONTEXT_MESSAGES,
     CARTO_NEAR_ME_EVENT,
     CARTO_NEARBY_CLEAR_EVENT,
+    CARTO_EDGE_EVENT,
     CARTO_NEARBY_EVENT,
     CARTO_NEARBY_PICK_EVENT,
     CARTO_NEKO_EVENT,
@@ -182,6 +183,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     type CartoContext,
     type CartoNearbyItem,
     type CartoNearbyList,
+    type CartoEdgeDetail,
     type CartoPose,
     type CartoTip,
   } from '../lib/carto-chan';
@@ -512,6 +514,16 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     document.addEventListener('carto:tip', (e) => {
       stopRotation();
       show((e as CustomEvent<CartoTip>).detail);
+    });
+    // Easter egg del borde: solo si no está silenciada, sin ficha abierta y sin lista de
+    // cercanos (no se la quitamos a quien la está usando). La pose thinking sale con
+    // orejas si estuviera en modo neko.
+    document.addEventListener(CARTO_EDGE_EVENT, (e) => {
+      const detail = (e as CustomEvent<CartoEdgeDetail>).detail;
+      if (muted || openSlug || nearbyItems.length > 0) return;
+      stopRotation();
+      show(detail.tip);
+      detail.shown = true;
     });
     // Comentarios sobre el sitio de la ficha rápida (reacción o «¡Sorpréndeme!»).
     document.addEventListener('carto:place', (e) => {

@@ -3,6 +3,7 @@
  * aquí sólo se disparan eventos que escucha el componente CartoChan.astro.
  */
 import {
+  EDGE_MESSAGES,
   NEAR_ME_FAR,
   NEAR_ME_FOUND,
   NEARBY_EMPTY,
@@ -45,6 +46,51 @@ export function cartoRecover(): void {
 /** Mensaje libre (se muestra siempre que Carto-chan no esté silenciada). */
 export function cartoTip(tip: CartoTip): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));
+}
+
+/*
+ * Easter egg del borde: el usuario arrastra el mapa fuera de España y el mapa rebota.
+ * Nunca con la ficha rápida abierta (está leyendo), ni silenciada con la ×, ni con la
+ * lista de cercanos a la vista (lo decide CartoChan.astro), y como mucho una vez cada
+ * EDGE_COOLDOWN_MS. La baraja no repite frase hasta agotarlas.
+ */
+export const CARTO_EDGE_EVENT = 'carto:edge';
+/** Tiempo mínimo entre dos avisos del borde. */
+const EDGE_COOLDOWN_MS = 12000;
+let lastEdgeAt = -Infinity;
+let edgeQueue: CartoTip[] = [];
+let lastEdgeTip: CartoTip | undefined;
+
+/** El componente acepta o no el aviso (devuelve true en `shown` si lo mostró). */
+export interface CartoEdgeDetail {
+  tip: CartoTip;
+  shown: boolean;
+}
+
+/** Arrastre de usuario que topa con el límite de España (lo llama map.ts al rebotar). */
+export function cartoEdge(): void {
+  const now = Date.now();
+  if (now - lastEdgeAt < EDGE_COOLDOWN_MS) return;
+  if (openPlace) return;
+  const quick = document.getElementById('quick');
+  if (quick && !quick.hidden && quick.getAttribute('aria-hidden') !== 'true') return;
+  if (edgeQueue.length === 0) {
+    edgeQueue = [...EDGE_MESSAGES];
+    for (let i = edgeQueue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [edgeQueue[i], edgeQueue[j]] = [edgeQueue[j] as CartoTip, edgeQueue[i] as CartoTip];
+    }
+    if (edgeQueue.length > 1 && edgeQueue[edgeQueue.length - 1] === lastEdgeTip) edgeQueue.unshift(edgeQueue.pop() as CartoTip);
+  }
+  const tip = edgeQueue[edgeQueue.length - 1];
+  if (!tip) return;
+  const detail: CartoEdgeDetail = { tip, shown: false };
+  document.dispatchEvent(new CustomEvent<CartoEdgeDetail>(CARTO_EDGE_EVENT, { detail }));
+  // Si no se mostró (silenciada, lista de cercanos…), ni gasta frase ni arranca el cooldown.
+  if (!detail.shown) return;
+  edgeQueue.pop();
+  lastEdgeTip = tip;
+  lastEdgeAt = now;
 }
 
 /** Comentario sobre el sitio abierto en la ficha rápida (se olvida al cerrarla). */

@@ -264,3 +264,14 @@ export const NEAR_ME_DENIED: CartoTip = {
   pose: 'thinking',
   text: 'Tienes la ubicación bloqueada para esta web. Actívala en el icono del candado de tu navegador y vuelve a pulsar, o busca tu ciudad arriba.',
 };
+
+/**
+ * Easter egg: el usuario arrastra el mapa fuera de España y el mapa rebota.
+ * Pose thinking (con orejas en modo neko, aunque en la práctica no sale con ficha abierta).
+ */
+export const EDGE_MESSAGES: CartoTip[] = [
+  { pose: 'thinking', text: '¡Eh, que te sales del mapa! Por ahora mis rutas terminan en las fronteras de España.' },
+  { pose: 'thinking', text: 'Más allá de aquí solo hay mar abierto… ¡y Japón queda un poco lejos para ir arrastrando el dedo!' },
+  { pose: 'thinking', text: '¡Tope cartográfico alcanzado! Si buscas islas, prueba el botón de Canarias a la derecha.' },
+  { pose: 'thinking', text: 'Mis mapas aún no llegan tan lejos, pero en España tienes más de 1.660 rincones por explorar.' },
+];
