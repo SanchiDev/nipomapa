@@ -68,7 +68,6 @@
   border: 1px solid var(--nm-panel-border);
   box-shadow: var(--nm-shadow);
   backdrop-filter: blur(6px) saturate(1.1);
-  -webkit-backdrop-filter: blur(6px) saturate(1.1);
 }
 
 /* Variante opaca para listas y fichas con texto largo (legibilidad sobre el mapa). */
