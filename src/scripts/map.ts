@@ -371,11 +371,16 @@ export async function createMap({ container, categories, onSelect, initialFilter
   // booleano, sin margen de tiempo ni contador: cada vez que sale (sin ficha rápida
   // abierta), Carto-chan dice una frase del borde; al volver a cualquiera de las dos
   // cajas recupera su pose y su baraja habitual, y queda lista para la próxima salida.
+  // Solo se ENTRA en «fuera» con un gesto del usuario (move con originalEvent: arrastre,
+  // su inercia, rueda o pellizco); los vuelos del código (Península/Canarias, clústers,
+  // «¡Sorpréndeme!») no lo disparan. La vuelta a dentro resetea siempre, aunque la
+  // provoque el rebote elástico, que también es programático.
   let estaFueraDeEspana = false;
-  map.on('move', () => {
+  map.on('move', (e) => {
     const { lng, lat } = map.getCenter();
     const fuera = !SPAIN_BOXES.some((b) => inBox(lng, lat, b));
-    if (fuera && !estaFueraDeEspana && !cartoQuickOpen()) {
+    const porUsuario = !!(e as { originalEvent?: unknown }).originalEvent;
+    if (fuera && !estaFueraDeEspana && porUsuario && !cartoQuickOpen()) {
       estaFueraDeEspana = true;
       cartoEdgeEnter();
     } else if (!fuera && estaFueraDeEspana) {
