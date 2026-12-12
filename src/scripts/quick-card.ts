@@ -18,6 +18,8 @@ interface QuickCardElements {
   onToggle?: ((slug: string | null) => void) | undefined;
   /** Subcategoría de un sitio según los datos del mapa (para el modo neko sin esperar a la API). */
   categoryOf?: ((slug: string) => string | undefined) | undefined;
+  /** Flotantes anclados al borde de la hoja en móvil, que la acompañan al arrastrarla. */
+  followers?: (() => HTMLElement[]) | undefined;
 }
 
 const MOBILE = window.matchMedia('(max-width: 639px)');
@@ -150,7 +152,7 @@ function skeleton(): HTMLElement[] {
   return [head, body];
 }
 
-export function createQuickCard({ root, body, close, handle, onToggle, categoryOf }: QuickCardElements) {
+export function createQuickCard({ root, body, close, handle, onToggle, categoryOf, followers }: QuickCardElements) {
   let controller: AbortController | null = null;
   const cache = new Map<string, QuickPlace>();
 
@@ -233,6 +235,7 @@ export function createQuickCard({ root, body, close, handle, onToggle, categoryO
   enableSwipeDismiss({
     sheet: root,
     handle,
+    followers,
     enabled: () => MOBILE.matches && root.hasAttribute('data-open'),
     dismiss: hide,
   });

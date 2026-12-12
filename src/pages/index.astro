@@ -254,6 +254,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     ? createQuickCard({
         root: quickRoot, body: quickBody, close: quickClose, handle: quickHandle, onToggle: syncSitioParam,
         categoryOf: (slug) => categoryBySlug.get(slug),
+        // Carto-chan y los controles de abajo a la derecha acompañan al dedo al deslizar la ficha.
+        followers: () => [document.getElementById('carto-chan'), container?.querySelector<HTMLElement>('.maplibregl-ctrl-bottom-right')]
+          .filter((node): node is HTMLElement => !!node),
       })
     : null;
   const showQuick = (slug: string, city?: string, lngLat?: [number, number]): void => void quick?.open(slug, city, undefined, lngLat);
