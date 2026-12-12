@@ -28,6 +28,10 @@ El mapa de la cultura japonesa en España: restaurantes, cafeterías de matcha, 
 
 
 
+https://github.com/user-attachments/assets/e87d8f5e-fbc0-4293-8b88-203da8dc6207
+
+
+
 NipoMapa es un directorio web y un mapa interactivo de referencia sobre la cultura japonesa en España. Reúne **más de 1.660 lugares** de toda la península, Baleares y Canarias, construidos a partir de datos abiertos y revisados a mano, y los presenta en una interfaz rápida, limpia y pensada primero para el móvil.
 
 Le acompaña **Carto-chan**, una mascota guía de estilo anime que sugiere planes sin estorbar.
