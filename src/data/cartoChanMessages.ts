@@ -10,7 +10,7 @@
  *
  * Modo neko: con la ficha de un sitio de Manga y anime abierta, las mismas poses
  * salen con orejas de gato (imágenes <pose>_neko). Sus frases temáticas están en
- * PLACE_REACTIONS.manga.
+ * PLACE_REACTIONS.manga: guiño sutil, sin decir que es un gato ni nombrar el modo.
  *
  * Reglas de estilo: frases cortas (1-2 líneas), útiles y nunca publicitarias.
  * En SURPRISE_MESSAGES, {nombre} se sustituye por el nombre del sitio.
@@ -98,11 +98,12 @@ export const PLACE_REACTIONS: Record<PlaceReactionGroup, CartoTip[]> = {
     { pose: 'happy', text: 'Huele a tinta fresca, papel nuevo y decisiones financieras cuestionables.' },
     { pose: 'thinking', text: 'Si alguien llora en el pasillo de novedades, no le hables: acaba de leer el final.' },
     { pose: 'pointing', text: 'Recuerda empezar a leer los carteles de esta tienda de derecha a izquierda.' },
-    // Modo neko (las orejas salen solas en las tiendas de manga y anime).
-    { pose: 'happy', text: '¡Nya! Tanto manga junto me pone las orejas de punta. Literalmente.' },
-    { pose: 'thinking', text: '¿Shōnen, shōjo o seinen? Nya… elegir uno solo es imposible.' },
-    { pose: 'pointing', text: 'Si ves un peluche de gato en {nombre}, salúdalo de mi parte: es primo mío. Nya.' },
-    { pose: 'happy', text: 'Modo neko activado. Prometo no arañar las ediciones especiales.' },
+    // Con las orejas de gato puestas (modo neko): sutil, sin decir que es un gato; «nya» sólo en dos.
+    { pose: 'thinking', text: '¿Shonen, shojo o seinen? Nya... elegir uno solo es imposible.' },
+    { pose: 'happy', text: 'Cuidado al entrar aquí: vienes a por un tomo y sales con la colección entera.' },
+    { pose: 'pointing', text: 'Ese brillo en la vitrina tiene pinta de edición limitada difícil de encontrar.' },
+    { pose: 'happy', text: 'Entre estanterías de manga y figuras, aquí se pierde la noción del tiempo, nya~' },
+    { pose: 'pointing', text: 'Echa un ojo a las figuras: algunas son tan detalladas que parecen salir del anime.' },
   ],
   // Supermercados asiáticos
   supermercado: [
