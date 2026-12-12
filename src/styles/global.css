@@ -62,6 +62,24 @@ html.dark {
 }
 
 /*
+ * Píldoras de subcategorías: brotan en cadena con un micro-rebote al elegir una rama.
+ * Solo transform y opacity (GPU). El script pone --i (índice visible) y reinicia la clase
+ * .subpills-pop cada vez que aparece la fila o cambia la rama. `both` mantiene cada
+ * píldora invisible durante su retardo, así no hay parpadeo antes de entrar.
+ */
+@keyframes subpill-pop {
+  from { opacity: 0; transform: translateY(-8px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.subpills-pop > button:not([hidden]) {
+  animation: subpill-pop 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .subpills-pop > button:not([hidden]) { animation: none; }
+}
+
+/*
  * Paneles flotantes sobre el mapa: papel washi translúcido con una fibra muy
  * sutil y borde fino de shoji. Sin sombras pesadas para no tapar el mapa.
  */

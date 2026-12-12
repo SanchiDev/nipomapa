@@ -317,6 +317,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   const rootOfSlug = new Map(config.categories.map((c) => [c.slug, c.root]));
   let placeCounts: Map<string, number> | null = null;
 
+  /** Rama cuyas subcategorías se ven ahora (null con la fila oculta). */
+  let shownRoot: string | null = null;
+
   /** Muestra la segunda fila con las subcategorías (con lugares) de la rama elegida. */
   function updateSubfilters(root: string | null, active: string | null): void {
     if (!subfilters) return;
@@ -330,8 +333,29 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       b.setAttribute('aria-pressed', String(sub ? sub === active : active === root));
     }
     // Con una sola subcategoría, "Todas" ya la cubre: no hace falta la fila.
+    const wasShownFor = subfilters.hidden ? null : shownRoot;
     subfilters.hidden = !root || visible < 2;
-    if (!subfilters.hidden) subfilters.scrollLeft = 0;
+    shownRoot = subfilters.hidden ? null : root;
+    if (subfilters.hidden) return;
+    // Animación de entrada solo al aparecer la fila o al cambiar de rama (no al elegir subcategoría).
+    if (wasShownFor !== root) {
+      subfilters.scrollLeft = 0;
+      playSubpillsPop();
+    }
+  }
+
+  /** (Re)lanza la entrada escalonada de las píldoras visibles; ver .subpills-pop en global.css. */
+  function playSubpillsPop(): void {
+    if (!subfilters) return;
+    let i = 0;
+    for (const b of subChips()) {
+      if (b.hidden) b.style.removeProperty('--i');
+      else b.style.setProperty('--i', String(i++));
+    }
+    subfilters.classList.remove('subpills-pop');
+    // Forzar reflow para que el navegador reinicie la animación aunque la clase ya estuviera.
+    void subfilters.offsetWidth;
+    subfilters.classList.add('subpills-pop');
   }
 
   function select(slug: string | null): void {
