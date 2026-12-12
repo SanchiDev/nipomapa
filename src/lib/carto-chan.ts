@@ -29,6 +29,11 @@ export function cartoWelcome(): void {
   document.dispatchEvent(new CustomEvent('carto:welcome'));
 }
 
+/** Logo 図: reabre el bocadillo (aunque se cerrara con la ×) con un saludo nuevo. */
+export function cartoGreet(): void {
+  document.dispatchEvent(new CustomEvent('carto:greet'));
+}
+
 /**
  * Sale del aviso de «sin resultados» (búsqueda o filtro vacío), si es lo que
  * está mostrando, con una frase alegre o de bienvenida; si no, no hace nada.

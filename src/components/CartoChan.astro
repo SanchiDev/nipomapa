@@ -5,7 +5,7 @@
  * - Cuatro poses (WebP recortados al personaje desde los PNG originales en /public/carto-chan/;
  *   ?v=2 invalida la caché si se regeneran):
  *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
- * - Nunca tapa los controles del mapa; se puede minimizar y lo recuerda.
+ * - Nunca tapa los controles del mapa. Se cierra con la × sólo hasta recargar (el logo 図 la reabre).
  */
 import { NEAR_ME_BUTTON, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
 
@@ -174,7 +174,16 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   import { DEFAULT_ICON, PIN_ICONS } from '../scripts/map-pins';
   import { CURIOSITY_MESSAGES, TIP_MESSAGES, WELCOME_MESSAGES } from '../data/cartoChanMessages';
 
-  const STORAGE_KEY = 'nipomapa:carto-chan';
+  /**
+   * Cerrada con la ×: sólo hasta recargar la página (no se guarda en ningún almacenamiento).
+   * Se borra la clave que usaban versiones anteriores para silenciarla para siempre.
+   */
+  let muted = false;
+  try {
+    localStorage.removeItem('nipomapa:carto-chan');
+  } catch {
+    /* almacenamiento bloqueado: no pasa nada */
+  }
   const POSES: CartoPose[] = ['neutral', 'happy', 'pointing', 'thinking'];
   const root = document.getElementById('carto-chan');
   const face = document.getElementById('carto-face') as HTMLImageElement | null;
@@ -325,7 +334,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   }
 
   function show(tip: CartoTip, place = false): void {
-    if (localStorage.getItem(STORAGE_KEY) === 'muted') return;
+    if (muted) return;
     current = tip;
     aboutPlace = place;
     // Cualquier frase nueva retira la lista de cercanos (la de cercanos la vuelve a poner).
@@ -491,33 +500,50 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     nearbyButton?.addEventListener('click', () => {
       if (openSlug) document.dispatchEvent(new CustomEvent<string>(CARTO_NEARBY_EVENT, { detail: openSlug }));
     });
-    // Bienvenida al cargar el mapa: una vez por visita, de WELCOME_MESSAGES.
+    /** Saludo fresco de WELCOME_MESSAGES (distinto del que muestra ahora) y la baraja empieza de nuevo. */
+    const greet = (): void => {
+      const pool = WELCOME_MESSAGES.filter((t) => t !== current);
+      const tip = pool[Math.floor(Math.random() * pool.length)];
+      if (!tip) return;
+      queue = shuffle(DECK).filter((t) => t !== tip);
+      lastTip = tip;
+      rotations = 0;
+      showDeck(tip);
+    };
+    // Bienvenida al cargar: una vez por visita. En el mapa la dice el propio componente al
+    // arrancar (abajo), porque el aviso de la página puede llegar antes de que exista.
     let welcomed = false;
     document.addEventListener('carto:welcome', () => {
       if (welcomed) return;
       welcomed = true;
-      const tip = WELCOME_MESSAGES[Math.floor(Math.random() * WELCOME_MESSAGES.length)];
-      if (tip) {
-        queue = shuffle(DECK).filter((t) => t !== tip);
-        lastTip = tip;
-        showDeck(tip);
-      }
+      greet();
+    });
+    // Logo 図: reabre el bocadillo aunque se cerrara con la × y saluda de nuevo.
+    document.addEventListener('carto:greet', () => {
+      muted = false;
+      welcomed = true;
+      greet();
     });
     close?.addEventListener('click', () => {
       stopRotation();
       clearNearby();
       setOpen(false);
-      localStorage.setItem(STORAGE_KEY, 'muted');
+      muted = true;
     });
     // Cada toque: otra frase de la baraja (para cerrar, la ×).
     toggle?.addEventListener('click', () => {
-      localStorage.removeItem(STORAGE_KEY);
+      muted = false;
       rotations = 0;
       showDeck();
     });
     surprise?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_SURPRISE_EVENT)));
     const initial = root.dataset['initial'] as CartoContext | undefined;
     if (initial && initial in CONTEXT_MESSAGES) say(initial);
+    // Página del mapa: siempre arranca con el bocadillo abierto, un saludo y sus botones.
+    else if (surprise && !welcomed) {
+      welcomed = true;
+      greet();
+    }
     document.dispatchEvent(new CustomEvent('carto:ready'));
   }
 

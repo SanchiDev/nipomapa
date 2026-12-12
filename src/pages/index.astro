@@ -187,6 +187,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     CARTO_NEARBY_EVENT,
     CARTO_NEARBY_PICK_EVENT,
     CARTO_SURPRISE_EVENT,
+    cartoGreet,
     cartoNoNearby,
     cartoPresent,
     cartoRecover,
@@ -534,6 +535,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       quick?.close();
       select(null); // chip «Todos», oculta subcategorías y limpia ?categoria
       map.resetView();
+      cartoGreet(); // reabre el bocadillo (aunque se cerrara con la ×) con un saludo nuevo
     });
 
     // --- «¡Sorpréndeme!» de Carto-chan: vuelve a «Todos» y elige entre todos los sitios de España ---
