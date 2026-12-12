@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CartoChan from '../components/CartoChan.astro';
 import Hanko from '../components/Hanko.astro';
+import ThemeToggle from '../components/ThemeToggle.astro';
 import { publicClient } from '../lib/supabase';
 import { loadCategories } from '../lib/categories';
 import { TAGLINE, websiteJsonLd } from '../lib/seo';
@@ -69,12 +70,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           <span>Sugerir<span class="hidden sm:inline">&nbsp;sitio</span></span>
         </a>
         {/* Sol/luna en escritorio: junto a «+ Sugerir sitio» (la esquina derecha queda para el zoom y Península/Canarias). */}
-        <button type="button" data-theme-toggle aria-pressed="false" aria-label="Modo oscuro" title="Cambiar a modo oscuro"
-          class="theme-toggle washi-panel pointer-events-auto hidden sm:grid size-10 shrink-0 place-items-center rounded-full text-sumi transition-colors hover:border-shu/40 hover:text-shu focus-visible:outline-2">
-          {/* Luna en claro (pasa a oscuro); sol en oscuro (vuelve a claro). */}
-          <svg class="size-[18px] dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
-          <svg class="hidden size-[18px] dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
-        </button>
+        <ThemeToggle class="hidden sm:grid size-10" />
       </div>
       <div id="filter-bar" class="pointer-events-auto flex flex-col gap-1.5">
       <nav id="filters" aria-label="Filtrar por categoría"
@@ -101,12 +97,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       </div>
       {/* Sol/luna en móvil: arriba a la derecha, bajo las píldoras (no quita ancho al buscador ni a «+ Sugerir»). */}
       <div class="flex justify-end sm:hidden">
-        <button type="button" data-theme-toggle aria-pressed="false" aria-label="Modo oscuro" title="Cambiar a modo oscuro"
-          class="theme-toggle washi-panel pointer-events-auto grid size-10 shrink-0 place-items-center rounded-full text-sumi transition-colors hover:border-shu/40 hover:text-shu focus-visible:outline-2">
-          {/* Luna en claro (pasa a oscuro); sol en oscuro (vuelve a claro). */}
-          <svg class="size-[18px] dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
-          <svg class="hidden size-[18px] dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
-        </button>
+        <ThemeToggle />
       </div>
     </div>
 
@@ -224,7 +215,6 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   } from '../lib/carto-chan';
   import { loadPlaces } from '../scripts/places';
   import { keepBottomControlsClear } from '../scripts/mobile-controls';
-  import { initThemeToggles } from '../lib/theme';
   import {
     NEAR_ME_DENIED,
     NEAR_ME_ERROR,
@@ -235,8 +225,6 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     NEARBY_RADIUS_M,
     SURPRISE_EMPTY,
   } from '../data/cartoChanMessages';
-
-  initThemeToggles();
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
     categories: MapCategory[];
@@ -250,7 +238,19 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   const quickHandle = document.getElementById('quick-handle');
 
   const { createQuickCard } = await import('../scripts/quick-card');
-  const quick = quickRoot && quickBody && quickClose ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose, handle: quickHandle }) : null;
+  /**
+   * ?sitio=<slug> refleja la ficha rápida abierta: al volver atrás desde la ficha completa
+   * (aunque el navegador recargue la página) o al compartir el enlace, se reabre ese sitio.
+   */
+  const syncSitioParam = (slug: string | null): void => {
+    const url = new URL(location.href);
+    if (slug) url.searchParams.set('sitio', slug);
+    else url.searchParams.delete('sitio');
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  };
+  const quick = quickRoot && quickBody && quickClose
+    ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose, handle: quickHandle, onToggle: syncSitioParam })
+    : null;
   const showQuick = (slug: string, city?: string, lngLat?: [number, number]): void => void quick?.open(slug, city, undefined, lngLat);
 
   const mapError = document.getElementById('map-error');
@@ -387,6 +387,18 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     const map = started;
     mapApi = map;
     if (currentFilter !== config.initialFilter) map.setFilter(currentFilter);
+
+    // Enlace directo a un sitio (/?sitio=<slug>: «Volver al mapa» o «Ver en el mapa» desde la
+    // ficha completa, o un enlace compartido): salta al sitio y abre su ficha rápida.
+    const deepSlug = new URL(location.href).searchParams.get('sitio');
+    if (deepSlug) {
+      places.then(() => {
+        const pick = map.jumpToPlace(deepSlug);
+        void quick?.open(deepSlug, pick?.props.m, undefined, pick?.lngLat);
+        // Con la ficha ya desplegada (tras su transición), deja el pin en el hueco libre.
+        if (pick) setTimeout(() => map.focusFree(pick.lngLat, [quickRoot, document.getElementById('carto-chan')]), 350);
+      }, () => undefined);
+    }
 
     // Móvil: que «Cerca de mí» y Península/Canarias nunca suban hasta pisar el sol/luna de arriba.
     const topbar = document.getElementById('topbar');

@@ -721,6 +721,17 @@ export async function createMap({ container, categories, onSelect, initialFilter
     focus(lngLat: [number, number]): void {
       map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4, maxDuration: 2500 });
     },
+    /**
+     * Enlace directo /?sitio=<slug>: busca el sitio entre TODOS los cargados (aunque el
+     * filtro lo oculte) y salta a él sin animación. null si no está en el mapa.
+     */
+    jumpToPlace(slug: string): SearchResult | null {
+      const ft = all.features.find((f) => f.properties.s === slug);
+      if (!ft) return null;
+      const lngLat = ft.geometry.coordinates as [number, number];
+      map.jumpTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15) });
+      return { props: ft.properties, lngLat, inView: true, km: 0 };
+    },
     /** Un lugar al azar de toda España para «¡Sorpréndeme!», sin repetir el anterior. */
     randomPlace(): SearchResult | null {
       const pool = all.features;

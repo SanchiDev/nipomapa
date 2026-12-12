@@ -14,6 +14,8 @@ interface QuickCardElements {
   close: HTMLButtonElement;
   /** Asa de la hoja en móvil (deslizar hacia abajo para cerrar). */
   handle?: HTMLElement | null | undefined;
+  /** Avisa al abrir (slug) y al cerrar (null) la ficha, p. ej. para reflejarlo en la URL. */
+  onToggle?: ((slug: string | null) => void) | undefined;
 }
 
 const MOBILE = window.matchMedia('(max-width: 639px)');
@@ -146,7 +148,7 @@ function skeleton(): HTMLElement[] {
   return [head, body];
 }
 
-export function createQuickCard({ root, body, close, handle }: QuickCardElements) {
+export function createQuickCard({ root, body, close, handle, onToggle }: QuickCardElements) {
   let controller: AbortController | null = null;
   const cache = new Map<string, QuickPlace>();
 
@@ -172,7 +174,10 @@ export function createQuickCard({ root, body, close, handle }: QuickCardElements
     root.setAttribute('inert', '');
     syncSheetHeight();
     // Que Carto-chan no se quede comentando un sitio que ya no está a la vista.
-    if (wasOpen) cartoForgetPlace();
+    if (wasOpen) {
+      cartoForgetPlace();
+      onToggle?.(null);
+    }
   }
 
   /**
@@ -190,6 +195,7 @@ export function createQuickCard({ root, body, close, handle }: QuickCardElements
     const cached = cache.get(slug);
     body.replaceChildren(...(cached ? content(cached) : skeleton()));
     show();
+    onToggle?.(slug);
     root.scrollTop = 0;
     // Carto-chan cambia «¡Sorpréndeme!» por «¿Qué más hay cerca?» para este sitio.
     cartoPlaceOpened(slug);

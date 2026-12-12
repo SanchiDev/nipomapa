@@ -1,5 +1,6 @@
 import type { Category, Place, PlaceAttribution, Region } from './types';
 import { lngLat } from './geo';
+import { schemaOpeningHours } from './opening-hours';
 
 const SITE_NAME = 'NipoMapa';
 
@@ -35,9 +36,14 @@ export function placeJsonLd({ place, category, parent, municipality, url, image 
   const sameAs = [place.website, place.wikidata_qid ? `https://www.wikidata.org/wiki/${place.wikidata_qid}` : null, ...Object.values(place.social)]
     .filter((v): v is string => typeof v === 'string' && v.length > 0);
 
+  const type = schemaTypeFor(category, parent);
+  // openingHours en la sintaxis original OSM/schema.org («Mo-Fr 13:00-16:00»), nunca la traducida.
+  // TouristAttraction es un Place a secas: no admite openingHours.
+  const openingHours = type === 'TouristAttraction' ? undefined : schemaOpeningHours(place.opening_hours);
+
   return {
     '@context': 'https://schema.org',
-    '@type': schemaTypeFor(category, parent),
+    '@type': type,
     '@id': `${url}#lugar`,
     name: place.name,
     ...(place.name_ja ? { alternateName: place.name_ja } : {}),
@@ -53,6 +59,7 @@ export function placeJsonLd({ place, category, parent, municipality, url, image 
       addressCountry: 'ES',
     },
     ...(coords ? { geo: { '@type': 'GeoCoordinates', longitude: coords[0], latitude: coords[1] } } : {}),
+    ...(openingHours ? { openingHours } : {}),
     ...(place.price_level ? { priceRange: '€'.repeat(place.price_level) } : {}),
     ...(sameAs.length ? { sameAs } : {}),
     // Sin aggregateRating: Google ignora (y penaliza) las reseñas propias en LocalBusiness.

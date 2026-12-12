@@ -38,10 +38,13 @@ export function syncThemeToggles(): void {
   }
 }
 
-/** Conecta los botones sol/luna de la página. */
+/** Conecta los botones sol/luna de la página (una vez por botón). */
 export function initThemeToggles(): void {
   syncThemeToggles();
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]')) {
+    // Idempotente: un segundo init no debe conectar el clic dos veces (se anularía).
+    if (b.dataset['themeBound']) continue;
+    b.dataset['themeBound'] = '1';
     b.addEventListener('click', () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
   }
 }

@@ -8,6 +8,7 @@ import { imageUrl } from '../../lib/media';
 import { placeBannerSvg } from '../../lib/place-banner';
 import { lngLat } from '../../lib/geo';
 import { cache } from '../../lib/http';
+import { formatOpeningHours } from '../../lib/opening-hours';
 
 export const prerender = false;
 
@@ -62,6 +63,11 @@ const crumbs = [
   { name: place.name, url },
 ];
 
+// Horario OSM en español natural; si no se sabe traducir, se muestra tal cual.
+const hours = formatOpeningHours(place.opening_hours);
+// Vuelta al mapa sin historial (entrada desde Google, WhatsApp…): centra y abre este sitio.
+const mapHref = `/?sitio=${encodeURIComponent(place.slug)}`;
+
 Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 ---
 <BaseLayout
@@ -74,6 +80,11 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
   jsonLd={[placeJsonLd({ place, category, parent, municipality, url, image: coverUrl }), breadcrumbJsonLd(crumbs)]}
 >
   <main class="mx-auto max-w-3xl px-4 py-6">
+    {/* Si se llegó desde el mapa en esta pestaña, vuelve atrás (conserva zoom y filtros); si no, sigue el enlace. */}
+    <a href={mapHref} data-back-to-map
+      class="mb-3 inline-flex items-center gap-1.5 rounded-full border border-sumi/15 px-3 py-1 text-sm text-sumi/80 transition-colors hover:border-sumi/35 hover:text-sumi focus-visible:outline-2">
+      <span aria-hidden="true">←</span> Volver al mapa
+    </a>
     <nav aria-label="Migas de pan" class="mb-4 text-xs text-nezumi">
       <ol class="flex flex-wrap gap-1">
         {crumbs.slice(0, -1).map((c) => (
@@ -120,14 +131,29 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
         {(place.address_street || municipality) && (
           <div><dt class="font-medium">Dirección</dt><dd>{[place.address_street, place.address_postcode, municipality?.name, province?.name].filter(Boolean).join(', ')}</dd></div>
         )}
-        {place.opening_hours && <div><dt class="font-medium">Horario</dt><dd class="font-mono text-xs">{place.opening_hours}</dd></div>}
+        {place.opening_hours && (
+          <div>
+            <dt class="font-medium">Horario</dt>
+            <dd>
+              {hours ? (
+                <ul class="space-y-0.5 tabular-nums">
+                  {hours.map((h) => (
+                    <li class="flex flex-wrap gap-x-3"><span class="min-w-24 text-nezumi">{h.days}</span><span>{h.hours}</span></li>
+                  ))}
+                </ul>
+              ) : (
+                <span class="break-words">{place.opening_hours}</span>
+              )}
+            </dd>
+          </div>
+        )}
         {place.phone && <div><dt class="font-medium">Teléfono</dt><dd><a class="text-ai underline" href={`tel:${place.phone.replace(/\s/g, '')}`}>{place.phone}</a></dd></div>}
         {place.website && <div><dt class="font-medium">Web</dt><dd><a class="break-all text-ai underline" href={place.website} rel="noopener nofollow">{new URL(place.website).hostname}</a></dd></div>}
         {place.price_level && <div><dt class="font-medium">Precio</dt><dd>{'€'.repeat(place.price_level)}</dd></div>}
       </dl>
       {coords && (
         <div class="space-y-2 text-sm">
-          <a class="block rounded-full bg-sumi px-4 py-2 text-center text-paper" href={`/?categoria=${category.slug}#${coords[1].toFixed(5)},${coords[0].toFixed(5)}`}>Ver en el mapa</a>
+          <a class="block rounded-full bg-sumi px-4 py-2 text-center text-paper" href={`/?categoria=${category.slug}&sitio=${encodeURIComponent(place.slug)}`}>Ver en el mapa</a>
           <a class="block rounded-full border border-sumi/20 px-4 py-2 text-center" href={`https://www.openstreetmap.org/directions?to=${coords[1]},${coords[0]}`} rel="noopener">Cómo llegar</a>
         </div>
       )}
@@ -149,3 +175,26 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
     )}
   </main>
 </BaseLayout>
+
+<script>
+  // «← Volver al mapa»: si la página anterior de esta pestaña es el mapa de NipoMapa,
+  // history.back() lo recupera tal cual (zoom, filtros, ficha abierta). Si se entró
+  // directo (Google, WhatsApp, otra ficha, /sugerir…), el enlace lleva a /?sitio=<slug>.
+  const cameFromMap = (): boolean => {
+    if (!document.referrer || history.length < 2) return false;
+    try {
+      const ref = new URL(document.referrer);
+      return ref.origin === location.origin && ref.pathname === '/';
+    } catch {
+      return false;
+    }
+  };
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-back-to-map]')) {
+    link.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (!cameFromMap()) return;
+      e.preventDefault();
+      history.back();
+    });
+  }
+</script>
