@@ -219,6 +219,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         container: el,
         categories: config.categories,
         onSelect: showQuick,
+        onBackgroundClick: () => quick?.close(),
         initialFilter: config.initialFilter,
         places,
         onError: showMapError,

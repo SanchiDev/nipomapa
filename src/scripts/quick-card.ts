@@ -4,7 +4,7 @@
  * cabecera SVG de place-banner, que escapa todo texto variable.
  */
 import type { QuickPlace } from '../lib/types';
-import { cartoReactToPlace, cartoSay } from '../lib/carto-chan';
+import { cartoForgetPlace, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
 import { placeBannerSvg } from '../lib/place-banner';
 
 interface QuickCardElements {
@@ -162,11 +162,14 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
   }
 
   function hide(): void {
+    const wasOpen = root.hasAttribute('data-open');
     controller?.abort();
     root.removeAttribute('data-open');
     root.setAttribute('aria-hidden', 'true');
     root.setAttribute('inert', '');
     syncSheetHeight();
+    // Que Carto-chan no se quede comentando un sitio que ya no está a la vista.
+    if (wasOpen) cartoForgetPlace();
   }
 
   /**
@@ -208,7 +211,7 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
     else cartoReactToPlace(place.category.slug, place.category.root, place.name);
   }
 
-  close.addEventListener('click', hide);
+  close.addEventListener('click', () => hide());
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && root.hasAttribute('data-open')) hide();
   });

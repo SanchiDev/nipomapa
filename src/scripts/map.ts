@@ -12,6 +12,7 @@ import {
   type LngLatBoundsLike,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
+  type MapMouseEvent,
   setWorkerUrl,
 } from 'maplibre-gl';
 // MapLibre 6 calcula la URL de su web worker en tiempo de ejecución
@@ -72,6 +73,8 @@ export interface MapOptions {
   places: Promise<PlacesData>;
   /** Fallo tras crear el mapa (estilo, teselas base o datos): texto para mostrar al usuario. */
   onError: (message: string) => void;
+  /** Clic en una zona del mapa sin pin ni grupo (cierra la ficha rápida). */
+  onBackgroundClick?: () => void;
   /** El mapa terminó de cargar (oculta avisos previos como «tarda en cargar»). */
   onReady?: () => void;
 }
@@ -197,7 +200,7 @@ class RegionJumpControl implements IControl {
 
 setWorkerUrl(workerUrl);
 
-export async function createMap({ container, categories, onSelect, initialFilter, places, onError, onReady }: MapOptions) {
+export async function createMap({ container, categories, onSelect, initialFilter, places, onError, onReady, onBackgroundClick }: MapOptions) {
   if (!hasWebGL2()) {
     throw new MapLoadError(
       'Tu navegador no permite dibujar el mapa (WebGL2 no disponible o desactivado). Actualiza el navegador o prueba con otro.',
@@ -490,6 +493,20 @@ export async function createMap({ container, categories, onSelect, initialFilter
       const coords = feature.geometry.coordinates as [number, number];
       map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 14) });
       onSelect(slug, feature.properties?.['m'] as string | undefined, coords);
+    });
+
+    // Clic en el mapa vacío (no en un pin, grupo o rótulo, con unos píxeles de margen): avisa para cerrar la ficha.
+    map.on('click', (e: MapMouseEvent) => {
+      if (!onBackgroundClick) return;
+      const { x, y } = e.point;
+      const hits = map.queryRenderedFeatures(
+        [
+          [x - 4, y - 4],
+          [x + 4, y + 4],
+        ],
+        { layers: ['clusters', 'cluster-count', 'places', 'places-label'] },
+      );
+      if (hits.length === 0) onBackgroundClick();
     });
 
     for (const layer of ['clusters', 'places']) {

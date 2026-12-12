@@ -37,6 +37,20 @@ export function cartoTip(tip: CartoTip): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));
 }
 
+/** Comentario sobre el sitio abierto en la ficha rápida (se olvida al cerrarla). */
+function cartoPlaceTip(tip: CartoTip): void {
+  document.dispatchEvent(new CustomEvent<CartoTip>('carto:place', { detail: tip }));
+}
+
+/**
+ * Se cerró la ficha rápida: si Carto-chan sigue comentando ese sitio, vuelve a
+ * su estado por defecto con otra frase (alegre o neutral) de la baraja general.
+ * Si entretanto dijo otra cosa (p. ej. «sin resultados»), no la pisa.
+ */
+export function cartoForgetPlace(): void {
+  document.dispatchEvent(new CustomEvent('carto:place-closed'));
+}
+
 /*
  * Barajas de reacciones al abrir un sitio, una por tipo (restaurante, matcha…):
  * reacciones de PLACE_REACTIONS + el consejo de la subcategoría, sin repetir
@@ -70,14 +84,14 @@ export function cartoReactToPlace(categorySlug: string, rootSlug: string, name =
   const tip = nextPlaceTip(categorySlug, rootSlug);
   if (!tip) return;
   const text = name ? tip.text.replaceAll('{nombre}', name) : tip.text.replaceAll(' en {nombre}', '').replaceAll('{nombre}', 'este sitio');
-  cartoTip({ pose: tip.pose, text });
+  cartoPlaceTip({ pose: tip.pose, text });
 }
 
 /** Presentación de un sitio elegido con «¡Sorpréndeme!» (pose pointing). */
 export function cartoPresent(name: string, categorySlug: string, rootSlug: string): void {
   const intro = SURPRISE_MESSAGES[Math.floor(Math.random() * SURPRISE_MESSAGES.length)] ?? '¡{nombre}!';
   const extra = (PLACE_MESSAGES[categorySlug] ?? PLACE_MESSAGES[rootSlug])?.text;
-  cartoTip({ pose: 'pointing', text: [intro.replace('{nombre}', name), extra].filter(Boolean).join(' ') });
+  cartoPlaceTip({ pose: 'pointing', text: [intro.replace('{nombre}', name), extra].filter(Boolean).join(' ') });
 }
 
 /** Lo emite el botón «¡Sorpréndeme!»; la página del mapa elige el sitio. */

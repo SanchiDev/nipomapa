@@ -137,6 +137,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   /** Avisos de «sin resultados»: se repiten cada vez y se retiran al haber resultados. */
   const EMPTY_CONTEXTS = new Set<CartoContext>(['search:empty', 'map:empty']);
   let current: CartoTip | undefined;
+  /** ¿Lo que dice ahora es un comentario sobre el sitio abierto en la ficha rápida? */
+  let aboutPlace = false;
 
   const srcsetOf = (p: CartoPose): string => [96, 192, 288, 384].map((w) => `/carto-chan/web/${p}-${w}.webp?v=2 ${w}w`).join(', ');
 
@@ -158,9 +160,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     if (!open) setPose('neutral');
   }
 
-  function show(tip: CartoTip): void {
+  function show(tip: CartoTip, place = false): void {
     if (localStorage.getItem(STORAGE_KEY) === 'muted') return;
     current = tip;
+    aboutPlace = place;
     setPose(tip.pose);
     if (text) text.textContent = tip.text;
     setOpen(true);
@@ -232,7 +235,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       if (seen.has(context)) return;
       seen.add(context);
     }
-    show(tip);
+    show(tip, context.startsWith('place:'));
   }
 
   /** ¿El bocadillo muestra ahora un aviso de «sin resultados»? */
@@ -264,6 +267,19 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     document.addEventListener('carto:tip', (e) => {
       stopRotation();
       show((e as CustomEvent<CartoTip>).detail);
+    });
+    // Comentarios sobre el sitio de la ficha rápida (reacción o «¡Sorpréndeme!»).
+    document.addEventListener('carto:place', (e) => {
+      stopRotation();
+      show((e as CustomEvent<CartoTip>).detail, true);
+    });
+    // Se cerró la ficha: si sigue hablando de ese sitio, vuelve a su estado por defecto
+    // con otra frase alegre o neutral de la baraja (bienvenida, consejo o curiosidad).
+    // Si después dijo otra cosa (p. ej. «sin resultados»), no la pisa.
+    document.addEventListener('carto:place-closed', () => {
+      if (!aboutPlace || !bubble || bubble.hidden) return;
+      rotations = 0;
+      showDeck(nextFromDeck((t) => t.pose === 'happy' || t.pose === 'neutral'));
     });
     // Bienvenida al cargar el mapa: una vez por visita, de WELCOME_MESSAGES.
     let welcomed = false;
