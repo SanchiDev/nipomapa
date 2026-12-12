@@ -132,6 +132,11 @@ const MIN_ZOOM = 5.3;
 const WIDE_ZOOM = 9;
 /** Duración del rebote elástico (ms). */
 const BOUNCE_MS = 450;
+/** Zoom a partir del cual ya no se agrupa: a nivel de barrio se ven los locales sueltos. */
+const CLUSTER_MAX_ZOOM = 14;
+/** Salto mínimo al pulsar un clúster y zoom máximo al que lleva ese salto. */
+const CLUSTER_MIN_STEP = 2.5;
+const CLUSTER_ZOOM_CAP = 16.5;
 
 /** easeOutBack suave: llega, se pasa un pelín y se asienta (efecto "bouncy"). */
 const easeOutBack = (t: number): number => {
@@ -429,8 +434,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
       type: 'geojson',
       data: initial,
       cluster: true,
-      clusterRadius: 48,
-      clusterMaxZoom: 14,
+      clusterRadius: 42,
+      clusterMaxZoom: CLUSTER_MAX_ZOOM,
       promoteId: 's',
     });
 
@@ -538,8 +543,18 @@ export async function createMap({ container, categories, onSelect, initialFilter
       const feature = e.features?.[0];
       const clusterId = feature?.properties?.['cluster_id'] as number | undefined;
       if (!feature || clusterId === undefined || feature.geometry.type !== 'Point') return;
-      const zoom = await map.getSource<GeoJSONSource>('places')?.getClusterExpansionZoom(clusterId);
-      map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom: zoom ?? map.getZoom() + 2 });
+      const source = map.getSource<GeoJSONSource>('places');
+      if (!source) return;
+      const current = map.getZoom();
+      let expansion = current + CLUSTER_MIN_STEP;
+      try {
+        expansion = await source.getClusterExpansionZoom(clusterId);
+      } catch {
+        // el clúster ya no existe (datos refiltrados mientras tanto): basta con el salto mínimo
+      }
+      // Al menos +2,5 niveles para que un clúster de barrio se abra de un clic, sin pasar de 16,5.
+      const zoom = Math.min(CLUSTER_ZOOM_CAP, Math.max(expansion, current + CLUSTER_MIN_STEP));
+      map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom });
     });
 
     // Pin resaltado de un cercano: abre su ficha (si 'places' ya lo tiene debajo, lo abre ese).
