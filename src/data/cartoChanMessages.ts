@@ -246,5 +246,11 @@ export const NEAR_ME_FOUND: CartoTip[] = [
 /** El más cercano está a más de NEAR_ME_FAR_M: sólo se encuadran los sitios. */
 export const NEAR_ME_FAR: CartoTip = { pose: 'thinking', text: 'Parece que estás lejos: tu sitio más cercano está a {distancia}. ¡Por si te pilla de camino!' };
 
-/** Permiso denegado, GPS sin señal o navegador sin geolocalización. */
+/** GPS sin señal, tiempo agotado o navegador sin geolocalización (el botón sigue disponible). */
 export const NEAR_ME_ERROR: CartoTip = { pose: 'thinking', text: 'No puedo ver tu ubicación; activa el GPS o usa el buscador arriba.' };
+
+/** Permiso bloqueado (PERMISSION_DENIED): el navegador ya no vuelve a preguntar. */
+export const NEAR_ME_DENIED: CartoTip = {
+  pose: 'thinking',
+  text: 'Tienes la ubicación bloqueada para esta web. Actívala en el icono del candado de tu navegador y vuelve a pulsar, o busca tu ciudad arriba.',
+};

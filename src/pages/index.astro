@@ -199,6 +199,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   } from '../lib/carto-chan';
   import { loadPlaces } from '../scripts/places';
   import {
+    NEAR_ME_DENIED,
     NEAR_ME_ERROR,
     NEAR_ME_FAR_M,
     NEAR_ME_LIMIT,
@@ -578,26 +579,49 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     // Los 3 sitios más cercanos a la ubicación real, sin límite de radio (en una ciudad
     // pequeña o en el campo también salen sus 3 más próximos). Si el más cercano está a
     // más de 100 km (p. ej. fuera de España), lo dice y sólo encuadra los sitios.
+    // Sin bandera de «en curso»: cada pulsación vuelve a llamar a getCurrentPosition (aunque
+    // el permiso esté bloqueado y falle al instante) y sólo cuenta la respuesta de la última.
+    let nearMeRequest = 0;
+    /** «Déjame ver dónde estás…» se ve al menos este rato: así cada pulsación se nota. */
+    const NEAR_ME_MIN_LOOKING_MS = 700;
     document.addEventListener(CARTO_NEAR_ME_EVENT, () => {
-      if (!('geolocation' in navigator)) return cartoTip(NEAR_ME_ERROR);
+      const request = ++nearMeRequest;
+      const startedAt = performance.now();
+      /** Responde cuando haya pasado el mínimo de «buscando», si sigue siendo la última pulsación. */
+      const reply = (fn: () => void): void => {
+        const wait = Math.max(0, NEAR_ME_MIN_LOOKING_MS - (performance.now() - startedAt));
+        setTimeout(() => {
+          // Otra pulsación más reciente o, entretanto, abrió un sitio: manda eso.
+          if (request !== nearMeRequest || quickRoot?.hasAttribute('data-open')) return;
+          fn();
+        }, wait);
+      };
       cartoTip(NEAR_ME_LOOKING);
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          // Si entretanto abrió un sitio, manda la ficha: no se le cambia el plan.
-          if (quickRoot?.hasAttribute('data-open')) return;
-          const user: [number, number] = [coords.longitude, coords.latitude];
-          const items = map.nearestTo(user, NEAR_ME_LIMIT);
-          if (items.length === 0) return cartoTip(SURPRISE_EMPTY);
-          const far = (items[0]?.meters ?? 0) > NEAR_ME_FAR_M;
-          cartoShowNearMe(items, far);
-          requestAnimationFrame(() => map.showNearMe(user, items, panels(), !far));
-        },
-        (err) => {
-          console.warn('[NipoMapa] Ubicación no disponible:', err.message);
-          if (!quickRoot?.hasAttribute('data-open')) cartoTip(NEAR_ME_ERROR);
-        },
-        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
-      );
+      if (!('geolocation' in navigator)) return reply(() => cartoTip(NEAR_ME_ERROR));
+      try {
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) =>
+            reply(() => {
+              const user: [number, number] = [coords.longitude, coords.latitude];
+              const items = map.nearestTo(user, NEAR_ME_LIMIT);
+              if (items.length === 0) return cartoTip(SURPRISE_EMPTY);
+              const far = (items[0]?.meters ?? 0) > NEAR_ME_FAR_M;
+              cartoShowNearMe(items, far);
+              requestAnimationFrame(() => map.showNearMe(user, items, panels(), !far));
+            }),
+          (err) => {
+            console.warn(`[NipoMapa] Ubicación no disponible (código ${err.code}):`, err.message);
+            // 1 = PERMISSION_DENIED (bloqueada: el navegador ya no pregunta);
+            // 2 = POSITION_UNAVAILABLE y 3 = TIMEOUT: se puede reintentar sin más.
+            reply(() => cartoTip(err.code === 1 ? NEAR_ME_DENIED : NEAR_ME_ERROR));
+          },
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+        );
+      } catch (err) {
+        // Algún navegador lanza en vez de llamar al callback (p. ej. política de permisos).
+        console.warn('[NipoMapa] Geolocalización no disponible:', err);
+        reply(() => cartoTip(NEAR_ME_DENIED));
+      }
     });
   }
 </script>

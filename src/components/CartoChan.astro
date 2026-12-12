@@ -332,8 +332,16 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     clearNearby();
     updateActions();
     setPose(tip.pose);
+    // Si repite la misma frase con el bocadillo abierto (p. ej. otro intento de ubicación
+    // fallido), el bocadillo vuelve a entrar con su animación: el clic se nota.
+    const repeated = !!bubble && !bubble.hidden && text?.textContent === tip.text;
     if (text) text.textContent = tip.text;
     setOpen(true);
+    if (repeated && bubble) {
+      bubble.style.animation = 'none';
+      void bubble.offsetWidth;
+      bubble.style.animation = '';
+    }
   }
 
   /*
