@@ -10,9 +10,10 @@
     "preview": "astro preview",
     "check": "astro check",
     "deploy": "npm run build && wrangler deploy",
-    "import:osm": "node --experimental-strip-types scripts/import-osm.ts",
+    "import:osm": "node --env-file-if-exists=.env --env-file-if-exists=.dev.vars --experimental-strip-types scripts/import-osm.ts",
     "import:referencias": "node --experimental-strip-types scripts/import-referencias.ts",
-    "carto:webp": "node scripts/carto-chan-webp.mjs"
+    "carto:webp": "node scripts/carto-chan-webp.mjs",
+    "test:osm": "node --experimental-strip-types --test scripts/lib/osm-rules.test.ts scripts/lib/dedupe.test.ts"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.11",

@@ -75,8 +75,9 @@ OpenStreetMap (Overpass) ──► scripts de importación (Node) ──► Supa
                        deduplicación + clasificación          /admin y /sugerir
 ```
 
-- **`npm run import:osm`** consulta Overpass para toda España (restaurantes japoneses, tiendas de anime y manga, dojos, jardines japoneses…), clasifica cada elemento en una subcategoría y lo publica como «sin verificar» hasta que se revisa.
-  - **Deduplicación:** antes de crear un lugar busca, con PostGIS, uno ya publicado a menos de 60 m con el mismo nombre (normalizado sin tildes ni signos). Si existe, solo le enlaza la fuente OSM, sin crear un duplicado.
+- **`npm run import:osm`** consulta Overpass para toda España (restaurantes japoneses, ramen, sushi, takoyaki, tiendas de anime y manga, konbinis, dojos de judo, karate, aikido o kendo, jardines japoneses…), descarta falsos positivos (polideportivos con `sport=judo`, bazares con «Japón» en el nombre…), clasifica cada elemento en una subcategoría y deja los sitios nuevos **pendientes de revisión** en `/admin/pendientes`: nada se publica solo. Reglas en `scripts/lib/osm-rules.ts` (pruebas: `npm run test:osm`).
+  - **Deduplicación:** primero por `osm_id` (`place_sources`); si no, busca un lugar en cualquier estado a **menos de 50 m** con un nombre equivalente: igual tras quitar tildes y palabras genéricas («Restaurante», «Bar», «Club»…), contenido en el otro (≥ 4 letras) o con similitud de trigramas ≥ 0,5. Si existe, solo le enlaza la fuente OSM, sin crear un duplicado.
+  - **Sincronización mensual:** `.github/workflows/sync-osm.yml` lo ejecuta el día 1 de cada mes con `--solo-nuevos` (inserta pendientes, no toca lo ya importado) y se puede lanzar a mano desde *Actions* en modo simulación. Necesita los secretos `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`.
   - **Respeto a la edición manual:** al reimportar solo se actualizan los campos que no se han bloqueado desde `/admin`.
   - **Trazabilidad:** cada lugar guarda su procedencia y licencia en `place_sources`. Si la etiqueta OSM incluye el identificador de **Wikidata**, se conserva y se enlaza desde el JSON-LD de la ficha.
   - Admite `--dry-run` para revisar los cambios antes de escribir.
@@ -108,7 +109,7 @@ Para usar la subida de fotos en local hace falta `npx wrangler login`, porque el
 **Datos iniciales** (se ejecutan en Node, nunca en el Worker):
 
 ```sh
-SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:osm -- --dry-run   # revisar
+SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:osm -- --dry-run   # revisar (sin claves: solo cuenta Overpass)
 SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:osm
 SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:referencias
 ```
@@ -140,7 +141,8 @@ npm run deploy   # = npm run build && wrangler deploy
 | `npm run build` | Compila y verifica el resultado |
 | `npm run check` | Comprobación de tipos (`astro check`), debe quedar a 0 |
 | `npm run deploy` | Compila y despliega en Cloudflare Workers |
-| `npm run import:osm` | Importa y deduplica lugares desde OpenStreetMap |
+| `npm run import:osm` | Importa y deduplica lugares desde OpenStreetMap (nuevos como pendientes) |
+| `npm run test:osm` | Pruebas de las reglas de importación y deduplicación |
 | `npm run import:referencias` | Da de alta los espacios culturales de referencia |
 
 ## Licencia

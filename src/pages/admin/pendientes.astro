@@ -1,0 +1,132 @@
+---
+/**
+ * Cola de revisión de los lugares en estado 'pending' (hallazgos de la sincronización
+ * mensual con OSM). Publicar = 'published'; descartar = 'archived' (la fuente OSM queda
+ * enlazada, así que el sitio no vuelve a entrar en la siguiente pasada).
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { loadCategories } from '../../lib/categories';
+import { lngLat } from '../../lib/geo';
+import type { Place } from '../../lib/types';
+
+export const prerender = false;
+
+const PAGE_SIZE = 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Etiquetas OSM que ayudan a decidir de un vistazo. */
+const SHOWN_TAGS = ['amenity', 'shop', 'leisure', 'cuisine', 'sport', 'garden:type', 'origin', 'books', 'website', 'opening_hours'];
+
+const db = Astro.locals.db!;
+const tree = await loadCategories(db);
+const params = Astro.url.searchParams;
+const cat = Number(params.get('categoria')) || null;
+
+let message: string | null = null;
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  // Botón de una fila («publish:<id>») o acción sobre los marcados.
+  const [rowAction, rowId] = String(f.get('row') ?? '').split(':');
+  const action = rowAction || String(f.get('action') ?? '');
+  const ids = (rowId ? [rowId] : f.getAll('id').map(String)).filter((id) => UUID.test(id)).slice(0, PAGE_SIZE);
+  const status = action === 'publish' ? 'published' : action === 'discard' ? 'archived' : null;
+  if (status && ids.length > 0) {
+    const { data, error } = await db.from('places').update({ status }).in('id', ids).eq('status', 'pending').select('id');
+    const n = data?.length ?? 0;
+    message = error ? `Error: ${error.message}` : `${n} ${n === 1 ? 'lugar' : 'lugares'} ${status === 'published' ? 'publicado' : 'descartado'}${n === 1 ? '' : 's'}.`;
+  } else {
+    message = 'No has marcado ningún lugar.';
+  }
+}
+
+type Row = Pick<Place, 'id' | 'slug' | 'name' | 'primary_category_id' | 'address_street' | 'location'> & {
+  place_sources: { source: string; external_id: string; source_url: string | null; raw: Record<string, string> | null }[];
+};
+let query = db
+  .from('places')
+  .select('id,slug,name,primary_category_id,address_street,location,place_sources(source,external_id,source_url,raw)', { count: 'exact' })
+  .eq('status', 'pending')
+  .order('primary_category_id')
+  .order('name')
+  .limit(PAGE_SIZE);
+if (cat) query = query.eq('primary_category_id', cat);
+const { data, count, error } = await query.overrideTypes<Row[], { merge: false }>();
+const rows = data ?? [];
+
+const { data: perCat } = await db.from('places').select('primary_category_id').eq('status', 'pending').limit(5000);
+const counts = new Map<number, number>();
+for (const r of (perCat ?? []) as { primary_category_id: number }[]) counts.set(r.primary_category_id, (counts.get(r.primary_category_id) ?? 0) + 1);
+
+const catName = (id: number) => tree.byId.get(id)?.name_es ?? '—';
+const osmOf = (r: Row) => r.place_sources.find((s) => s.source === 'osm');
+---
+<AdminLayout title={`Pendientes de revisión (${(count ?? 0).toLocaleString('es-ES')})`}>
+  <p class="mb-4 max-w-3xl text-sm text-nezumi">
+    Hallazgos de la sincronización con OpenStreetMap. No se ven en el mapa hasta que los publicas. «Descartar» los archiva:
+    no vuelven a entrar en la siguiente sincronización.
+  </p>
+  {message && <p class="mb-4 rounded bg-matcha/10 p-2 text-sm text-matcha" role="status">{message}</p>}
+  {error && <p class="mb-4 text-beni">{error.message}</p>}
+
+  <form class="mb-4 flex flex-wrap items-center gap-2 text-sm">
+    <select name="categoria" class="rounded border border-sumi/20 bg-paper px-2 py-1.5">
+      <option value="">Todas las subcategorías</option>
+      {tree.all.filter((c) => counts.has(c.id)).map((c) => (
+        <option value={c.id} selected={cat === c.id}>{c.name_es} ({counts.get(c.id)})</option>
+      ))}
+    </select>
+    <button class="rounded bg-sumi px-3 py-1.5 text-paper">Filtrar</button>
+  </form>
+
+  {rows.length === 0 ? (
+    <p class="text-nezumi">No hay nada pendiente. 🎌</p>
+  ) : (
+    <form method="post">
+      <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <label class="flex items-center gap-2"><input type="checkbox" id="todos" /> Marcar todos</label>
+        <button name="action" value="publish" class="rounded-full bg-matcha px-3 py-1 text-paper">Publicar marcados</button>
+        <button name="action" value="discard" class="rounded-full border border-sumi/30 px-3 py-1">Descartar marcados</button>
+        {(count ?? 0) > rows.length && <span class="text-nezumi">Mostrando {rows.length} de {(count ?? 0).toLocaleString('es-ES')}</span>}
+      </div>
+      <table class="w-full overflow-hidden rounded-xl bg-paper text-sm shadow-sm">
+        <thead class="bg-sumi/5 text-left">
+          <tr><th class="w-8 p-2"></th><th class="p-2">Nombre</th><th class="p-2">Subcategoría</th><th class="p-2">Etiquetas OSM</th><th class="p-2"></th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const osm = osmOf(r);
+            const ll = lngLat(r.location);
+            const tags = SHOWN_TAGS.filter((k) => osm?.raw?.[k]).map((k) => `${k}=${osm?.raw?.[k]}`);
+            return (
+              <tr class="border-t border-sumi/5 align-top">
+                <td class="p-2"><input type="checkbox" name="id" value={r.id} class="sel" aria-label={`Marcar ${r.name}`} /></td>
+                <td class="p-2">
+                  <a class="text-ai underline" href={`/admin/lugares/${r.id}`}>{r.name}</a>
+                  {r.address_street && <span class="block text-xs text-nezumi">{r.address_street}</span>}
+                </td>
+                <td class="p-2">{catName(r.primary_category_id)}</td>
+                <td class="p-2 text-xs text-nezumi">
+                  {tags.join(' · ')}
+                  <span class="mt-1 block">
+                    {osm?.source_url && <a class="underline" href={osm.source_url} target="_blank" rel="noopener">{osm.external_id} ↗</a>}
+                    {ll && <> · <a class="underline" href={`https://www.openstreetmap.org/?mlat=${ll[1]}&mlon=${ll[0]}#map=19/${ll[1]}/${ll[0]}`} target="_blank" rel="noopener">mapa ↗</a></>}
+                  </span>
+                </td>
+                <td class="whitespace-nowrap p-2 text-right">
+                  <button name="row" value={`publish:${r.id}`} class="rounded-full border border-matcha px-3 py-1 text-matcha">Publicar</button>
+                  <button name="row" value={`discard:${r.id}`} class="rounded-full border border-sumi/30 px-3 py-1">Descartar</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </form>
+  )}
+</AdminLayout>
+
+<script>
+  const all = document.querySelector<HTMLInputElement>('#todos');
+  all?.addEventListener('change', () => {
+    for (const box of document.querySelectorAll<HTMLInputElement>('input.sel')) box.checked = all.checked;
+  });
+</script>

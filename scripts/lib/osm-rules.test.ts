@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { admit, categoryFor } from './osm-rules.ts';
+
+test('categorías de las etiquetas nuevas', () => {
+  assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'takoyaki', name: 'Tako' }), 'restaurantes-japoneses');
+  assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'udon', name: 'X' }), 'ramen');
+  assert.equal(categoryFor({ amenity: 'restaurant', name: 'Ramen Kagura' }), 'ramen');
+  assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'japanese', name: 'Izakaya Tora' }), 'izakayas');
+  assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'sushi', name: 'Kyoto' }), 'sushi');
+  assert.equal(categoryFor({ leisure: 'park', 'garden:type': 'japanese', name: 'Parque' }), 'jardines-japoneses');
+  assert.equal(categoryFor({ tourism: 'attraction', 'garden:type': 'japanese', name: 'Jardín' }), 'jardines-japoneses');
+  assert.equal(categoryFor({ shop: 'gift', name: 'Otaku Store' }), 'manga-anime');
+  assert.equal(categoryFor({ shop: 'books', name: 'Librería Manga Zone' }), 'manga-anime');
+  assert.equal(categoryFor({ shop: 'books', name: 'Librería Japón' }), 'librerias');
+  assert.equal(categoryFor({ shop: 'gift', name: 'Bonsai Sakura' }), 'ceramica-papeleria');
+  assert.equal(categoryFor({ shop: 'convenience', name: 'Konbini Tokio' }), 'supermercados-asiaticos');
+  assert.equal(categoryFor({ shop: 'tea', name: 'Matcha House' }), 'cafeterias-matcha');
+  assert.equal(categoryFor({ sport: 'karate', leisure: 'sports_centre', name: 'Dojo' }), 'artes-marciales');
+});
+
+test('admisión: dojos sí, polideportivos no', () => {
+  assert.equal(admit({ sport: 'judo', leisure: 'sports_centre', name: 'Club Deportivo Los Pinos' }), null);
+  assert.equal(admit({ sport: 'judo;karate', name: 'Gimnasio Central' }), null);
+  assert.equal(admit({ sport: 'karate', leisure: 'dojo', name: 'Escuela X' }), null);
+  assert.equal(admit({ sport: 'judo;basketball;swimming', leisure: 'sports_centre', name: 'Polideportivo Municipal' }), 'polideportivo multideporte');
+  assert.equal(admit({ sport: 'judo;fitness', leisure: 'sports_centre', name: 'Dojo Shotokan Fitness' }), null);
+  assert.equal(admit({ sport: 'judo;fitness', leisure: 'sports_centre', name: 'Club Karate Vallecas' }), null);
+  assert.equal(admit({ sport: 'judo;fitness', leisure: 'sports_centre', name: 'Vulkan Gym' }), 'polideportivo multideporte');
+  assert.match(admit({ sport: 'judo', leisure: 'pitch', name: 'Pista' }) ?? '', /instalación/);
+  assert.match(admit({ sport: 'karate', amenity: 'school', name: 'CEIP' }) ?? '', /instalación/);
+  assert.equal(admit({ sport: 'jujitsu', name: 'Gracie Barra Madrid' }), 'jiu-jitsu brasileño');
+  assert.equal(admit({ sport: 'jujitsu', name: 'Club Jujitsu Tradicional' }), null);
+});
+
+test('admisión: bazares con «Japón» fuera', () => {
+  assert.equal(admit({ shop: 'supermarket', name: 'Bazar Japón' }), 'bazar con nombre «japonés»');
+  assert.equal(admit({ shop: 'convenience', name: 'Konbini Tokio' }), null);
+  assert.equal(admit({ shop: 'supermarket', origin: 'asian', name: 'Bazar Asia' }), null);
+  assert.equal(admit({ amenity: 'restaurant', cuisine: 'japanese' }), 'sin nombre');
+});

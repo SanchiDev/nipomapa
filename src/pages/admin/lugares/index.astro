@@ -19,7 +19,7 @@ let query = db
   .order('updated_at', { ascending: false })
   .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
 if (q) query = query.ilike('name', `%${q.replace(/[%_]/g, '')}%`);
-if (estado === 'draft' || estado === 'published' || estado === 'archived') query = query.eq('status', estado);
+if (estado === 'draft' || estado === 'pending' || estado === 'published' || estado === 'archived') query = query.eq('status', estado);
 if (verificado) query = query.eq('is_verified', true);
 const { data, count, error } = await query.overrideTypes<Row[], { merge: false }>();
 const rows = data ?? [];
@@ -37,6 +37,7 @@ const pageHref = (n: number) => {
       <select name="estado" class="rounded border border-sumi/20 bg-paper px-2 py-1.5 text-sm">
         <option value="">Todos</option>
         <option value="published" selected={estado === 'published'}>Publicados</option>
+        <option value="pending" selected={estado === 'pending'}>Pendientes de revisión</option>
         <option value="draft" selected={estado === 'draft'}>Borradores</option>
         <option value="archived" selected={estado === 'archived'}>Archivados</option>
       </select>

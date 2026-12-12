@@ -3,7 +3,7 @@
  * Fase 0: sustituir por los generados con `supabase gen types typescript`
  * y derivar estos alias de `Database['public']['Tables'][...]['Row']`.
  */
-export type PublishStatus = 'draft' | 'published' | 'archived';
+export type PublishStatus = 'draft' | 'pending' | 'published' | 'archived';
 export type PlaceOperational = 'open' | 'temporarily_closed' | 'permanently_closed';
 export type FeaturedType = 'editorial' | 'sponsored';
 export type SuggestionKind = 'new_place' | 'edit_place' | 'report_closed' | 'new_event' | 'edit_event' | 'other';

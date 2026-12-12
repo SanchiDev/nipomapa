@@ -44,7 +44,7 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
         const res = await fetch(mirror, {
           method: 'POST',
           body: new URLSearchParams({ data: query }),
-          headers: { 'User-Agent': 'NipoMapa-importer/0.1' },
+          headers: { 'User-Agent': 'NipoMapa-importer/0.2 (+https://nipomapa.es)' },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         if (res.ok) {

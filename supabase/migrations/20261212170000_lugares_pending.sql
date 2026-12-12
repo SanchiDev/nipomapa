@@ -1,0 +1,14 @@
+-- =============================================================================
+-- NipoMapa · Estado «pending» para lugares
+-- -----------------------------------------------------------------------------
+-- Los hallazgos de la sincronización mensual con OSM (scripts/import-osm.ts,
+-- .github/workflows/sync-osm.yml) entran como 'pending': no se ven en el mapa ni
+-- en las fichas (todo lo público filtra status = 'published') hasta que se
+-- publican desde /admin/pendientes. Descartar = 'archived' (la fuente OSM queda
+-- enlazada, así que no vuelve a entrar en la siguiente pasada).
+--
+-- Va sola en su archivo: un valor nuevo de enum no puede usarse en la misma
+-- transacción en la que se crea. Aplicar ANTES de 20261212171000.
+-- Idempotente.
+-- =============================================================================
+alter type public.publish_status add value if not exists 'pending' before 'published';

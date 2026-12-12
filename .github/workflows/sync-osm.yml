@@ -1,0 +1,66 @@
+# Sincronización mensual con OpenStreetMap.
+# Busca en Overpass sitios nuevos de toda España y los deja en Supabase con
+# status = 'pending' para revisarlos en /admin/pendientes. Nunca publica nada ni
+# modifica los lugares ya importados (--solo-nuevos).
+#
+# Secretos del repositorio (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL               https://<proyecto>.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY  clave service_role (Supabase → Project Settings → API)
+# Opcional, como variable (no secreto): OVERPASS_URL para forzar un servidor Overpass.
+name: Sincronizar OSM
+
+on:
+  schedule:
+    - cron: '17 4 1 * *' # día 1 de cada mes, 04:17 UTC (fuera de la hora punta de Overpass)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Simulación: sólo contar, sin escribir en Supabase'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-osm
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      OVERPASS_URL: ${{ vars.OVERPASS_URL }}
+      # El cron siempre escribe; a mano, simulación salvo que se desmarque.
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:osm
+
+      - name: Comprobar secretos
+        if: env.DRY_RUN == ''
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Faltan los secretos SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY del repositorio."
+            exit 1
+          fi
+
+      - name: Buscar novedades en OSM
+        run: npm run import:osm -- --solo-nuevos --json=sync-osm.json $DRY_RUN
+
+      - name: Guardar informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-osm-${{ github.run_number }}
+          path: sync-osm.json
+          if-no-files-found: ignore
+          retention-days: 90
