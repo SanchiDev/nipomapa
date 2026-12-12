@@ -4,8 +4,9 @@
 
 # NipoMapa
 
-**El mapa de la cultura japonesa en España.**
-Restaurantes, cafeterías de matcha, tiendas de manga y anime, dojos, jardines, centros culturales, embajada y consulados en un solo mapa interactivo.
+***«Un pedacito de Japón en cada rincón de España.»***
+
+El mapa de la cultura japonesa en España: restaurantes, cafeterías de matcha, tiendas de manga y anime, dojos, jardines, centros culturales, embajada y consulados en un solo mapa interactivo.
 
 ### [🗾 nipomapa.es](https://nipomapa.es)
 

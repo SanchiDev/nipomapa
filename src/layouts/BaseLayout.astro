@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import Hanko from '../components/Hanko.astro';
+import { TAGLINE } from '../lib/seo';
 
 interface Props {
   title: string;
@@ -19,11 +20,12 @@ interface Props {
 const { title, description, canonicalPath, noindex = false, ogImage, ogImageAlt, jsonLd = [], fullBleed = false } = Astro.props;
 const site = Astro.site ?? new URL('https://nipomapa.es');
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, site).toString();
-const fullTitle = title === 'NipoMapa' ? title : `${title} · NipoMapa`;
+// La portada ya empieza por «NipoMapa» (con el lema); el resto de páginas lo llevan al final.
+const fullTitle = title.startsWith('NipoMapa') ? title : `${title} · NipoMapa`;
 // Tarjeta por defecto (sello 図 + Carto-chan); ?v= renueva la caché de WhatsApp/Facebook al cambiarla.
 const defaultOg = !ogImage;
-const image = ogImage ?? new URL('/og-image.png?v=1', site).toString();
-const imageAlt = ogImageAlt ?? 'NipoMapa: la cultura japonesa en España, en un mapa. Sello 図 y Carto-chan señalando un mapa.';
+const image = ogImage ?? new URL('/og-image.png?v=2', site).toString();
+const imageAlt = ogImageAlt ?? `NipoMapa: ${TAGLINE} Sello 図 y Carto-chan señalando un mapa.`;
 // Evita romper el <script> si algún texto contiene "</script>".
 const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g, '\\u003c');
 ---

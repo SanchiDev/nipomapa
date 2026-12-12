@@ -67,6 +67,9 @@ export function breadcrumbJsonLd(items: { name: string; url: string }[]): Record
   };
 }
 
+/** Lema principal de NipoMapa. */
+export const TAGLINE = 'Un pedacito de Japón en cada rincón de España.';
+
 export function websiteJsonLd(site: string): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
@@ -74,7 +77,7 @@ export function websiteJsonLd(site: string): Record<string, unknown> {
     name: SITE_NAME,
     url: site,
     inLanguage: 'es-ES',
-    description: 'Mapa y directorio de la cultura japonesa en España.',
+    description: `${TAGLINE} Mapa y directorio de la cultura japonesa en España.`,
   };
 }
 

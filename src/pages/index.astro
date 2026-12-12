@@ -4,7 +4,7 @@ import CartoChan from '../components/CartoChan.astro';
 import Hanko from '../components/Hanko.astro';
 import { publicClient } from '../lib/supabase';
 import { loadCategories } from '../lib/categories';
-import { websiteJsonLd } from '../lib/seo';
+import { TAGLINE, websiteJsonLd } from '../lib/seo';
 import { cache } from '../lib/http';
 import type { MapCategory } from '../scripts/map';
 // CSS de MapLibre en el <head> de la página (no sólo al cargar el JS del mapa).
@@ -27,14 +27,14 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 ---
 <BaseLayout
-  title="NipoMapa"
-  description="Mapa de la cultura japonesa en España: restaurantes, ramen, matcha, tiendas de manga y anime, supermercados asiáticos, jardines, museos y consulados."
+  title={`NipoMapa · ${TAGLINE}`}
+  description={`${TAGLINE} Mapa de restaurantes japoneses, ramen, matcha, tiendas de manga y anime, dojos, jardines y consulados.`}
   canonicalPath="/"
   jsonLd={[websiteJsonLd(site)]}
   fullBleed
 >
   <main class="relative h-[100vh] w-full supports-[height:100dvh]:h-dvh">
-    <h1 class="sr-only">NipoMapa: mapa de la cultura japonesa en España</h1>
+    <h1 class="sr-only">NipoMapa: {TAGLINE}</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
     <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
