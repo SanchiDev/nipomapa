@@ -24,7 +24,7 @@ import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
-import { cartoEdgeEnter, cartoEdgeLeave, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
+import { cartoEdgeEnter, cartoEdgeLeave, cartoQuickOpen, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
 import { provinceNamesOf } from '../lib/provinces';
 
@@ -351,18 +351,21 @@ export async function createMap({ container, categories, onSelect, initialFilter
   };
 
   // Easter egg del borde, en tiempo real: «fuera de España» = el centro está fuera de
-  // las dos cajas fijas de SPAIN_BOXES (Península y Baleares, Canarias). Al salir,
-  // Carto-chan dice una frase del borde; al volver a entrar en cualquiera de ellas,
-  // recupera su pose y su baraja habitual. Con la ficha rápida abierta no se dispara
-  // (lo filtra cartoEdgeEnter).
-  let outside = false;
+  // las dos cajas fijas de SPAIN_BOXES (Península y Baleares, Canarias). Solo un
+  // booleano, sin margen de tiempo ni contador: cada vez que sale (sin ficha rápida
+  // abierta), Carto-chan dice una frase del borde; al volver a cualquiera de las dos
+  // cajas recupera su pose y su baraja habitual, y queda lista para la próxima salida.
+  let estaFueraDeEspana = false;
   map.on('move', () => {
     const { lng, lat } = map.getCenter();
-    const now = !SPAIN_BOXES.some((b) => inBox(lng, lat, b));
-    if (now === outside) return;
-    outside = now;
-    if (now) cartoEdgeEnter();
-    else cartoEdgeLeave();
+    const fuera = !SPAIN_BOXES.some((b) => inBox(lng, lat, b));
+    if (fuera && !estaFueraDeEspana && !cartoQuickOpen()) {
+      estaFueraDeEspana = true;
+      cartoEdgeEnter();
+    } else if (!fuera && estaFueraDeEspana) {
+      estaFueraDeEspana = false;
+      cartoEdgeLeave();
+    }
   });
   map.on('moveend', (e) => {
     const { lng, lat } = map.getCenter();

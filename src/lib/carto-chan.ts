@@ -50,53 +50,34 @@ export function cartoTip(tip: CartoTip): void {
 
 /*
  * Easter egg del borde, en tiempo real: map.ts avisa cuando el centro del mapa sale
- * de España (cartoEdgeEnter) y cuando vuelve a entrar (cartoEdgeLeave). Al entrar, Carto-chan dice una frase de EDGE_MESSAGES; al salir,
- * si sigue diciéndola, vuelve a su baraja habitual. Nunca con la ficha rápida abierta,
- * ni silenciada con la ×, ni con la lista de cercanos a la vista (eso lo decide
- * CartoChan.astro), y como mucho un aviso cada EDGE_COOLDOWN_MS.
+ * de España (cartoEdgeEnter) y cuando vuelve a entrar (cartoEdgeLeave). Sin margen de
+ * tiempo ni límite de veces: cada salida es un aviso. Al entrar, Carto-chan dice una
+ * frase de EDGE_MESSAGES (sin repetir la anterior); al volver, si sigue diciéndola,
+ * recupera su baraja habitual. No con la ficha rápida abierta; tampoco silenciada con
+ * la × ni con la lista de cercanos a la vista (eso lo decide CartoChan.astro).
  */
 export const CARTO_EDGE_EVENT = 'carto:edge';
 export const CARTO_EDGE_LEAVE_EVENT = 'carto:edge-leave';
-/** Tiempo mínimo entre dos avisos del borde (evita la metralleta al rozarlo varias veces). */
-const EDGE_COOLDOWN_MS = 12000;
-let lastEdgeAt = -Infinity;
-let edgeQueue: CartoTip[] = [];
 let lastEdgeTip: CartoTip | undefined;
 
-/** El componente marca `shown` si llegó a mostrar el aviso. */
 export interface CartoEdgeDetail {
   tip: CartoTip;
-  shown: boolean;
 }
 
 /** ¿Está abierta la ficha rápida? */
-function quickOpen(): boolean {
+export function cartoQuickOpen(): boolean {
   if (openPlace) return true;
   const quick = document.getElementById('quick');
   return !!quick && !quick.hidden && quick.getAttribute('aria-hidden') !== 'true';
 }
 
-/** El usuario ha llevado el mapa al borde de España (transición fuera → borde). */
+/** El centro del mapa acaba de salir de España: frase aleatoria del borde. */
 export function cartoEdgeEnter(): void {
-  const now = Date.now();
-  if (now - lastEdgeAt < EDGE_COOLDOWN_MS || quickOpen()) return;
-  if (edgeQueue.length === 0) {
-    edgeQueue = [...EDGE_MESSAGES];
-    for (let i = edgeQueue.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [edgeQueue[i], edgeQueue[j]] = [edgeQueue[j] as CartoTip, edgeQueue[i] as CartoTip];
-    }
-    if (edgeQueue.length > 1 && edgeQueue[edgeQueue.length - 1] === lastEdgeTip) edgeQueue.unshift(edgeQueue.pop() as CartoTip);
-  }
-  const tip = edgeQueue[edgeQueue.length - 1];
+  const pool = EDGE_MESSAGES.filter((t) => t !== lastEdgeTip);
+  const tip = pool[Math.floor(Math.random() * pool.length)];
   if (!tip) return;
-  const detail: CartoEdgeDetail = { tip, shown: false };
-  document.dispatchEvent(new CustomEvent<CartoEdgeDetail>(CARTO_EDGE_EVENT, { detail }));
-  // Si no se mostró (silenciada, lista de cercanos…), ni gasta frase ni arranca el cooldown.
-  if (!detail.shown) return;
-  edgeQueue.pop();
   lastEdgeTip = tip;
-  lastEdgeAt = now;
+  document.dispatchEvent(new CustomEvent<CartoEdgeDetail>(CARTO_EDGE_EVENT, { detail: { tip } }));
 }
 
 /** El mapa vuelve a estar sobre España: Carto-chan suelta la frase del borde si la sigue diciendo. */
