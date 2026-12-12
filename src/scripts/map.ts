@@ -24,7 +24,7 @@ import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
-import { cartoEdge, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
+import { cartoEdgeEnter, cartoEdgeLeave, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
 import { provinceNamesOf } from '../lib/provinces';
 
@@ -130,6 +130,8 @@ type BoxName = keyof typeof CENTER_BOXES;
 const MIN_ZOOM = 5.3;
 /** A partir de este zoom se usa la caja amplia completa. */
 const WIDE_ZOOM = 9;
+/** Easter egg del borde: cuánto hay que volver hacia dentro (px) para darlo por terminado. */
+const EDGE_EXIT_PX = 24;
 /** Duración del rebote elástico (ms). */
 const BOUNCE_MS = 450;
 /** Zoom a partir del cual ya no se agrupa: a nivel de barrio se ven los locales sueltos. */
@@ -330,25 +332,43 @@ export async function createMap({ container, categories, onSelect, initialFilter
   // El propio rebote se marca con eventData ({ nmBounce: true }) para no re-evaluarlo
   // en bucle; si el usuario lo interrumpe, su moveend no lleva la marca y se comprueba.
   let lastBox: BoxName = 'peninsula';
-  // Arrastre del usuario desde el último moveend: si acaba en rebote, Carto-chan lo
-  // comenta (easter egg del borde). Los vuelos del código (clústers, «¡Sorpréndeme!»,
-  // Península/Canarias…) y el zoom con rueda o pellizco no cuentan.
-  let userDragged = false;
-  map.on('dragstart', () => {
-    userDragged = true;
-  });
   const checkBounds = (): void => {
     if (map.isMoving()) return; // otro movimiento en curso: se comprobará en su moveend
-    const dragged = userDragged;
-    userDragged = false;
     const { lng, lat } = map.getCenter();
     const home = homeBox(lng, lat, lastBox);
     lastBox = home;
     const box = boxAt(home, map.getZoom());
     if (inBox(lng, lat, box)) return;
     map.easeTo({ center: clampToBox(lng, lat, box), duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
-    if (dragged) cartoEdge();
   };
+
+  // Easter egg del borde, en tiempo real. «Borde» = el centro ha salido de su zona
+  // (lo que al soltar provoca el rebote). Se entra solo con un gesto del usuario
+  // (move con originalEvent: arrastre, inercia, rueda, pellizco), nunca con vuelos del
+  // código (clústers, «¡Sorpréndeme!», Península/Canarias). Se sale con cualquier
+  // movimiento que deje el centro EDGE_EXIT_PX dentro de la zona: así el rebote, que
+  // lo deja justo en la raya, no lo apaga, y no parpadea al rozar el límite.
+  let atEdge = false;
+  const edgeState = (): boolean | null => {
+    const { lng, lat } = map.getCenter();
+    const zoom = map.getZoom();
+    const box = boxAt(homeBox(lng, lat, lastBox), zoom);
+    if (!inBox(lng, lat, box)) return true;
+    const tol = (EDGE_EXIT_PX * 360) / (512 * 2 ** zoom); // grados por EDGE_EXIT_PX a este zoom
+    const inner = { west: box.west + tol, south: box.south + tol, east: box.east - tol, north: box.north - tol };
+    return inBox(lng, lat, inner) ? false : null; // null = franja de tolerancia: se queda como está
+  };
+  const updateEdge = (byUser: boolean): void => {
+    const state = edgeState();
+    if (state === true && !atEdge && byUser) {
+      atEdge = true;
+      cartoEdgeEnter();
+    } else if (state === false && atEdge) {
+      atEdge = false;
+      cartoEdgeLeave();
+    }
+  };
+  map.on('move', (e) => updateEdge(!!(e as { originalEvent?: unknown }).originalEvent));
   map.on('moveend', (e) => {
     const { lng, lat } = map.getCenter();
     container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
