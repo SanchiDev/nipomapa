@@ -58,7 +58,46 @@ function cartoPlaceTip(tip: CartoTip): void {
  * Si entretanto dijo otra cosa (p. ej. «sin resultados»), no la pisa.
  */
 export function cartoForgetPlace(): void {
+  openPlace = null;
+  setNeko(false);
   document.dispatchEvent(new CustomEvent('carto:place-closed'));
+}
+
+/* ------------------------------------------------------------------------- *
+ * Modo neko: con la ficha de un sitio de NEKO_CATEGORY abierta, Carto-chan usa
+ * sus poses con orejas de gato (<pose>_neko). Se decide aquí, en el flujo de
+ * carto:place-open / carto:place-closed, así que vale para cualquier forma de
+ * abrir la ficha (pin, buscador, cercanos, «¡Sorpréndeme!», ?sitio=…).
+ * ------------------------------------------------------------------------- */
+
+/** Subcategoría que activa el modo neko (Manga y anime). */
+export const NEKO_CATEGORY = 'manga-anime';
+/** Lo escucha CartoChan.astro (detail: true = orejas puestas). */
+export const CARTO_NEKO_EVENT = 'carto:neko';
+
+/** Sitio abierto en la ficha rápida (category undefined = aún no se sabe). */
+let openPlace: { slug: string; category: string | undefined } | null = null;
+let neko = false;
+
+function setNeko(on: boolean): void {
+  if (on === neko) return;
+  neko = on;
+  document.dispatchEvent(new CustomEvent<boolean>(CARTO_NEKO_EVENT, { detail: on }));
+}
+
+/** ¿Está activo el modo neko? (para el componente si arranca con la ficha ya abierta). */
+export const cartoNekoActive = (): boolean => neko;
+/** Slug del sitio abierto en la ficha rápida (null = ninguno). */
+export const cartoOpenSlug = (): string | null => openPlace?.slug ?? null;
+
+/**
+ * Ya se sabe la subcategoría del sitio abierto (p. ej. al llegar su ficha de la API).
+ * `null` = no se pudo saber (error al cargar): sin orejas.
+ */
+export function cartoPlaceCategory(slug: string, category: string | null): void {
+  if (openPlace?.slug !== slug) return;
+  openPlace.category = category ?? '';
+  setNeko(category === NEKO_CATEGORY);
 }
 
 /*
@@ -147,8 +186,14 @@ export const CARTO_NEARBY_CLEAR_EVENT = 'carto:nearby-clear';
 
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)] as T;
 
-/** Se abrió un sitio en la ficha rápida: Carto-chan ofrece «¿Qué más hay cerca?». */
-export function cartoPlaceOpened(slug: string): void {
+/**
+ * Se abrió un sitio en la ficha rápida: Carto-chan ofrece «¿Qué más hay cerca?».
+ * Con la subcategoría ya conocida (datos del mapa o caché), el modo neko cambia al
+ * instante; si no, se mantiene hasta que llegue (cartoPlaceCategory), sin parpadeos.
+ */
+export function cartoPlaceOpened(slug: string, category?: string): void {
+  openPlace = { slug, category };
+  if (category !== undefined) setNeko(category === NEKO_CATEGORY);
   document.dispatchEvent(new CustomEvent<string>('carto:place-open', { detail: slug }));
 }
 

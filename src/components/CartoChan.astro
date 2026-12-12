@@ -2,9 +2,11 @@
 /**
  * Carto-chan: guía contextual no intrusiva.
  * - Se carga en reposo (requestIdleCallback) tras el primer render.
- * - Cuatro poses (WebP recortados al personaje desde los PNG originales en /public/carto-chan/;
- *   ?v=2 invalida la caché si se regeneran):
+ * - Cuatro poses (WebP recortados al personaje desde los PNG originales en /public/carto-chan/
+ *   con `npm run carto:webp`; ?v=3 invalida la caché si se regeneran):
  *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
+ * - Modo neko: con una ficha de Manga y anime abierta usa las mismas poses con orejas de
+ *   gato (<pose>_neko-<ancho>.webp). Lo decide src/lib/carto-chan.ts (evento carto:neko).
  * - Nunca tapa los controles del mapa. Se cierra con la × sólo hasta recargar (el logo 図 la reabre).
  */
 import { NEAR_ME_BUTTON, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
@@ -19,7 +21,7 @@ interface Props {
   initial?: CartoContext | undefined;
 }
 const { surprise = false, initial } = Astro.props;
-const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp?v=2 ${w}w`).join(', ');
+const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp?v=3 ${w}w`).join(', ');
 ---
 <div id="carto-chan" data-initial={initial}
   class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[calc(100vw-0.75rem)] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[25rem]"
@@ -31,7 +33,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     aria-label="Carto-chan: otra frase"
     aria-expanded="false"
   >
-    <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=2" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
+    <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=3" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
       alt="Carto-chan" width="128" height="128" decoding="async"
       class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
   </button>
@@ -163,7 +165,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     CARTO_NEARBY_CLEAR_EVENT,
     CARTO_NEARBY_EVENT,
     CARTO_NEARBY_PICK_EVENT,
+    CARTO_NEKO_EVENT,
     CARTO_SURPRISE_EVENT,
+    cartoNekoActive,
+    cartoOpenSlug,
     formatDistance,
     type CartoContext,
     type CartoNearbyItem,
@@ -313,18 +318,62 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     document.documentElement.dataset['cartoNearby'] = '';
   }
 
-  const srcsetOf = (p: CartoPose): string => [96, 192, 288, 384].map((w) => `/carto-chan/web/${p}-${w}.webp?v=2 ${w}w`).join(', ');
+  const WIDTHS = [96, 192, 288, 384] as const;
+  /** Modo neko (orejas de gato): con una ficha de Manga y anime abierta. */
+  let neko = false;
+  /** Pose y modo que muestra ahora la imagen. */
+  let shown: { pose: CartoPose; neko: boolean } = { pose, neko };
+  const file = (p: CartoPose, n: boolean, w: number): string => `/carto-chan/web/${p}${n ? '_neko' : ''}-${w}.webp?v=3`;
+  const srcsetOf = (p: CartoPose, n: boolean): string => WIDTHS.map((w) => `${file(p, n, w)} ${w}w`).join(', ');
+  /** Ancho que elegirá el srcset en esta pantalla (el mismo que se precarga). */
+  const pickWidth = (): number => {
+    const need = (window.innerWidth >= 640 ? 112 : 96) * window.devicePixelRatio;
+    return WIDTHS.find((x) => x >= need) ?? 384;
+  };
+  /** Precarga y descodifica una imagen (las ya cargadas resuelven al momento). */
+  const loaded = new Map<string, Promise<void>>();
+  function preload(p: CartoPose, n: boolean): Promise<void> {
+    const url = file(p, n, pickWidth());
+    let ready = loaded.get(url);
+    if (!ready) {
+      const img = new Image();
+      img.src = url;
+      ready = img.decode().catch(() => undefined);
+      loaded.set(url, ready);
+    }
+    return ready;
+  }
 
-  /** Cambia de pose con un fundido breve (las imágenes ya están precargadas). */
-  function setPose(next: CartoPose): void {
-    if (!face || next === pose) return;
-    pose = next;
+  /**
+   * Muestra la pose actual (con o sin orejas) con un fundido breve. Espera a que la
+   * imagen nueva esté descodificada, así el cambio nunca deja a Carto-chan en blanco.
+   */
+  let renderId = 0;
+  function render(): void {
+    if (!face || (shown.pose === pose && shown.neko === neko)) return;
+    const target = { pose, neko };
+    shown = target;
+    const id = ++renderId;
     face.style.opacity = '0';
-    window.setTimeout(() => {
-      face.srcset = srcsetOf(next);
-      face.src = `/carto-chan/web/${next}-192.webp?v=2`;
+    const fade = new Promise((r) => window.setTimeout(r, 120));
+    void Promise.all([fade, preload(target.pose, target.neko)]).then(() => {
+      if (id !== renderId) return; // ya pidieron otra pose entretanto
+      face.srcset = srcsetOf(target.pose, target.neko);
+      face.src = file(target.pose, target.neko, 192);
       face.style.opacity = '1';
-    }, 120);
+    });
+  }
+
+  function setPose(next: CartoPose): void {
+    pose = next;
+    render();
+  }
+
+  /** Pone o quita las orejas de gato (precargando sus poses para que no parpadee). */
+  function setNeko(on: boolean): void {
+    neko = on;
+    if (on) for (const p of POSES) void preload(p, true);
+    render();
   }
 
   function setOpen(open: boolean): void {
@@ -429,9 +478,11 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   function start(): void {
     if (!root) return;
     // Precarga de las poses en la resolución que usará esta pantalla.
-    const need = (window.innerWidth >= 640 ? 112 : 96) * window.devicePixelRatio;
-    const w = [96, 192, 288, 384].find((x) => x >= need) ?? 384;
-    for (const p of POSES) new Image().src = `/carto-chan/web/${p}-${w}.webp?v=2`;
+    for (const p of POSES) void preload(p, false);
+    // Si la ficha se abrió antes de que Carto-chan arrancara (p. ej. con ?sitio=), se pone al día.
+    openSlug = cartoOpenSlug();
+    setNeko(cartoNekoActive());
+    document.addEventListener(CARTO_NEKO_EVENT, (e) => setNeko((e as CustomEvent<boolean>).detail));
 
     root.classList.remove('hidden');
     root.classList.add('flex');

@@ -4,7 +4,7 @@
  * cabecera SVG de place-banner, que escapa todo texto variable.
  */
 import type { QuickPlace } from '../lib/types';
-import { cartoForgetPlace, cartoPlaceOpened, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
+import { cartoForgetPlace, cartoPlaceCategory, cartoPlaceOpened, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
 import { placeBannerSvg } from '../lib/place-banner';
 import { enableSwipeDismiss } from './swipe-dismiss';
 
@@ -16,6 +16,8 @@ interface QuickCardElements {
   handle?: HTMLElement | null | undefined;
   /** Avisa al abrir (slug) y al cerrar (null) la ficha, p. ej. para reflejarlo en la URL. */
   onToggle?: ((slug: string | null) => void) | undefined;
+  /** Subcategoría de un sitio según los datos del mapa (para el modo neko sin esperar a la API). */
+  categoryOf?: ((slug: string) => string | undefined) | undefined;
 }
 
 const MOBILE = window.matchMedia('(max-width: 639px)');
@@ -148,7 +150,7 @@ function skeleton(): HTMLElement[] {
   return [head, body];
 }
 
-export function createQuickCard({ root, body, close, handle, onToggle }: QuickCardElements) {
+export function createQuickCard({ root, body, close, handle, onToggle, categoryOf }: QuickCardElements) {
   let controller: AbortController | null = null;
   const cache = new Map<string, QuickPlace>();
 
@@ -197,8 +199,9 @@ export function createQuickCard({ root, body, close, handle, onToggle }: QuickCa
     show();
     onToggle?.(slug);
     root.scrollTop = 0;
-    // Carto-chan cambia «¡Sorpréndeme!» por «¿Qué más hay cerca?» para este sitio.
-    cartoPlaceOpened(slug);
+    // Carto-chan cambia «¡Sorpréndeme!» por «¿Qué más hay cerca?» para este sitio (y se pone
+    // o se quita las orejas de gato según su subcategoría, si ya se conoce).
+    cartoPlaceOpened(slug, cached?.category.slug ?? categoryOf?.(slug));
     let place = cached;
     if (!place) {
       try {
@@ -212,11 +215,14 @@ export function createQuickCard({ root, body, close, handle, onToggle }: QuickCa
         cache.set(slug, place);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        cartoPlaceCategory(slug, null);
         body.replaceChildren(el('p', 'p-6 text-sm text-beni', 'No se pudo cargar este sitio. Inténtalo de nuevo.'));
         return;
       }
       body.replaceChildren(...content(place));
     }
+    // Antes de la reacción: así su pose ya sale con (o sin) orejas.
+    cartoPlaceCategory(slug, place.category.slug);
     if (present) present(place);
     else if (place.operational_status !== 'open') cartoSay('place:closed');
     else cartoReactToPlace(place.category.slug, place.category.root, place.name);

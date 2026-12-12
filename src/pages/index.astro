@@ -248,8 +248,13 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     else url.searchParams.delete('sitio');
     if (url.href !== location.href) history.replaceState(history.state, '', url);
   };
+  /** Subcategoría de cada sitio cargado (la ficha rápida la usa para el modo neko de Carto-chan). */
+  const categoryBySlug = new Map<string, string>();
   const quick = quickRoot && quickBody && quickClose
-    ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose, handle: quickHandle, onToggle: syncSitioParam })
+    ? createQuickCard({
+        root: quickRoot, body: quickBody, close: quickClose, handle: quickHandle, onToggle: syncSitioParam,
+        categoryOf: (slug) => categoryBySlug.get(slug),
+      })
     : null;
   const showQuick = (slug: string, city?: string, lngLat?: [number, number]): void => void quick?.open(slug, city, undefined, lngLat);
 
@@ -268,6 +273,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   // Lugares primero y sin MapLibre: aunque el mapa base falle (WebGL, worker, estilo),
   // las categorías y el saludo de Carto-chan aparecen igual.
   const places = loadPlaces(config.categories);
+  void places.then(({ all }) => {
+    for (const ft of all.features) categoryBySlug.set(ft.properties.s, ft.properties.c);
+  }, () => undefined);
   places.catch((err: unknown) => {
     placesFailed = true;
     console.error('[NipoMapa] Error al cargar los sitios:', err);

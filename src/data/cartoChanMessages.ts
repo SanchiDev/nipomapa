@@ -8,6 +8,10 @@
  *   - pointing → señalar un sitio («¡Sorpréndeme!», ojos con estrellas)
  *   - thinking → búsquedas sin resultados y consejos prácticos
  *
+ * Modo neko: con la ficha de un sitio de Manga y anime abierta, las mismas poses
+ * salen con orejas de gato (imágenes <pose>_neko). Sus frases temáticas están en
+ * PLACE_REACTIONS.manga.
+ *
  * Reglas de estilo: frases cortas (1-2 líneas), útiles y nunca publicitarias.
  * En SURPRISE_MESSAGES, {nombre} se sustituye por el nombre del sitio.
  */
@@ -94,6 +98,11 @@ export const PLACE_REACTIONS: Record<PlaceReactionGroup, CartoTip[]> = {
     { pose: 'happy', text: 'Huele a tinta fresca, papel nuevo y decisiones financieras cuestionables.' },
     { pose: 'thinking', text: 'Si alguien llora en el pasillo de novedades, no le hables: acaba de leer el final.' },
     { pose: 'pointing', text: 'Recuerda empezar a leer los carteles de esta tienda de derecha a izquierda.' },
+    // Modo neko (las orejas salen solas en las tiendas de manga y anime).
+    { pose: 'happy', text: '¡Nya! Tanto manga junto me pone las orejas de punta. Literalmente.' },
+    { pose: 'thinking', text: '¿Shōnen, shōjo o seinen? Nya… elegir uno solo es imposible.' },
+    { pose: 'pointing', text: 'Si ves un peluche de gato en {nombre}, salúdalo de mi parte: es primo mío. Nya.' },
+    { pose: 'happy', text: 'Modo neko activado. Prometo no arañar las ediciones especiales.' },
   ],
   // Supermercados asiáticos
   supermercado: [
