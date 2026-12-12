@@ -49,9 +49,8 @@ export function cartoTip(tip: CartoTip): void {
 }
 
 /*
- * Easter egg del borde, en tiempo real: map.ts avisa al entrar en la zona del borde
- * (cartoEdgeEnter, solo con gesto del usuario) y al volver sobre España
- * (cartoEdgeLeave). Al entrar, Carto-chan dice una frase de EDGE_MESSAGES; al salir,
+ * Easter egg del borde, en tiempo real: map.ts avisa cuando el centro del mapa sale
+ * de España (cartoEdgeEnter) y cuando vuelve a entrar (cartoEdgeLeave). Al entrar, Carto-chan dice una frase de EDGE_MESSAGES; al salir,
  * si sigue diciéndola, vuelve a su baraja habitual. Nunca con la ficha rápida abierta,
  * ni silenciada con la ×, ni con la lista de cercanos a la vista (eso lo decide
  * CartoChan.astro), y como mucho un aviso cada EDGE_COOLDOWN_MS.

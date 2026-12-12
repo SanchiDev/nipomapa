@@ -130,8 +130,16 @@ type BoxName = keyof typeof CENTER_BOXES;
 const MIN_ZOOM = 5.3;
 /** A partir de este zoom se usa la caja amplia completa. */
 const WIDE_ZOOM = 9;
-/** Easter egg del borde: cuánto hay que volver hacia dentro (px) para darlo por terminado. */
-const EDGE_EXIT_PX = 24;
+/**
+ * Easter egg del borde: envolventes fijas de España. Fuera de las dos, Carto-chan avisa.
+ * Al sur llega a 35,0 para incluir Melilla (35,29) y Ceuta, que el rebote deja centrar.
+ */
+const SPAIN_BOXES: readonly CenterBox[] = [
+  /** Península, Baleares, Ceuta y Melilla. */
+  { west: -9.8, south: 35.0, east: 4.6, north: 44.0 },
+  /** Islas Canarias. */
+  { west: -18.5, south: 27.4, east: -13.2, north: 29.6 },
+];
 /** Duración del rebote elástico (ms). */
 const BOUNCE_MS = 450;
 /** Zoom a partir del cual ya no se agrupa: a nivel de barrio se ven los locales sueltos. */
@@ -342,33 +350,20 @@ export async function createMap({ container, categories, onSelect, initialFilter
     map.easeTo({ center: clampToBox(lng, lat, box), duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
   };
 
-  // Easter egg del borde, en tiempo real. «Borde» = el centro ha salido de su zona
-  // (lo que al soltar provoca el rebote). Se entra solo con un gesto del usuario
-  // (move con originalEvent: arrastre, inercia, rueda, pellizco), nunca con vuelos del
-  // código (clústers, «¡Sorpréndeme!», Península/Canarias). Se sale con cualquier
-  // movimiento que deje el centro EDGE_EXIT_PX dentro de la zona: así el rebote, que
-  // lo deja justo en la raya, no lo apaga, y no parpadea al rozar el límite.
-  let atEdge = false;
-  const edgeState = (): boolean | null => {
+  // Easter egg del borde, en tiempo real: «fuera de España» = el centro está fuera de
+  // las dos cajas fijas de SPAIN_BOXES (Península y Baleares, Canarias). Al salir,
+  // Carto-chan dice una frase del borde; al volver a entrar en cualquiera de ellas,
+  // recupera su pose y su baraja habitual. Con la ficha rápida abierta no se dispara
+  // (lo filtra cartoEdgeEnter).
+  let outside = false;
+  map.on('move', () => {
     const { lng, lat } = map.getCenter();
-    const zoom = map.getZoom();
-    const box = boxAt(homeBox(lng, lat, lastBox), zoom);
-    if (!inBox(lng, lat, box)) return true;
-    const tol = (EDGE_EXIT_PX * 360) / (512 * 2 ** zoom); // grados por EDGE_EXIT_PX a este zoom
-    const inner = { west: box.west + tol, south: box.south + tol, east: box.east - tol, north: box.north - tol };
-    return inBox(lng, lat, inner) ? false : null; // null = franja de tolerancia: se queda como está
-  };
-  const updateEdge = (byUser: boolean): void => {
-    const state = edgeState();
-    if (state === true && !atEdge && byUser) {
-      atEdge = true;
-      cartoEdgeEnter();
-    } else if (state === false && atEdge) {
-      atEdge = false;
-      cartoEdgeLeave();
-    }
-  };
-  map.on('move', (e) => updateEdge(!!(e as { originalEvent?: unknown }).originalEvent));
+    const now = !SPAIN_BOXES.some((b) => inBox(lng, lat, b));
+    if (now === outside) return;
+    outside = now;
+    if (now) cartoEdgeEnter();
+    else cartoEdgeLeave();
+  });
   map.on('moveend', (e) => {
     const { lng, lat } = map.getCenter();
     container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
