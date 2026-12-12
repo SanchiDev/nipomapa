@@ -299,6 +299,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const T = paletteFor(mode);
     paintClusters();
     if (map.getLayer('places')) addPinImages(map, rootColors, T.pinRing, T.pinInk);
+    if (map.getLayer('me-label')) {
+      map.setPaintProperty('me-label', 'text-color', T.placeLabel);
+      map.setPaintProperty('me-label', 'text-halo-color', T.washi);
+    }
     if (map.getLayer('places-label')) {
       map.setPaintProperty('places-label', 'text-color', T.placeLabel);
       map.setPaintProperty('places-label', 'text-halo-color', T.washi);
@@ -506,6 +510,29 @@ export async function createMap({ container, categories, onSelect, initialFilter
       source: 'nearby',
       layout: { 'icon-image': pinImage, 'icon-allow-overlap': true, 'icon-ignore-placement': true },
     });
+    // «Tu ubicación» (botón «¿Qué hay cerca de mí?» de Carto-chan): punto índigo discreto con halo.
+    map.addSource('me', { type: 'geojson', data: EMPTY_FC });
+    map.addLayer({ id: 'me-halo', type: 'circle', source: 'me', paint: { 'circle-radius': 16, 'circle-color': '#2b4c7e', 'circle-opacity': 0.16 } });
+    map.addLayer({
+      id: 'me-dot',
+      type: 'circle',
+      source: 'me',
+      paint: { 'circle-radius': 6.5, 'circle-color': '#2b4c7e', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#ffffff' },
+    });
+    map.addLayer({
+      id: 'me-label',
+      type: 'symbol',
+      source: 'me',
+      layout: {
+        'text-field': 'Tu ubicación',
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 11,
+        'text-offset': [0, 1.4],
+        'text-anchor': 'top',
+        'text-optional': true,
+      },
+      paint: { 'text-color': paletteFor(mode).placeLabel, 'text-halo-color': paletteFor(mode).washi, 'text-halo-width': 1.5 },
+    });
 
     map.on('click', 'clusters', async (e: MapLayerMouseEvent) => {
       const feature = e.features?.[0];
@@ -582,8 +609,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const box = container.getBoundingClientRect();
     const pad = { top: 120, bottom: 48, left: 48, right: 48 };
     for (const elm of avoid) {
-      const r = elm?.getBoundingClientRect();
-      if (!r || r.width === 0 || r.height === 0) continue;
+      // Un panel cerrado (la ficha oculta lleva aria-hidden) no tapa nada.
+      if (!elm || elm.getAttribute('aria-hidden') === 'true') continue;
+      const r = elm.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
       // Móvil: todo se apila abajo (hoja de la ficha y Carto-chan encima). Escritorio: la
       // ficha va a la izquierda y Carto-chan abajo a la izquierda.
       if (MOBILE || r.bottom >= box.bottom - 48) pad.bottom = Math.max(pad.bottom, box.bottom - r.top + 24);
@@ -596,6 +625,43 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const maxH = box.width - 80;
     if (pad.left + pad.right > maxH) pad.right = Math.max(16, maxH - pad.left);
     return pad;
+  }
+
+  /** Sitio del mapa → elemento de la lista de Carto-chan. */
+  function toItem(ft: PlacesCollection['features'][number], meters: number): CartoNearbyItem {
+    const p = ft.properties;
+    const root = rootOfPoint(p);
+    return {
+      slug: p.s,
+      name: p.n,
+      city: p.m,
+      categoryName: categoryName.get(p.c) ?? categoryName.get(root) ?? '',
+      root,
+      color: rootColors.get(root) ?? paletteFor(mode).pinInk,
+      meters,
+      lngLat: ft.geometry.coordinates as [number, number],
+    };
+  }
+
+  /** Pinta en la capa 'nearby' los sugeridos (con aro) y, si hay, el sitio de partida (sin aro). */
+  function highlight(slugs: Set<string>, originSlug: string | null): void {
+    const features = all.features
+      .filter((ft) => slugs.has(ft.properties.s) || ft.properties.s === originSlug)
+      .map((ft) => ({ ...ft, properties: { ...ft.properties, ...(ft.properties.s === originSlug ? { o: 1 } : {}) } }));
+    map.getSource<GeoJSONSource>('nearby')?.setData({ type: 'FeatureCollection', features } as PlacesCollection);
+  }
+
+  /** Encuadra los puntos con suavidad dejando libre el hueco de los paneles. */
+  function frame(points: [number, number][], avoid: (HTMLElement | null)[]): void {
+    if (points.length === 0) return;
+    const lngs = points.map((p) => p[0]);
+    const lats = points.map((p) => p[1]);
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
+      padding: freePadding(avoid),
+      maxZoom: 16,
+      speed: 1.2,
+      maxDuration: 1800,
+    });
   }
 
   return {
@@ -700,20 +766,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         usedRoots.add(rootOfPoint(c!.ft.properties));
       }
       chosen.sort((a, b) => a.meters - b.meters);
-      const items = chosen.map(({ ft, meters }): CartoNearbyItem => {
-        const p = ft.properties;
-        const root = rootOfPoint(p);
-        return {
-          slug: p.s,
-          name: p.n,
-          city: p.m,
-          categoryName: categoryName.get(p.c) ?? categoryName.get(root) ?? '',
-          root,
-          color: rootColors.get(root) ?? paletteFor(mode).pinInk,
-          meters,
-          lngLat: ft.geometry.coordinates as [number, number],
-        };
-      });
+      const items = chosen.map(({ ft, meters }) => toItem(ft, meters));
       return { origin: o, items, combined: chosen.some((c) => c.ft.properties.c !== oProps.c) };
     },
     /**
@@ -722,21 +775,34 @@ export async function createMap({ container, categories, onSelect, initialFilter
      * libre su hueco.
      */
     showNearby(slug: string, { origin, items }: NearbyResult, avoid: (HTMLElement | null)[] = []): void {
-      const keep = new Set([slug, ...items.map((i) => i.slug)]);
-      const features = all.features
-        .filter((ft) => keep.has(ft.properties.s))
-        .map((ft) => ({ ...ft, properties: { ...ft.properties, ...(ft.properties.s === slug ? { o: 1 } : {}) } }));
-      map.getSource<GeoJSONSource>('nearby')?.setData({ type: 'FeatureCollection', features } as PlacesCollection);
-      const points = [origin, ...items.map((i) => i.lngLat)];
-      const lngs = points.map((p) => p[0]);
-      const lats = points.map((p) => p[1]);
-      const pad = freePadding(avoid);
-      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
-        padding: pad,
-        maxZoom: 16,
-        speed: 1.2,
-        maxDuration: 1800,
+      highlight(new Set(items.map((i) => i.slug)), slug);
+      map.getSource<GeoJSONSource>('me')?.setData(EMPTY_FC);
+      frame([origin, ...items.map((i) => i.lngLat)], avoid);
+    },
+    /**
+     * Los `limit` sitios publicados más cercanos a `lngLat` (la ubicación del usuario),
+     * sin límite de radio, entre TODOS los cargados y sin los no abiertos.
+     */
+    nearestTo(lngLat: [number, number], limit: number): CartoNearbyItem[] {
+      return all.features
+        .filter((ft) => !ft.properties.x)
+        .map((ft) => ({ ft, meters: haversineKm(lngLat, ft.geometry.coordinates as [number, number]) * 1000 }))
+        .sort((a, b) => a.meters - b.meters)
+        .slice(0, limit)
+        .map(({ ft, meters }) => toItem(ft, meters));
+    },
+    /**
+     * Marca «Tu ubicación», resalta los sitios sugeridos y encuadra ambos. Con
+     * `frameUser` = false (usuario muy lejos, p. ej. fuera de España) sólo encuadra
+     * los sitios, para no abrir medio continente.
+     */
+    showNearMe(user: [number, number], items: CartoNearbyItem[], avoid: (HTMLElement | null)[] = [], frameUser = true): void {
+      highlight(new Set(items.map((i) => i.slug)), null);
+      map.getSource<GeoJSONSource>('me')?.setData({
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: user }, properties: {} }],
       });
+      frame([...(frameUser ? [user] : []), ...items.map((i) => i.lngLat)], avoid);
     },
     /** Vuela a un sitio dejándolo en el hueco libre (fuera de la ficha y de Carto-chan). */
     focusFree(lngLat: [number, number], avoid: (HTMLElement | null)[] = []): void {
@@ -747,6 +813,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     /** Quita el resaltado de los cercanos. */
     clearNearby(): void {
       map.getSource<GeoJSONSource>('nearby')?.setData(EMPTY_FC);
+      map.getSource<GeoJSONSource>('me')?.setData(EMPTY_FC);
     },
     /** Avisa cuando el usuario termina de mover el mapa (para reordenar resultados). */
     onMoveEnd(fn: () => void): void {

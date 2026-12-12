@@ -7,7 +7,7 @@
  *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
  * - Nunca tapa los controles del mapa; se puede minimizar y lo recuerda.
  */
-import { NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
+import { NEAR_ME_BUTTON, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
 
 interface Props {
   /**
@@ -44,14 +44,24 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       <>
         {/* Lista de cercanos (la rellena el script; se vacía al cerrar la ficha). */}
         <ul id="carto-nearby" hidden class="mt-1.5 -mx-1 space-y-0.5" aria-label="Sitios cercanos"></ul>
-        <button type="button" id="carto-surprise"
-          class="carto-action mt-2 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
-          <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
-        </button>
-        <button type="button" id="carto-nearby-btn" hidden
-          class="carto-action mt-2 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
-          <span aria-hidden="true">🗺️</span>{NEARBY_BUTTON}
-        </button>
+        {/*
+          * Acciones: sin ficha, «¿Qué hay cerca de mí?» + «¡Sorpréndeme!» discreto; con ficha,
+          * «¿Qué más hay cerca?» (o «¡Sorpréndeme!» si no hay nada cerca). Ver updateActions().
+          */}
+        <div id="carto-actions" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <button type="button" id="carto-near-me"
+            class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2 py-1 text-left text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10 sm:px-2.5">
+            <span aria-hidden="true">📍</span>{NEAR_ME_BUTTON}
+          </button>
+          <button type="button" id="carto-nearby-btn" hidden
+            class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-left text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+            <span aria-hidden="true">🗺️</span>{NEARBY_BUTTON}
+          </button>
+          <button type="button" id="carto-surprise"
+            class="carto-action carto-surprise inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+            <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
+          </button>
+        </div>
       </>
     )}
     <button type="button" id="carto-close" class="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-sumi text-xs text-paper" aria-label="Cerrar mensaje">×</button>
@@ -78,7 +88,16 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   @media (max-width: 639px) {
     #carto-chan[data-nearby] .carto-bubble { width: calc(100vw - 7.5rem); }
   }
-  .carto-action[hidden] { display: none; }
+  .carto-action[hidden], #carto-actions:not(:has(.carto-action:not([hidden]))) { display: none; }
+  /* «¡Sorpréndeme!» como píldora secundaria discreta (junto a «¿Qué hay cerca de mí?»). */
+  .carto-surprise[data-secondary] {
+    border-color: transparent;
+    background: transparent;
+    padding-inline: 0.25rem;
+    font-weight: 400;
+    color: color-mix(in oklab, var(--color-sumi) 70%, transparent);
+  }
+  .carto-surprise[data-secondary]:hover { color: var(--color-shu); background: transparent; border-color: transparent; }
   .carto-float { animation: carto-float 4.5s ease-in-out infinite; }
   .carto-float:hover { animation-play-state: paused; }
   @keyframes carto-in {
@@ -140,6 +159,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
 <script>
   import {
     CONTEXT_MESSAGES,
+    CARTO_NEAR_ME_EVENT,
     CARTO_NEARBY_CLEAR_EVENT,
     CARTO_NEARBY_EVENT,
     CARTO_NEARBY_PICK_EVENT,
@@ -164,6 +184,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   const close = document.getElementById('carto-close');
   const surprise = document.getElementById('carto-surprise');
   const nearbyButton = document.getElementById('carto-nearby-btn');
+  const nearMeButton = document.getElementById('carto-near-me');
   const nearbyList = document.getElementById('carto-nearby');
   const seen = new Set<CartoContext>();
   let pose: CartoPose = 'neutral';
@@ -180,16 +201,21 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   let nearbyItems: CartoNearbyItem[] = [];
 
   /**
-   * Botón del bocadillo: sin sitio abierto, «¡Sorpréndeme!»; con sitio abierto,
+   * Botones del bocadillo: sin sitio abierto, «¿Qué hay cerca de mí?» y «¡Sorpréndeme!»
+   * discreto; con sitio abierto,
    * «¿Qué más hay cerca?» (salvo si ya respondió que no hay nada). Con la lista
    * de cercanos a la vista no se muestra ninguno, para no recargar el bocadillo.
    */
   function updateActions(): void {
-    if (!surprise || !nearbyButton) return;
+    if (!surprise || !nearbyButton || !nearMeButton) return;
     const listing = nearbyItems.length > 0;
     const nearbyMode = !!openSlug && !solitary;
+    const general = !openSlug;
     nearbyButton.hidden = listing || !nearbyMode;
+    nearMeButton.hidden = listing || !general;
     surprise.hidden = listing || nearbyMode;
+    // Sin ficha, «¡Sorpréndeme!» acompaña discreto a «¿Qué hay cerca de mí?».
+    surprise.toggleAttribute('data-secondary', general);
   }
 
   /** Retira la lista de cercanos (y avisa a la página para quitar el resaltado del mapa). */
@@ -393,6 +419,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     root.classList.remove('hidden');
     root.classList.add('flex');
     setOpen(false);
+    updateActions();
     document.addEventListener('carto:say', (e) => {
       stopRotation();
       say((e as CustomEvent<CartoContext>).detail);
@@ -452,6 +479,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       solitary = true;
       show((e as CustomEvent<CartoTip>).detail, true);
     });
+    nearMeButton?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_NEAR_ME_EVENT)));
     nearbyButton?.addEventListener('click', () => {
       if (openSlug) document.dispatchEvent(new CustomEvent<string>(CARTO_NEARBY_EVENT, { detail: openSlug }));
     });

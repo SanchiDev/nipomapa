@@ -224,3 +224,27 @@ export const NEARBY_EMPTY: CartoTip[] = [
   { pose: 'thinking', text: 'Este rincón es una joya solitaria: no hay otro sitio japonés a menos de 15 min andando.' },
   { pose: 'thinking', text: 'Mmm… a un paseo de aquí no veo nada más. ¿Te sorprendo con otro sitio?' },
 ];
+
+/*
+ * «¿Qué hay cerca de mí?»: botón principal sin ficha abierta («¡Sorpréndeme!» pasa
+ * a ser secundario). Usa la ubicación del navegador y lista los NEAR_ME_LIMIT
+ * sitios más cercanos, sin límite de radio. {distancia} = la del más cercano.
+ */
+export const NEAR_ME_BUTTON = '¿Qué hay cerca de mí?';
+export const NEAR_ME_LIMIT = 3;
+/** A partir de esta distancia (m) se considera que el usuario está lejos (p. ej. fuera de España). */
+export const NEAR_ME_FAR_M = 100_000;
+
+export const NEAR_ME_LOOKING: CartoTip = { pose: 'thinking', text: 'Déjame ver dónde estás…' };
+
+export const NEAR_ME_FOUND: CartoTip[] = [
+  { pose: 'pointing', text: '¡Lo tienes cerca! Estos son tus sitios japoneses más próximos:' },
+  { pose: 'happy', text: '¡Mira lo que hay a tu alrededor!' },
+  { pose: 'pointing', text: 'Desde donde estás, te quedan más a mano estos:' },
+];
+
+/** El más cercano está a más de NEAR_ME_FAR_M: sólo se encuadran los sitios. */
+export const NEAR_ME_FAR: CartoTip = { pose: 'thinking', text: 'Parece que estás lejos: tu sitio más cercano está a {distancia}. ¡Por si te pilla de camino!' };
+
+/** Permiso denegado, GPS sin señal o navegador sin geolocalización. */
+export const NEAR_ME_ERROR: CartoTip = { pose: 'thinking', text: 'No puedo ver tu ubicación; activa el GPS o usa el buscador arriba.' };

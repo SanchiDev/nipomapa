@@ -3,6 +3,8 @@
  * aquí sólo se disparan eventos que escucha el componente CartoChan.astro.
  */
 import {
+  NEAR_ME_FAR,
+  NEAR_ME_FOUND,
   NEARBY_EMPTY,
   NEARBY_FOUND,
   NEARBY_SAME,
@@ -129,6 +131,8 @@ export interface CartoNearbyList {
   items: CartoNearbyItem[];
 }
 
+/** Botón «¿Qué hay cerca de mí?» → página del mapa (pide la ubicación y responde). */
+export const CARTO_NEAR_ME_EVENT = 'carto:near-me';
 /** Botón «¿Qué más hay cerca?» → página del mapa (detail: slug del sitio abierto). */
 export const CARTO_NEARBY_EVENT = 'carto:nearby';
 /** Clic en un sitio de la lista → página del mapa (detail: CartoNearbyItem). */
@@ -148,7 +152,17 @@ export function cartoPlaceOpened(slug: string): void {
  * (si todos son de la misma subcategoría, la frase no habla de plan combinado).
  */
 export function cartoShowNearby(items: CartoNearbyItem[], combined: boolean): void {
-  const tip = pick(combined ? NEARBY_FOUND : NEARBY_SAME);
+  showList(pick(combined ? NEARBY_FOUND : NEARBY_SAME), items);
+}
+
+/** Lista de los sitios más cercanos al usuario (`far`: el primero queda muy lejos). */
+export function cartoShowNearMe(items: CartoNearbyItem[], far: boolean): void {
+  const first = items[0];
+  const tip = far && first ? { ...NEAR_ME_FAR, text: NEAR_ME_FAR.text.replace('{distancia}', formatDistance(first.meters)) } : pick(NEAR_ME_FOUND);
+  showList(tip, items);
+}
+
+function showList(tip: CartoTip, items: CartoNearbyItem[]): void {
   document.dispatchEvent(new CustomEvent<CartoNearbyList>('carto:nearby-list', { detail: { tip, items } }));
 }
 
@@ -158,10 +172,12 @@ export function cartoNoNearby(): void {
 }
 
 const KM = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const KM_INT = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 
-/** Distancia en formato español: «80 m», «320 m», «1,1 km». */
+/** Distancia en formato español: «80 m», «320 m», «1,1 km», «24 km», «1250 km». */
 export function formatDistance(meters: number): string {
   const m = Math.round(meters / 10) * 10;
   if (m < 1000) return `${Math.max(10, m)} m`;
-  return `${KM.format(meters / 1000)} km`;
+  if (meters < 9950) return `${KM.format(meters / 1000)} km`;
+  return `${KM_INT.format(meters / 1000)} km`;
 }

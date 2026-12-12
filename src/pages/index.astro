@@ -182,6 +182,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   import type { MapCategory, SearchResult } from '../scripts/map';
   import { provinceNamesOf } from '../lib/provinces';
   import {
+    CARTO_NEAR_ME_EVENT,
     CARTO_NEARBY_CLEAR_EVENT,
     CARTO_NEARBY_EVENT,
     CARTO_NEARBY_PICK_EVENT,
@@ -190,13 +191,22 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     cartoPresent,
     cartoRecover,
     cartoSay,
+    cartoShowNearMe,
     cartoShowNearby,
     cartoTip,
     cartoWelcome,
     type CartoNearbyItem,
   } from '../lib/carto-chan';
   import { loadPlaces } from '../scripts/places';
-  import { NEARBY_LIMIT, NEARBY_RADIUS_M, SURPRISE_EMPTY } from '../data/cartoChanMessages';
+  import {
+    NEAR_ME_ERROR,
+    NEAR_ME_FAR_M,
+    NEAR_ME_LIMIT,
+    NEAR_ME_LOOKING,
+    NEARBY_LIMIT,
+    NEARBY_RADIUS_M,
+    SURPRISE_EMPTY,
+  } from '../data/cartoChanMessages';
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
     categories: MapCategory[];
@@ -563,5 +573,31 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       void quick?.open(item.slug, item.city, () => undefined, item.lngLat);
     });
     document.addEventListener(CARTO_NEARBY_CLEAR_EVENT, () => map.clearNearby());
+
+    // --- «¿Qué hay cerca de mí?» de Carto-chan (sin ficha abierta) ---
+    // Los 3 sitios más cercanos a la ubicación real, sin límite de radio (en una ciudad
+    // pequeña o en el campo también salen sus 3 más próximos). Si el más cercano está a
+    // más de 100 km (p. ej. fuera de España), lo dice y sólo encuadra los sitios.
+    document.addEventListener(CARTO_NEAR_ME_EVENT, () => {
+      if (!('geolocation' in navigator)) return cartoTip(NEAR_ME_ERROR);
+      cartoTip(NEAR_ME_LOOKING);
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          // Si entretanto abrió un sitio, manda la ficha: no se le cambia el plan.
+          if (quickRoot?.hasAttribute('data-open')) return;
+          const user: [number, number] = [coords.longitude, coords.latitude];
+          const items = map.nearestTo(user, NEAR_ME_LIMIT);
+          if (items.length === 0) return cartoTip(SURPRISE_EMPTY);
+          const far = (items[0]?.meters ?? 0) > NEAR_ME_FAR_M;
+          cartoShowNearMe(items, far);
+          requestAnimationFrame(() => map.showNearMe(user, items, panels(), !far));
+        },
+        (err) => {
+          console.warn('[NipoMapa] Ubicación no disponible:', err.message);
+          if (!quickRoot?.hasAttribute('data-open')) cartoTip(NEAR_ME_ERROR);
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+      );
+    });
   }
 </script>
