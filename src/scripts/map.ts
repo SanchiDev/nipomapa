@@ -23,7 +23,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, DARK_QUERY, paletteFor, systemMode, type MapMode } from './map-theme';
 import { addPinImages } from './map-pins';
-import { cartoSay } from '../lib/carto-chan';
+import { cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
 import { provinceNamesOf } from '../lib/provinces';
 
@@ -200,6 +200,16 @@ class RegionJumpControl implements IControl {
 
 setWorkerUrl(workerUrl);
 
+const EMPTY_FC: PlacesCollection = { type: 'FeatureCollection', features: [] };
+
+/** Resultado de «¿Qué más hay cerca?». */
+export interface NearbyResult {
+  origin: [number, number];
+  items: CartoNearbyItem[];
+  /** Hay al menos una sugerencia de otra subcategoría (plan combinado). */
+  combined: boolean;
+}
+
 export async function createMap({ container, categories, onSelect, initialFilter, places, onError, onReady, onBackgroundClick }: MapOptions) {
   if (!hasWebGL2()) {
     throw new MapLoadError(
@@ -207,6 +217,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     );
   }
   const rootOf = new Map(categories.map((c) => [c.slug, c.root]));
+  const categoryName = new Map(categories.map((c) => [c.slug, c.name]));
   /** Color de cada rama principal (el de la categoría raíz en Supabase). */
   const rootColors = new Map(categories.filter((c) => c.slug === c.root).map((c) => [c.slug, c.color]));
   /** Tema claro/oscuro del sistema; cambia en caliente (ver más abajo). */
@@ -478,12 +489,39 @@ export async function createMap({ container, categories, onSelect, initialFilter
       paint: { 'text-color': paletteFor(mode).placeLabel, 'text-halo-color': paletteFor(mode).washi, 'text-halo-width': 1.5 },
     });
 
+    // Resaltado de «¿Qué más hay cerca?»: el sitio abierto y sus sugerencias se ven
+    // siempre (aunque el filtro o la búsqueda activos los oculten en 'places' o
+    // estén dentro de un grupo), con un aro bermellón en las sugerencias.
+    map.addSource('nearby', { type: 'geojson', data: EMPTY_FC });
+    map.addLayer({
+      id: 'nearby-ring',
+      type: 'circle',
+      source: 'nearby',
+      filter: ['!', ['has', 'o']],
+      paint: { 'circle-radius': 19, 'circle-opacity': 0, 'circle-stroke-width': 2.5, 'circle-stroke-color': '#c8442f' },
+    });
+    map.addLayer({
+      id: 'nearby-pins',
+      type: 'symbol',
+      source: 'nearby',
+      layout: { 'icon-image': pinImage, 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+    });
+
     map.on('click', 'clusters', async (e: MapLayerMouseEvent) => {
       const feature = e.features?.[0];
       const clusterId = feature?.properties?.['cluster_id'] as number | undefined;
       if (!feature || clusterId === undefined || feature.geometry.type !== 'Point') return;
       const zoom = await map.getSource<GeoJSONSource>('places')?.getClusterExpansionZoom(clusterId);
       map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom: zoom ?? map.getZoom() + 2 });
+    });
+
+    // Pin resaltado de un cercano: abre su ficha (si 'places' ya lo tiene debajo, lo abre ese).
+    map.on('click', 'nearby-pins', (e: MapLayerMouseEvent) => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['places'] }).length) return;
+      const feature = e.features?.[0];
+      const slug = feature?.properties?.['s'] as string | undefined;
+      if (!slug || feature?.geometry.type !== 'Point') return;
+      onSelect(slug, feature.properties?.['m'] as string | undefined, feature.geometry.coordinates as [number, number]);
     });
 
     map.on('click', 'places', (e: MapLayerMouseEvent) => {
@@ -504,12 +542,12 @@ export async function createMap({ container, categories, onSelect, initialFilter
           [x - 4, y - 4],
           [x + 4, y + 4],
         ],
-        { layers: ['clusters', 'cluster-count', 'places', 'places-label'] },
+        { layers: ['clusters', 'cluster-count', 'places', 'places-label', 'nearby-pins'] },
       );
       if (hits.length === 0) onBackgroundClick();
     });
 
-    for (const layer of ['clusters', 'places']) {
+    for (const layer of ['clusters', 'places', 'nearby-pins']) {
       map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
       map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
     }
@@ -534,6 +572,30 @@ export async function createMap({ container, categories, onSelect, initialFilter
       ? (first.m ?? query.trim())
       : ([first.p, ...provinceNamesOf(first.z)].find((n) => n && normalize(n) === q) ?? query.trim());
     return { area: { kind, name, count: found.length }, coords: found.map((ft) => ft.geometry.coordinates as [number, number]) };
+  }
+
+  /**
+   * Márgenes que dejan libre el hueco que tapan los paneles (`avoid`: ficha rápida,
+   * Carto-chan…), más aire para los pines y para la barra superior.
+   */
+  function freePadding(avoid: (HTMLElement | null)[]): { top: number; bottom: number; left: number; right: number } {
+    const box = container.getBoundingClientRect();
+    const pad = { top: 120, bottom: 48, left: 48, right: 48 };
+    for (const elm of avoid) {
+      const r = elm?.getBoundingClientRect();
+      if (!r || r.width === 0 || r.height === 0) continue;
+      // Móvil: todo se apila abajo (hoja de la ficha y Carto-chan encima). Escritorio: la
+      // ficha va a la izquierda y Carto-chan abajo a la izquierda.
+      if (MOBILE || r.bottom >= box.bottom - 48) pad.bottom = Math.max(pad.bottom, box.bottom - r.top + 24);
+      else pad.left = Math.max(pad.left, r.right - box.left + 32);
+    }
+    // Si los paneles dejan poco hueco, se recorta el margen para que fitBounds no falle.
+    const maxV = box.height - 80;
+    if (pad.top + pad.bottom > maxV) pad.top = Math.max(16, maxV - pad.bottom);
+    if (pad.top + pad.bottom > maxV) pad.bottom = Math.max(16, maxV - pad.top);
+    const maxH = box.width - 80;
+    if (pad.left + pad.right > maxH) pad.right = Math.max(16, maxH - pad.left);
+    return pad;
   }
 
   return {
@@ -602,6 +664,89 @@ export async function createMap({ container, categories, onSelect, initialFilter
       lastRandom = ft.properties.s;
       const lngLat = ft.geometry.coordinates as [number, number];
       return { props: ft.properties, lngLat, inView: true, km: 0 };
+    },
+    /**
+     * Hasta `limit` sitios publicados a menos de `radiusM` metros del sitio `slug`
+     * (entre TODOS los cargados, no sólo los que deja ver el filtro), sin los que
+     * figuran como no abiertos. Prioriza la variedad para un plan combinado: en
+     * cada hueco elige primero otra rama, luego otra subcategoría y, a igualdad,
+     * el más cercano. La lista final va ordenada por distancia.
+     */
+    nearby(slug: string, radiusM: number, limit: number): NearbyResult | null {
+      const origin = all.features.find((ft) => ft.properties.s === slug);
+      if (!origin) return null;
+      const o = origin.geometry.coordinates as [number, number];
+      const oProps = origin.properties;
+      const candidates = all.features
+        .filter((ft) => ft.properties.s !== slug && !ft.properties.x)
+        .map((ft) => ({ ft, meters: haversineKm(o, ft.geometry.coordinates as [number, number]) * 1000 }))
+        .filter((c) => c.meters <= radiusM);
+      const usedSubs = new Set([oProps.c]);
+      const usedRoots = new Set([rootOfPoint(oProps)]);
+      const chosen: typeof candidates = [];
+      while (chosen.length < limit && candidates.length) {
+        // 0 = otra rama · 1 = misma rama, otra subcategoría · 2 = subcategoría ya vista.
+        const novelty = (p: MapPointProps): number => (usedSubs.has(p.c) ? 2 : usedRoots.has(rootOfPoint(p)) ? 1 : 0);
+        let best = 0;
+        for (let i = 1; i < candidates.length; i++) {
+          const a = candidates[i]!;
+          const b = candidates[best]!;
+          const d = novelty(a.ft.properties) - novelty(b.ft.properties);
+          if (d < 0 || (d === 0 && a.meters < b.meters)) best = i;
+        }
+        const [c] = candidates.splice(best, 1);
+        chosen.push(c!);
+        usedSubs.add(c!.ft.properties.c);
+        usedRoots.add(rootOfPoint(c!.ft.properties));
+      }
+      chosen.sort((a, b) => a.meters - b.meters);
+      const items = chosen.map(({ ft, meters }): CartoNearbyItem => {
+        const p = ft.properties;
+        const root = rootOfPoint(p);
+        return {
+          slug: p.s,
+          name: p.n,
+          city: p.m,
+          categoryName: categoryName.get(p.c) ?? categoryName.get(root) ?? '',
+          root,
+          color: rootColors.get(root) ?? paletteFor(mode).pinInk,
+          meters,
+          lngLat: ft.geometry.coordinates as [number, number],
+        };
+      });
+      return { origin: o, items, combined: chosen.some((c) => c.ft.properties.c !== oProps.c) };
+    },
+    /**
+     * Resalta el sitio abierto y sus cercanos y encuadra todos con suavidad. `avoid`
+     * son los paneles que tapan el mapa (ficha rápida, Carto-chan): el encuadre deja
+     * libre su hueco.
+     */
+    showNearby(slug: string, { origin, items }: NearbyResult, avoid: (HTMLElement | null)[] = []): void {
+      const keep = new Set([slug, ...items.map((i) => i.slug)]);
+      const features = all.features
+        .filter((ft) => keep.has(ft.properties.s))
+        .map((ft) => ({ ...ft, properties: { ...ft.properties, ...(ft.properties.s === slug ? { o: 1 } : {}) } }));
+      map.getSource<GeoJSONSource>('nearby')?.setData({ type: 'FeatureCollection', features } as PlacesCollection);
+      const points = [origin, ...items.map((i) => i.lngLat)];
+      const lngs = points.map((p) => p[0]);
+      const lats = points.map((p) => p[1]);
+      const pad = freePadding(avoid);
+      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
+        padding: pad,
+        maxZoom: 16,
+        speed: 1.2,
+        maxDuration: 1800,
+      });
+    },
+    /** Vuela a un sitio dejándolo en el hueco libre (fuera de la ficha y de Carto-chan). */
+    focusFree(lngLat: [number, number], avoid: (HTMLElement | null)[] = []): void {
+      const pad = freePadding(avoid);
+      const offset: [number, number] = [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2];
+      map.flyTo({ center: lngLat, offset, zoom: Math.max(map.getZoom(), 15), speed: 1.4, maxDuration: 2500 });
+    },
+    /** Quita el resaltado de los cercanos. */
+    clearNearby(): void {
+      map.getSource<GeoJSONSource>('nearby')?.setData(EMPTY_FC);
     },
     /** Avisa cuando el usuario termina de mover el mapa (para reordenar resultados). */
     onMoveEnd(fn: () => void): void {

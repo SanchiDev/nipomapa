@@ -7,7 +7,7 @@
 import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
 
 /** Iconos en caja de 24×24 (trazo blanco, extremos redondeados). */
-const ICONS: Record<string, string> = {
+export const PIN_ICONS: Record<string, string> = {
   // Cuenco de ramen con palillos
   gastronomia: 'M3.5 11.5h17M5 11.5a7 6.5 0 0 0 14 0M9.5 19h5M12.5 3.5l4.5 6.5M16 2.5l4 6.5',
   // Bolsa de compra (se distingue mejor del edificio de Instituciones)
@@ -19,7 +19,7 @@ const ICONS: Record<string, string> = {
   // Edificio institucional
   instituciones: 'M3 9.5L12 4.5l9 5zM6 12v6M10 12v6M14 12v6M18 12v6M4 20h16',
 };
-const DEFAULT_ICON = 'M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M12 9v6M9 12h6';
+export const DEFAULT_ICON = 'M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M12 9v6M9 12h6';
 
 const INK = '#1c1c1c';
 const GOLD = '#b8860b';
@@ -92,7 +92,7 @@ export function addPinImages(map: MapLibreMap, rootColors: Map<string, string>, 
     else map.addImage(name, data, { pixelRatio: ratio });
   };
   for (const [root, color] of rootColors) {
-    const icon = ICONS[root] ?? DEFAULT_ICON;
+    const icon = PIN_ICONS[root] ?? DEFAULT_ICON;
     add(pinName(root, false), drawPin(color, icon, false, ratio, ring));
     add(pinName(root, true), drawPin(color, icon, true, ratio, ring));
   }

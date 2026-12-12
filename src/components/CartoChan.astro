@@ -7,10 +7,13 @@
  *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
  * - Nunca tapa los controles del mapa; se puede minimizar y lo recuerda.
  */
-import { SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
+import { NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
 
 interface Props {
-  /** Muestra el botón «¡Sorpréndeme!» (sólo en la página del mapa). */
+  /**
+   * Muestra el botón «¡Sorpréndeme!» y, con un sitio abierto en la ficha rápida,
+   * «¿Qué más hay cerca?» con su lista de cercanos (sólo en la página del mapa).
+   */
   surprise?: boolean;
   /** Mensaje de contexto que dice al aparecer (p. ej. 'suggest:thanks'). */
   initial?: CartoContext | undefined;
@@ -38,10 +41,18 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     <span class="carto-glass" aria-hidden="true"></span>
     <p id="carto-text" class="pr-3"></p>
     {surprise && (
-      <button type="button" id="carto-surprise"
-        class="mt-2 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
-        <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
-      </button>
+      <>
+        {/* Lista de cercanos (la rellena el script; se vacía al cerrar la ficha). */}
+        <ul id="carto-nearby" hidden class="mt-1.5 -mx-1 space-y-0.5" aria-label="Sitios cercanos"></ul>
+        <button type="button" id="carto-surprise"
+          class="carto-action mt-2 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+          <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
+        </button>
+        <button type="button" id="carto-nearby-btn" hidden
+          class="carto-action mt-2 inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+          <span aria-hidden="true">🗺️</span>{NEARBY_BUTTON}
+        </button>
+      </>
     )}
     <button type="button" id="carto-close" class="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-sumi text-xs text-paper" aria-label="Cerrar mensaje">×</button>
   </div>
@@ -61,6 +72,13 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     /* Halo claro sutil: el contorno oscuro de Carto-chan se despega del mapa nocturno. */
     #carto-face { filter: drop-shadow(0 0 1.5px rgb(230 226 218 / 0.55)) drop-shadow(0 2px 3px rgb(0 0 0 / 0.5)); }
   }
+  /* Con la lista de cercanos (sólo con la ficha abierta, que en móvil tapa los controles
+     de abajo a la derecha) el bocadillo puede usar casi todo el ancho. */
+  #carto-chan[data-nearby] .carto-bubble { width: 17rem; max-width: none; }
+  @media (max-width: 639px) {
+    #carto-chan[data-nearby] .carto-bubble { width: calc(100vw - 7.5rem); }
+  }
+  .carto-action[hidden] { display: none; }
   .carto-float { animation: carto-float 4.5s ease-in-out infinite; }
   .carto-float:hover { animation-play-state: paused; }
   @keyframes carto-in {
@@ -120,7 +138,20 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
 </style>
 
 <script>
-  import { CONTEXT_MESSAGES, CARTO_SURPRISE_EVENT, type CartoContext, type CartoPose, type CartoTip } from '../lib/carto-chan';
+  import {
+    CONTEXT_MESSAGES,
+    CARTO_NEARBY_CLEAR_EVENT,
+    CARTO_NEARBY_EVENT,
+    CARTO_NEARBY_PICK_EVENT,
+    CARTO_SURPRISE_EVENT,
+    formatDistance,
+    type CartoContext,
+    type CartoNearbyItem,
+    type CartoNearbyList,
+    type CartoPose,
+    type CartoTip,
+  } from '../lib/carto-chan';
+  import { DEFAULT_ICON, PIN_ICONS } from '../scripts/map-pins';
   import { CURIOSITY_MESSAGES, TIP_MESSAGES, WELCOME_MESSAGES } from '../data/cartoChanMessages';
 
   const STORAGE_KEY = 'nipomapa:carto-chan';
@@ -132,6 +163,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   const toggle = document.getElementById('carto-toggle');
   const close = document.getElementById('carto-close');
   const surprise = document.getElementById('carto-surprise');
+  const nearbyButton = document.getElementById('carto-nearby-btn');
+  const nearbyList = document.getElementById('carto-nearby');
   const seen = new Set<CartoContext>();
   let pose: CartoPose = 'neutral';
   /** Avisos de «sin resultados»: se repiten cada vez y se retiran al haber resultados. */
@@ -139,6 +172,111 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   let current: CartoTip | undefined;
   /** ¿Lo que dice ahora es un comentario sobre el sitio abierto en la ficha rápida? */
   let aboutPlace = false;
+  /** Sitio abierto en la ficha rápida (null = ninguno): decide qué botón se ofrece. */
+  let openSlug: string | null = null;
+  /** Ya dijo que no hay nada cerca de este sitio: vuelve a ofrecer «¡Sorpréndeme!». */
+  let solitary = false;
+  /** Sitios de la lista de cercanos que se muestra ahora ([] = sin lista). */
+  let nearbyItems: CartoNearbyItem[] = [];
+
+  /**
+   * Botón del bocadillo: sin sitio abierto, «¡Sorpréndeme!»; con sitio abierto,
+   * «¿Qué más hay cerca?» (salvo si ya respondió que no hay nada). Con la lista
+   * de cercanos a la vista no se muestra ninguno, para no recargar el bocadillo.
+   */
+  function updateActions(): void {
+    if (!surprise || !nearbyButton) return;
+    const listing = nearbyItems.length > 0;
+    const nearbyMode = !!openSlug && !solitary;
+    nearbyButton.hidden = listing || !nearbyMode;
+    surprise.hidden = listing || nearbyMode;
+  }
+
+  /** Retira la lista de cercanos (y avisa a la página para quitar el resaltado del mapa). */
+  function clearNearby(): void {
+    if (!nearbyList || nearbyItems.length === 0) return;
+    nearbyItems = [];
+    nearbyList.replaceChildren();
+    nearbyList.hidden = true;
+    delete root?.dataset['nearby'];
+    delete document.documentElement.dataset['cartoNearby'];
+    document.dispatchEvent(new CustomEvent(CARTO_NEARBY_CLEAR_EVENT));
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  /** Pin en miniatura (círculo del color de la rama con su icono blanco), como en el mapa. */
+  function pinIcon(rootSlug: string, color: string): SVGSVGElement {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'size-5 shrink-0');
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '12');
+    circle.setAttribute('fill', color);
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', PIN_ICONS[rootSlug] ?? DEFAULT_ICON);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', '#fff');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.setAttribute('transform', 'translate(3.6 3.6) scale(0.7)');
+    svg.append(circle, path);
+    return svg;
+  }
+
+  /** Marca en la lista el sitio que está abierto ahora en la ficha. */
+  function markActive(slug: string | null): void {
+    for (const b of nearbyList?.querySelectorAll<HTMLButtonElement>('button[data-slug]') ?? []) {
+      const active = b.dataset['slug'] === slug;
+      b.classList.toggle('bg-shu/10', active);
+      if (active) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    }
+  }
+
+  function renderNearby(items: CartoNearbyItem[]): void {
+    if (!nearbyList) return;
+    nearbyItems = items;
+    nearbyList.replaceChildren(
+      ...items.map((item) => {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset['slug'] = item.slug;
+        button.className = 'flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition hover:bg-shu/10 focus-visible:outline-2';
+        const distance = formatDistance(item.meters);
+        button.title = `${item.name} · ${item.categoryName}`;
+        button.setAttribute('aria-label', `${item.name}, ${item.categoryName}, a ${distance}`);
+        const label = document.createElement('span');
+        label.className = 'min-w-0 flex-1 leading-tight';
+        const name = document.createElement('span');
+        name.className = 'block truncate font-medium';
+        name.textContent = item.name;
+        // En móvil sólo el nombre (el icono ya dice la rama): el bocadillo no crece de más.
+        const category = document.createElement('span');
+        category.className = 'hidden truncate text-[11px] text-sumi/65 sm:block';
+        category.textContent = item.categoryName;
+        label.append(name, category);
+        const meters = document.createElement('span');
+        meters.className = 'shrink-0 text-xs tabular-nums text-sumi/70';
+        meters.textContent = distance;
+        button.append(pinIcon(item.root, item.color), label, meters);
+        button.addEventListener('click', () => {
+          markActive(item.slug);
+          document.dispatchEvent(new CustomEvent<CartoNearbyItem>(CARTO_NEARBY_PICK_EVENT, { detail: item }));
+        });
+        li.append(button);
+        return li;
+      }),
+    );
+    nearbyList.hidden = false;
+    if (root) root.dataset['nearby'] = '';
+    // En móvil la página aparta los controles de abajo a la derecha mientras dura la lista.
+    document.documentElement.dataset['cartoNearby'] = '';
+  }
 
   const srcsetOf = (p: CartoPose): string => [96, 192, 288, 384].map((w) => `/carto-chan/web/${p}-${w}.webp?v=2 ${w}w`).join(', ');
 
@@ -164,6 +302,9 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     if (localStorage.getItem(STORAGE_KEY) === 'muted') return;
     current = tip;
     aboutPlace = place;
+    // Cualquier frase nueva retira la lista de cercanos (la de cercanos la vuelve a poner).
+    clearNearby();
+    updateActions();
     setPose(tip.pose);
     if (text) text.textContent = tip.text;
     setOpen(true);
@@ -277,9 +418,42 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     // con otra frase alegre o neutral de la baraja (bienvenida, consejo o curiosidad).
     // Si después dijo otra cosa (p. ej. «sin resultados»), no la pisa.
     document.addEventListener('carto:place-closed', () => {
-      if (!aboutPlace || !bubble || bubble.hidden) return;
+      openSlug = null;
+      solitary = false;
+      const wasAboutPlace = aboutPlace && !!bubble && !bubble.hidden;
+      // La lista de cercanos se va con la ficha, aunque Carto-chan esté diciendo otra cosa.
+      clearNearby();
+      updateActions();
+      if (!wasAboutPlace) return;
       rotations = 0;
       showDeck(nextFromDeck((t) => t.pose === 'happy' || t.pose === 'neutral'));
+    });
+    // Se abrió un sitio: ofrece «¿Qué más hay cerca?». Si es uno de la lista de
+    // cercanos, la lista sigue y lo marca; si no, su reacción la retirará.
+    document.addEventListener('carto:place-open', (e) => {
+      openSlug = (e as CustomEvent<string>).detail;
+      solitary = false;
+      if (nearbyItems.some((i) => i.slug === openSlug)) markActive(openSlug);
+      else clearNearby();
+      updateActions();
+    });
+    // Respuesta de la página: lista de hasta 3 cercanos con su frase.
+    document.addEventListener('carto:nearby-list', (e) => {
+      const { tip, items } = (e as CustomEvent<CartoNearbyList>).detail;
+      stopRotation();
+      show(tip, true);
+      if (bubble?.hidden) return; // silenciada
+      renderNearby(items);
+      updateActions();
+    });
+    // Nada a menos de 1,5 km: frase y vuelve «¡Sorpréndeme!».
+    document.addEventListener('carto:nearby-empty', (e) => {
+      stopRotation();
+      solitary = true;
+      show((e as CustomEvent<CartoTip>).detail, true);
+    });
+    nearbyButton?.addEventListener('click', () => {
+      if (openSlug) document.dispatchEvent(new CustomEvent<string>(CARTO_NEARBY_EVENT, { detail: openSlug }));
     });
     // Bienvenida al cargar el mapa: una vez por visita, de WELCOME_MESSAGES.
     let welcomed = false;
@@ -295,6 +469,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     });
     close?.addEventListener('click', () => {
       stopRotation();
+      clearNearby();
       setOpen(false);
       localStorage.setItem(STORAGE_KEY, 'muted');
     });

@@ -3,6 +3,9 @@
  * aquí sólo se disparan eventos que escucha el componente CartoChan.astro.
  */
 import {
+  NEARBY_EMPTY,
+  NEARBY_FOUND,
+  NEARBY_SAME,
   PLACE_MESSAGES,
   PLACE_REACTIONS,
   SURPRISE_MESSAGES,
@@ -96,3 +99,69 @@ export function cartoPresent(name: string, categorySlug: string, rootSlug: strin
 
 /** Lo emite el botón «¡Sorpréndeme!»; la página del mapa elige el sitio. */
 export const CARTO_SURPRISE_EVENT = 'carto:surprise';
+
+/* ------------------------------------------------------------------------- *
+ * «¿Qué más hay cerca?»
+ * Flujo: CartoChan.astro sabe qué sitio está abierto (carto:place-open) y, al
+ * pulsar el botón, emite CARTO_NEARBY_EVENT con su slug. La página del mapa
+ * calcula los cercanos y responde con cartoShowNearby() o cartoNoNearby(). Al
+ * elegir uno de la lista, el componente emite CARTO_NEARBY_PICK_EVENT; al retirar
+ * la lista (ficha cerrada, otra frase…), CARTO_NEARBY_CLEAR_EVENT.
+ * ------------------------------------------------------------------------- */
+
+/** Un sitio sugerido en la lista de cercanos. */
+export interface CartoNearbyItem {
+  slug: string;
+  name: string;
+  /** Ciudad del punto (pista para la ficha rápida). */
+  city?: string | undefined;
+  /** Nombre de su subcategoría (o rama). */
+  categoryName: string;
+  /** Slug de su rama principal (icono y color). */
+  root: string;
+  color: string;
+  meters: number;
+  lngLat: [number, number];
+}
+
+export interface CartoNearbyList {
+  tip: CartoTip;
+  items: CartoNearbyItem[];
+}
+
+/** Botón «¿Qué más hay cerca?» → página del mapa (detail: slug del sitio abierto). */
+export const CARTO_NEARBY_EVENT = 'carto:nearby';
+/** Clic en un sitio de la lista → página del mapa (detail: CartoNearbyItem). */
+export const CARTO_NEARBY_PICK_EVENT = 'carto:nearby-pick';
+/** La lista de cercanos se retiró del bocadillo → la página quita el resaltado del mapa. */
+export const CARTO_NEARBY_CLEAR_EVENT = 'carto:nearby-clear';
+
+const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)] as T;
+
+/** Se abrió un sitio en la ficha rápida: Carto-chan ofrece «¿Qué más hay cerca?». */
+export function cartoPlaceOpened(slug: string): void {
+  document.dispatchEvent(new CustomEvent<string>('carto:place-open', { detail: slug }));
+}
+
+/**
+ * Muestra la lista de cercanos. `combined` = hay al menos uno de otro tipo
+ * (si todos son de la misma subcategoría, la frase no habla de plan combinado).
+ */
+export function cartoShowNearby(items: CartoNearbyItem[], combined: boolean): void {
+  const tip = pick(combined ? NEARBY_FOUND : NEARBY_SAME);
+  document.dispatchEvent(new CustomEvent<CartoNearbyList>('carto:nearby-list', { detail: { tip, items } }));
+}
+
+/** No hay nada cerca: frase en pose thinking y vuelve a ofrecer «¡Sorpréndeme!». */
+export function cartoNoNearby(): void {
+  document.dispatchEvent(new CustomEvent<CartoTip>('carto:nearby-empty', { detail: pick(NEARBY_EMPTY) }));
+}
+
+const KM = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Distancia en formato español: «80 m», «320 m», «1,1 km». */
+export function formatDistance(meters: number): string {
+  const m = Math.round(meters / 10) * 10;
+  if (m < 1000) return `${Math.max(10, m)} m`;
+  return `${KM.format(meters / 1000)} km`;
+}

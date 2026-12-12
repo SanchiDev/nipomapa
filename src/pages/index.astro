@@ -152,7 +152,16 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   @media (max-width: 639px) {
     :global(.maplibregl-ctrl-bottom-right) {
       bottom: var(--sheet-h, 0px);
-      transition: bottom 300ms;
+      transition: bottom 300ms, opacity 200ms;
+    }
+    /*
+     * Con la lista de «¿Qué más hay cerca?» el bocadillo de Carto-chan necesita casi todo
+     * el ancho: los controles se apartan mientras dura (vuelven al cerrar la ficha o la lista).
+     */
+    :global(html[data-carto-nearby] .maplibregl-ctrl-bottom-right) {
+      opacity: 0;
+      pointer-events: none;
+      transition: bottom 300ms, opacity 200ms;
     }
     /* Cómodos para el pulgar. */
     :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-geolocate) {
@@ -172,9 +181,22 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 <script>
   import type { MapCategory, SearchResult } from '../scripts/map';
   import { provinceNamesOf } from '../lib/provinces';
-  import { CARTO_SURPRISE_EVENT, cartoPresent, cartoRecover, cartoSay, cartoTip, cartoWelcome } from '../lib/carto-chan';
+  import {
+    CARTO_NEARBY_CLEAR_EVENT,
+    CARTO_NEARBY_EVENT,
+    CARTO_NEARBY_PICK_EVENT,
+    CARTO_SURPRISE_EVENT,
+    cartoNoNearby,
+    cartoPresent,
+    cartoRecover,
+    cartoSay,
+    cartoShowNearby,
+    cartoTip,
+    cartoWelcome,
+    type CartoNearbyItem,
+  } from '../lib/carto-chan';
   import { loadPlaces } from '../scripts/places';
-  import { SURPRISE_EMPTY } from '../data/cartoChanMessages';
+  import { NEARBY_LIMIT, NEARBY_RADIUS_M, SURPRISE_EMPTY } from '../data/cartoChanMessages';
 
   const config = JSON.parse(document.getElementById('map-config')?.textContent ?? '{}') as {
     categories: MapCategory[];
@@ -517,5 +539,29 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       map.focus(pick.lngLat);
       void quick?.open(pick.props.s, pick.props.m, (place) => cartoPresent(place.name, place.category.slug, place.category.root), pick.lngLat);
     });
+
+    // --- «¿Qué más hay cerca?» de Carto-chan (con un sitio abierto en la ficha rápida) ---
+    // Busca entre TODOS los sitios cargados, no sólo los que deja ver el filtro: los
+    // sugeridos y el sitio abierto se resaltan en una capa propia del mapa, así que se
+    // ven y se pueden abrir aunque el filtro o la búsqueda activos los oculten, sin
+    // tocar los filtros del usuario. El resaltado se quita al retirar la lista.
+    /** Paneles que tapan el mapa: el encuadre deja libre su hueco. */
+    const panels = (): (HTMLElement | null)[] => [quickRoot, document.getElementById('carto-chan')];
+    document.addEventListener(CARTO_NEARBY_EVENT, (e) => {
+      const slug = (e as CustomEvent<string>).detail;
+      const found = map.nearby(slug, NEARBY_RADIUS_M, NEARBY_LIMIT);
+      if (!found || found.items.length === 0) return cartoNoNearby();
+      cartoShowNearby(found.items, found.combined);
+      // Tras pintar la lista: el encuadre deja libre el hueco de la ficha y de Carto-chan.
+      requestAnimationFrame(() => map.showNearby(slug, found, panels()));
+    });
+    // Clic en un sugerido: vuela hasta él y abre su ficha; la lista sigue (marcándolo)
+    // para poder saltar entre ellos, y Carto-chan no lo comenta para no retirarla.
+    document.addEventListener(CARTO_NEARBY_PICK_EVENT, (e) => {
+      const item = (e as CustomEvent<CartoNearbyItem>).detail;
+      map.focusFree(item.lngLat, panels());
+      void quick?.open(item.slug, item.city, () => undefined, item.lngLat);
+    });
+    document.addEventListener(CARTO_NEARBY_CLEAR_EVENT, () => map.clearNearby());
   }
 </script>

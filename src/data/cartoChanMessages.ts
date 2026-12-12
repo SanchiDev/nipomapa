@@ -194,3 +194,33 @@ export const SURPRISE_MESSAGES: string[] = [
 /** Texto del botón y del mensaje si no hay ningún sitio que proponer. */
 export const SURPRISE_BUTTON = '¡Sorpréndeme!';
 export const SURPRISE_EMPTY: CartoTip = { pose: 'thinking', text: 'Ahora mismo no tengo ningún sitio que proponerte. ¡Vuelve en un rato!' };
+
+/*
+ * «¿Qué más hay cerca?»: sustituye a «¡Sorpréndeme!» mientras hay un sitio abierto
+ * en la ficha rápida. Busca hasta 3 sitios a menos de NEARBY_RADIUS_M, priorizando
+ * otros tipos (subcategorías y ramas) para proponer un plan combinado.
+ */
+export const NEARBY_BUTTON = '¿Qué más hay cerca?';
+/** Radio de búsqueda en metros (1,5 km ≈ 15-20 min andando). */
+export const NEARBY_RADIUS_M = 1500;
+/** Máximo de sugerencias en la lista del bocadillo. */
+export const NEARBY_LIMIT = 3;
+
+/** Hay sugerencias de otros tipos (plan combinado). */
+export const NEARBY_FOUND: CartoTip[] = [
+  { pose: 'pointing', text: '¡Plan combinado a menos de 15 min andando!' },
+  { pose: 'happy', text: '¡Mira lo que hay a un paseo! Así completas el plan.' },
+  { pose: 'pointing', text: 'Ya que estás por aquí, no te pierdas esto:' },
+];
+
+/** Sólo hay sitios del mismo tipo cerca. */
+export const NEARBY_SAME: CartoTip[] = [
+  { pose: 'happy', text: 'Cerca sólo hay sitios del mismo estilo… ¡para comparar!' },
+  { pose: 'pointing', text: 'Por aquí abundan los sitios como este. ¡Ruta de cata!' },
+];
+
+/** Ningún otro sitio en el radio: después vuelve a ofrecer «¡Sorpréndeme!». */
+export const NEARBY_EMPTY: CartoTip[] = [
+  { pose: 'thinking', text: 'Este rincón es una joya solitaria: no hay otro sitio japonés a menos de 15 min andando.' },
+  { pose: 'thinking', text: 'Mmm… a un paseo de aquí no veo nada más. ¿Te sorprendo con otro sitio?' },
+];

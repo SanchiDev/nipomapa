@@ -4,7 +4,7 @@
  * cabecera SVG de place-banner, que escapa todo texto variable.
  */
 import type { QuickPlace } from '../lib/types';
-import { cartoForgetPlace, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
+import { cartoForgetPlace, cartoPlaceOpened, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
 import { placeBannerSvg } from '../lib/place-banner';
 
 interface QuickCardElements {
@@ -188,6 +188,8 @@ export function createQuickCard({ root, body, close }: QuickCardElements) {
     body.replaceChildren(...(cached ? content(cached) : skeleton()));
     show();
     root.scrollTop = 0;
+    // Carto-chan cambia «¡Sorpréndeme!» por «¿Qué más hay cerca?» para este sitio.
+    cartoPlaceOpened(slug);
     let place = cached;
     if (!place) {
       try {
