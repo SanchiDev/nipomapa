@@ -152,12 +152,24 @@ export function placeReactionGroup(categorySlug: string, rootSlug: string): Plac
  * en móvil el bocadillo es estrecho.
  */
 
+/**
+ * ¿Pantalla táctil (móvil, tablet)? Las frases que hablan de gestos se adaptan:
+ * con ratón no hay «dos dedos». Estas barajas solo se usan en el cliente; en el
+ * servidor (sin window) se toma la variante de escritorio.
+ */
+const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
 /** Bienvenida / reposo. */
 export const WELCOME_MESSAGES: CartoTip[] = [
   { pose: 'neutral', text: '¿Te ayudo a descubrir algo? Pulsa «¡Sorpréndeme!» y te llevo a un sitio al azar.' },
   { pose: 'neutral', text: '¡Konnichiwa! Hay rincones japoneses por toda España. ¿Empezamos por tu ciudad?' },
   { pose: 'neutral', text: 'Filtra arriba por ramen, manga, jardines… o déjame elegir con «¡Sorpréndeme!».' },
-  { pose: 'neutral', text: 'Acércate con dos dedos: cuantos más círculos abras, más sitios aparecen.' },
+  {
+    pose: 'neutral',
+    text: TOUCH
+      ? 'Acércate con dos dedos: cuantos más círculos abras, más sitios aparecen.'
+      : 'Haz zoom o pulsa un círculo: cuantos más abras, más sitios aparecen.',
+  },
   { pose: 'neutral', text: '¿Hoy toca matcha, sushi o un paseo zen? Yo te guío.' },
   { pose: 'neutral', text: 'Toca un pin y te cuento qué tiene de especial ese sitio.' },
   { pose: 'neutral', text: '¿Conoces un sitio que falta? Cuéntanoslo en «Sugerir un sitio».' },
