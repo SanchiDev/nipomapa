@@ -32,13 +32,15 @@ const BLOCKS: Record<string, string[]> = {
     `nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i](area.es);`,
     `nwr["amenity"~"^(restaurant|fast_food)$"]["name"~"${DISH_NAME}",i](area.es);`,
   ],
-  'Matcha y dulces': [
+  // Dulces partido en tres: buscar por nombre en todas las panaderías y cafeterías de
+  // España es lo más pesado y en un solo bloque superaba el tiempo máximo de Overpass.
+  'Dulces (cocina) y té': [
     `nwr["shop"~"^(confectionery|pastry|bakery)$"]["cuisine"~"japanese|${SWEETS}",i](area.es);`,
-    `nwr["shop"~"^(confectionery|pastry|bakery)$"]["name"~"${JP_NAME}|${SWEETS}",i](area.es);`,
     `nwr["amenity"~"^(cafe|ice_cream)$"]["cuisine"~"${SWEETS}",i](area.es);`,
-    `nwr["amenity"~"^(cafe|ice_cream)$"]["name"~"${SWEETS}|matcha",i](area.es);`,
     `nwr["shop"="tea"]["name"~"${SHOP_NAME}",i](area.es);`,
   ],
+  'Pastelerías por nombre': [`nwr["shop"~"^(confectionery|pastry|bakery)$"]["name"~"${JP_NAME}|${SWEETS}",i](area.es);`],
+  'Cafeterías por nombre': [`nwr["amenity"~"^(cafe|ice_cream)$"]["name"~"${SWEETS}|matcha",i](area.es);`],
   'Tiendas': [
     `nwr["shop"="anime"](area.es);`,
     `nwr["shop"="books"]["books"~"comic|manga",i](area.es);`,
