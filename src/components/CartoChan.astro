@@ -38,7 +38,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
   </button>
   <div id="carto-bubble" hidden
-    class="carto-bubble pointer-events-auto relative isolate mb-4 ml-2 max-w-[calc(100vw-14.25rem)] sm:max-w-none rounded-lg px-3 py-2 text-[13px] leading-snug shadow-lg sm:mb-7 sm:text-sm">
+    class="carto-bubble pointer-events-auto relative isolate mb-4 ml-2 max-w-[calc(100vw-14.25rem)] sm:max-w-none rounded-lg px-3 pt-2 pb-2.5 text-[13px] leading-snug shadow-lg sm:mb-7 sm:text-sm">
     {/* Cristal del cuerpo (mismo papel translúcido que el buscador); el rabillo son ::before y ::after. */}
     <span class="carto-glass" aria-hidden="true"></span>
     <p id="carto-text" class="pr-3"></p>
@@ -91,15 +91,21 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     #carto-chan[data-nearby] .carto-bubble { width: calc(100vw - 7.5rem); }
   }
   .carto-action[hidden], #carto-actions:not(:has(.carto-action:not([hidden]))) { display: none; }
-  /* «¡Sorpréndeme!» como píldora secundaria discreta (junto a «¿Qué hay cerca de mí?»). */
+  /*
+   * «¡Sorpréndeme!» como botón secundario compacto junto a «¿Qué hay cerca de mí?»:
+   * misma altura y radio, borde de tinta sutil, sin relleno de color.
+   */
   .carto-surprise[data-secondary] {
-    border-color: transparent;
-    background: transparent;
-    padding-inline: 0.25rem;
-    font-weight: 400;
-    color: color-mix(in oklab, var(--color-sumi) 70%, transparent);
+    border-color: color-mix(in oklab, var(--color-sumi) 18%, transparent);
+    background: color-mix(in oklab, var(--color-sumi) 3%, transparent);
+    font-weight: 500;
+    color: color-mix(in oklab, var(--color-sumi) 78%, transparent);
   }
-  .carto-surprise[data-secondary]:hover { color: var(--color-shu); background: transparent; border-color: transparent; }
+  .carto-surprise[data-secondary]:hover {
+    border-color: color-mix(in oklab, var(--color-shu) 50%, transparent);
+    background: color-mix(in oklab, var(--color-shu) 5%, transparent);
+    color: var(--color-shu);
+  }
   .carto-float { animation: carto-float 4.5s ease-in-out infinite; }
   .carto-float:hover { animation-play-state: paused; }
   @keyframes carto-in {
@@ -112,7 +118,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
    * buscador y las píldoras, con borde de tinta de 1,5 px. Cuerpo y rabillo se
    * pintan por separado SIN solaparse (si no, se sumaría la opacidad y el borde
    * del cuerpo se vería a través del rabillo):
-   * - .carto-glass: cuerpo, con un corte de 1,5 × 16 px en su borde izquierdo
+   * - .carto-glass: cuerpo, con un corte de 1,5 × 22 px en su borde izquierdo
    *   justo donde nace el rabillo (máscara).
    * - ::before: relleno triangular del rabillo, que ocupa ese corte.
    * - ::after: los dos lados de tinta del rabillo, que empalman con el borde.
@@ -126,27 +132,30 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     border: 1.5px solid var(--carto-ink);
     border-radius: inherit;
     box-shadow: none;
-    -webkit-mask: linear-gradient(#000 0 0) left 0 bottom 14px / 1.5px 16px no-repeat, linear-gradient(#000 0 0);
+    -webkit-mask: linear-gradient(#000 0 0) left 0 bottom 12px / 1.5px 22px no-repeat, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) left 0 bottom 14px / 1.5px 16px no-repeat exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) left 0 bottom 12px / 1.5px 22px no-repeat exclude, linear-gradient(#000 0 0);
   }
   .carto-bubble::before,
   .carto-bubble::after {
     content: '';
     position: absolute;
     z-index: -1;
-    /* 8 px hacia Carto-chan + 1,5 px que rellenan el corte del borde. */
-    left: -8px;
-    bottom: 14px;
-    width: 9.5px;
-    height: 16px;
+    /*
+     * 11 px hacia Carto-chan + 1,5 px que rellenan el corte del borde. Lo bastante
+     * grande para que se vea el mismo cristal dentro y no un piquito de tinta.
+     */
+    left: -11px;
+    bottom: 12px;
+    width: 12.5px;
+    height: 22px;
   }
   .carto-bubble::before {
     @apply washi-panel;
     border: 0;
     box-shadow: none;
-    /* Triángulo a 45° (punta en 0,8) + la franja de 1,5 px del corte. */
-    clip-path: polygon(0 8px, 8px 0, 100% 0, 100% 100%, 8px 100%);
+    /* Triángulo a 45° (punta en 0,11) + la franja de 1,5 px del corte. */
+    clip-path: polygon(0 11px, 11px 0, 100% 0, 100% 100%, 11px 100%);
   }
   /*
    * Lados de tinta: franja en V de 1,5 px de grueso perpendicular (1,5 / sen 45° ≈ 2,12 px
@@ -154,7 +163,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
    */
   .carto-bubble::after {
     background: var(--carto-ink);
-    clip-path: polygon(8px 0, 0 8px, 8px 100%, 100% 100%, 100% 15.38px, 2.12px 8px, 100% 0.62px, 100% 0);
+    clip-path: polygon(11px 0, 0 11px, 11px 100%, 100% 100%, 100% 21.38px, 2.12px 11px, 100% 0.62px, 100% 0);
   }
 </style>
 
