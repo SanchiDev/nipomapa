@@ -24,7 +24,7 @@ import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
-import { addClusterFx, MAX_POP, type PopPin } from './map-cluster-fx';
+import { addClusterFx, MAX_SCATTER, type ScatterPin } from './map-cluster-fx';
 import { cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
 import { provinceNamesOf } from '../lib/provinces';
@@ -480,7 +480,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
         // Los destacados se dibujan por encima.
         'symbol-sort-key': ['case', ['has', 'f'], 1, 0],
       },
-      // 'a' (feature-state) lo usa la entrada elástica al abrir un clúster (map-cluster-fx.ts).
+      // 'a' (feature-state) oculta los pines reales mientras se dispersan al abrir un clúster (map-cluster-fx.ts).
       paint: { 'icon-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], ['case', ['has', 'x'], 0.5, 1]] },
     });
     map.addLayer({
@@ -497,7 +497,12 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'text-anchor': 'top',
         'text-optional': true,
       },
-      paint: { 'text-color': paletteFor(mode).placeLabel, 'text-halo-color': paletteFor(mode).washi, 'text-halo-width': 1.5 },
+      paint: {
+        'text-color': paletteFor(mode).placeLabel,
+        'text-halo-color': paletteFor(mode).washi,
+        'text-halo-width': 1.5,
+        'text-opacity': ['coalesce', ['feature-state', 'a'], 1],
+      },
     });
 
     // Resaltado de «¿Qué más hay cerca?»: el sitio abierto y sus sugerencias se ven
@@ -541,8 +546,9 @@ export async function createMap({ container, categories, onSelect, initialFilter
       paint: { 'text-color': paletteFor(mode).placeLabel, 'text-halo-color': paletteFor(mode).washi, 'text-halo-width': 1.5 },
     });
 
-    // Onda hanko al pulsar y entrada elástica de los pines que brotan (map-cluster-fx.ts).
-    const fx = addClusterFx(map, () => paletteFor(mode).pinRing);
+    // Dispersión con rebote de los pines que brotan de un clúster (map-cluster-fx.ts).
+    const fx = addClusterFx(map, pinImage);
+    let scatterOrigin: [number, number] | null = null;
     /** Ejecuta fn cuando las teselas de 'places' del encuadre actual estén listas (máx. 1,5 s). */
     const whenPlacesReady = (fn: () => void): void => {
       if (map.isSourceLoaded('places')) return fn();
@@ -556,14 +562,14 @@ export async function createMap({ container, categories, onSelect, initialFilter
     };
     map.on('moveend', (e) => {
       if (!(e as { nmCluster?: boolean }).nmCluster) return;
+      const origin = scatterOrigin;
+      scatterOrigin = null;
+      if (!origin) return;
       whenPlacesReady(() => {
-        const pins: PopPin[] = map.queryRenderedFeatures({ layers: ['places'] }).flatMap((ft) => {
-          const p = ft.properties as MapPointProps;
-          if (ft.geometry.type !== 'Point') return [];
-          const color = rootColors.get(rootOfPoint(p)) ?? paletteFor(mode).pinInk;
-          return [{ slug: p.s, color, coordinates: ft.geometry.coordinates as [number, number] }];
-        });
-        fx.pop(pins);
+        const pins: ScatterPin[] = map.queryRenderedFeatures({ layers: ['places'] }).flatMap((ft) =>
+          ft.geometry.type === 'Point' ? [{ props: ft.properties as MapPointProps, coordinates: ft.geometry.coordinates as [number, number] }] : [],
+        );
+        fx.scatter(origin, pins);
       });
     });
 
@@ -575,7 +581,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
       if (!source) return;
       const center = feature.geometry.coordinates as [number, number];
       const count = Number(feature.properties?.['point_count'] ?? 0);
-      fx.ripple(center, count >= 150 ? 27 : count >= 25 ? 21 : 16); // mismos radios que la capa 'clusters'
       const current = map.getZoom();
       let expansion = current + CLUSTER_MIN_STEP;
       try {
@@ -585,13 +590,16 @@ export async function createMap({ container, categories, onSelect, initialFilter
       }
       // Al menos +2,5 niveles para que un clúster de barrio se abra de un clic, sin pasar de 16,5.
       const zoom = Math.min(CLUSTER_ZOOM_CAP, Math.max(expansion, current + CLUSTER_MIN_STEP));
-      // Los pines del grupo (si son pocos) se ocultan durante el vuelo y brotan al llegar.
-      if (count <= MAX_POP) {
+      // Los pines del grupo (si son pocos) se ocultan durante el zoom y al llegar
+      // salen disparados desde el centro del clúster hasta su sitio.
+      scatterOrigin = null;
+      if (count <= MAX_SCATTER) {
         try {
           const leaves = await source.getClusterLeaves(clusterId, count, 0);
           fx.hide(leaves.map((l) => (l.properties as MapPointProps | null)?.s).filter((s): s is string => !!s));
+          scatterOrigin = center;
         } catch {
-          // clúster ya desaparecido: sin pop, solo el vuelo
+          // clúster ya desaparecido: sin animación, solo el zoom
         }
       }
       map.easeTo({ center, zoom }, { nmCluster: true });
