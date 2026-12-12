@@ -41,14 +41,18 @@ const BLOCKS: Record<string, string[]> = {
   ],
   'Pastelerías por nombre': [`nwr["shop"~"^(confectionery|pastry|bakery)$"]["name"~"${JP_NAME}|${SWEETS}",i](area.es);`],
   'Cafeterías por nombre': [`nwr["amenity"~"^(cafe|ice_cream)$"]["name"~"${SWEETS}|matcha",i](area.es);`],
-  'Tiendas': [
-    `nwr["shop"="anime"](area.es);`,
+  // Tiendas partido en cuatro: un regex de nombre sobre todas las tiendas de España a la
+  // vez superaba el tiempo máximo de Overpass. Cada bloque fija antes el tipo de tienda.
+  'Tiendas (etiquetas exactas)': [
+    `nwr["shop"~"^(anime|comics|oriental|japanese)$"](area.es);`,
     `nwr["shop"="books"]["books"~"comic|manga",i](area.es);`,
-    `nwr["shop"~"^(books|gift)$"]["name"~"${SHOP_NAME}",i](area.es);`,
-    `nwr["shop"~"^(supermarket|convenience)$"]["origin"~"asian|japanese",i](area.es);`,
-    `nwr["shop"~"^(supermarket|convenience)$"]["name"~"${SHOP_NAME}",i](area.es); // (filtro)`,
-    `nwr["shop"~"^(pottery|stationery|craft|art)$"]["name"~"${JP_NAME}",i](area.es);`,
   ],
+  'Librerías y regalos por nombre': [`nwr["shop"~"^(books|gift)$"]["name"~"${SHOP_NAME}",i](area.es);`],
+  'Supermercados y konbinis': [
+    `nwr["shop"~"^(supermarket|convenience)$"]["origin"~"asian|japanese",i](area.es);`,
+    `nwr["shop"~"^(supermarket|convenience)$"]["name"~"${SHOP_NAME}|(^| )asia|asi[aá]tic",i](area.es); // (filtro)`,
+  ],
+  'Artesanía y papelería por nombre': [`nwr["shop"~"^(pottery|stationery|craft|art)$"]["name"~"${JP_NAME}",i](area.es);`],
   'Karaoke': [
     `nwr["amenity"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);`,
     `nwr["leisure"="karaoke_box"]["name"~"${KARAOKE_JP}",i](area.es);`,
@@ -143,7 +147,7 @@ export function admit(tags: Tags): string | null {
   }
 
   const shop = get(tags, 'shop');
-  if (['supermarket', 'convenience'].includes(shop) && !/asian|japanese/i.test(get(tags, 'origin'))) {
+  if (['supermarket', 'convenience', 'oriental', 'japanese'].includes(shop) && !/asian|japanese/i.test(get(tags, 'origin'))) {
     if (RE_BAZAR.test(name)) return 'bazar con nombre «japonés»';
   }
   return null;
@@ -151,7 +155,7 @@ export function admit(tags: Tags): string | null {
 
 /**
  * Devuelve la subcategoría de NipoMapa para unas etiquetas OSM, o null si no encaja.
- * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261212171000_clasificador_osm_ampliado.sql):
+ * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261212200000_clasificador_tiendas.sql):
  * cualquier cambio aquí debe hacerse también allí, en el mismo orden.
  */
 export function categoryFor(tags: Tags): string | null {
@@ -179,10 +183,11 @@ export function categoryFor(tags: Tags): string | null {
   )
     return 'centros-culturales';
   // Tiendas y Ocio
-  if (shop === 'anime') return 'manga-anime';
+  if (shop === 'anime' || shop === 'comics') return 'manga-anime';
   if (['books', 'gift', 'stationery', 'art', 'craft'].includes(shop) && RE_MANGA_NAME.test(name)) return 'manga-anime';
   if (shop === 'books') return /comic|manga/i.test(t('books')) ? 'manga-anime' : 'librerias';
-  if (['supermarket', 'convenience', 'grocery', 'food'].includes(shop)) return 'supermercados-asiaticos';
+  // shop=oriental|japanese (tienda de productos asiáticos/japoneses): con los supermercados.
+  if (['supermarket', 'convenience', 'grocery', 'food', 'oriental', 'japanese'].includes(shop)) return 'supermercados-asiaticos';
   if (['pottery', 'stationery', 'craft', 'gift', 'art', 'houseware'].includes(shop)) return 'ceramica-papeleria';
   if (amenity === 'karaoke_box' || leisure === 'karaoke_box' || (['bar', 'pub', 'nightclub'].includes(amenity) && /^(yes|only)$/.test(t('karaoke')))) return 'karaoke';
   // Gastronomía

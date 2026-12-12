@@ -22,7 +22,7 @@
  */
 import { writeFileSync, appendFileSync } from 'node:fs';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { ATTRIBUTION, fetchOverpass, fieldsFrom, slugify, type OsmElement } from './lib/osm.ts';
+import { ATTRIBUTION, COURTESY_PAUSE_MS, fetchOverpass, fieldsFrom, slugify, type OsmElement } from './lib/osm.ts';
 import { PlaceIndex } from './lib/dedupe.ts';
 import { QUERIES, admit, categoryFor } from './lib/osm-rules.ts';
 import { lngLat } from '../src/lib/geo.ts';
@@ -285,7 +285,7 @@ async function main(): Promise<void> {
   // Consultas por bloques, en serie y con pausa: más llevadero para los servidores públicos.
   const seen = new Map<string, OsmElement>();
   for (const [i, { label, query }] of QUERIES.entries()) {
-    if (i > 0) await new Promise((r) => setTimeout(r, 5_000));
+    if (i > 0) await new Promise((r) => setTimeout(r, COURTESY_PAUSE_MS));
     console.log(`\n[${i + 1}/${QUERIES.length}] ${label}`);
     const found = await fetchOverpass(query);
     for (const el of found) seen.set(`${el.type}/${el.id}`, el);

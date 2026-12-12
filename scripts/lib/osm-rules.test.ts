@@ -17,6 +17,9 @@ test('categorías de las etiquetas nuevas', () => {
   assert.equal(categoryFor({ shop: 'convenience', name: 'Konbini Tokio' }), 'supermercados-asiaticos');
   assert.equal(categoryFor({ shop: 'tea', name: 'Matcha House' }), 'cafeterias-matcha');
   assert.equal(categoryFor({ sport: 'karate', leisure: 'sports_centre', name: 'Dojo' }), 'artes-marciales');
+  assert.equal(categoryFor({ shop: 'comics', name: 'Norma Cómics' }), 'manga-anime');
+  assert.equal(categoryFor({ shop: 'oriental', name: 'Tienda Oriental' }), 'supermercados-asiaticos');
+  assert.equal(categoryFor({ shop: 'japanese', name: 'Nippon Shop' }), 'supermercados-asiaticos');
 });
 
 test('admisión: dojos sí, polideportivos no', () => {
@@ -35,6 +38,7 @@ test('admisión: dojos sí, polideportivos no', () => {
 
 test('admisión: bazares con «Japón» fuera', () => {
   assert.equal(admit({ shop: 'supermarket', name: 'Bazar Japón' }), 'bazar con nombre «japonés»');
+  assert.equal(admit({ shop: 'oriental', name: 'Bazar Oriental' }), 'bazar con nombre «japonés»');
   assert.equal(admit({ shop: 'convenience', name: 'Konbini Tokio' }), null);
   assert.equal(admit({ shop: 'supermarket', origin: 'asian', name: 'Bazar Asia' }), null);
   assert.equal(admit({ amenity: 'restaurant', cuisine: 'japanese' }), 'sin nombre');

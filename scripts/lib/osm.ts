@@ -15,31 +15,46 @@ export interface OsmElement {
   tags?: Record<string, string>;
 }
 
-/** Servidores Overpass, en orden de preferencia. OVERPASS_URL (si existe) va primero. */
+/**
+ * Servidores Overpass. OVERPASS_URL (si existe) va primero. Fuera kumi.systems y
+ * private.coffee: en dic. 2026 respondían «open64: No such file or directory» (BD rota).
+ */
 const OVERPASS_MIRRORS = [
   process.env['OVERPASS_URL'],
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i);
-const ATTEMPTS_PER_MIRROR = 3;
-const REQUEST_TIMEOUT_MS = 6 * 60_000; // la consulta de toda España tarda varios minutos
+/** Vueltas completas por todos los servidores antes de rendirse. */
+const ROUNDS = 3;
+const REQUEST_TIMEOUT_MS = 6 * 60_000;
+/** Pausa de cortesía entre consultas seguidas (evita el HTTP 429 de Overpass). */
+export const COURTESY_PAUSE_MS = 4_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Errores transitorios en los que tiene sentido reintentar o cambiar de servidor. */
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
 
+/** Servidor que respondió la última vez: el siguiente bloque empieza por él. */
+let preferred = 0;
+/** Servidores descartados en esta ejecución (respuesta no reintentable). */
+const dead = new Set<string>();
+
 /**
- * Descarga de Overpass con reintentos (backoff exponencial con jitter) y
- * conmutación a servidores espejo. Respeta Retry-After en los 429.
+ * Descarga de Overpass. Si un servidor falla se pasa al siguiente en el acto (sin
+ * esperar); tras una vuelta completa sin éxito, espera (backoff exponencial con jitter,
+ * o lo que diga Retry-After en un 429) y da otra vuelta, hasta ROUNDS vueltas.
  */
 export async function fetchOverpass(query: string): Promise<OsmElement[]> {
   const errors: string[] = [];
-  for (const mirror of OVERPASS_MIRRORS) {
-    for (let attempt = 1; attempt <= ATTEMPTS_PER_MIRROR; attempt++) {
+  for (let round = 1; round <= ROUNDS; round++) {
+    let retryAfterMs = 0;
+    for (let k = 0; k < OVERPASS_MIRRORS.length; k++) {
+      const index = (preferred + k) % OVERPASS_MIRRORS.length;
+      const mirror = OVERPASS_MIRRORS[index] as string;
+      if (dead.has(mirror)) continue;
       const host = new URL(mirror).host;
-      console.log(`Consultando Overpass en ${host} (intento ${attempt}/${ATTEMPTS_PER_MIRROR})…`);
+      console.log(`Consultando Overpass en ${host} (vuelta ${round}/${ROUNDS})…`);
       try {
         const res = await fetch(mirror, {
           method: 'POST',
@@ -47,8 +62,8 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
           headers: { 'User-Agent': 'NipoMapa-importer/0.2 (+https://nipomapa.es)' },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
+        const text = await res.text();
         if (res.ok) {
-          const text = await res.text();
           let body: { elements?: OsmElement[]; remark?: string };
           try {
             body = JSON.parse(text) as typeof body;
@@ -61,26 +76,32 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
           // Overpass puede responder 200 con un "remark" de timeout y datos incompletos.
           if (body.remark && /timed out|out of memory/i.test(body.remark)) throw new Error(`respuesta incompleta: ${body.remark}`);
           if (!Array.isArray(body.elements)) throw new Error('respuesta sin "elements"');
+          preferred = index;
           return body.elements;
         }
+        if (res.status === 400) throw new QueryError(`consulta no válida: ${overpassError(text)}`);
         const msg = `${host}: HTTP ${res.status}`;
         errors.push(msg);
         if (!RETRYABLE_STATUS.has(res.status)) {
-          console.warn(`${msg} (no reintentable, paso al siguiente servidor)`);
-          break;
+          dead.add(mirror);
+          console.warn(`${msg} (no reintentable; descarto este servidor)`);
+          continue;
         }
         const retryAfter = Number(res.headers.get('Retry-After'));
-        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoff(attempt);
-        console.warn(`${msg}; reintento en ${Math.round(wait / 1000)} s`);
-        if (attempt < ATTEMPTS_PER_MIRROR) await sleep(wait);
+        if (Number.isFinite(retryAfter) && retryAfter > 0) retryAfterMs = Math.max(retryAfterMs, retryAfter * 1000);
+        console.warn(`${msg}; pruebo el siguiente servidor`);
       } catch (err) {
         if (err instanceof QueryError) throw err; // reintentar no arregla una consulta mal escrita
         const cause = err instanceof Error && err.cause instanceof Error ? ` (${err.cause.message})` : '';
         const msg = `${host}: ${err instanceof Error ? err.message : String(err)}${cause}`;
         errors.push(msg);
-        console.warn(`${msg}; reintento en ${Math.round(backoff(attempt) / 1000)} s`);
-        if (attempt < ATTEMPTS_PER_MIRROR) await sleep(backoff(attempt));
+        console.warn(`${msg}; pruebo el siguiente servidor`);
       }
+    }
+    if (round < ROUNDS) {
+      const wait = Math.max(retryAfterMs, backoff(round));
+      console.warn(`Ningún servidor respondió; nueva vuelta en ${Math.round(wait / 1000)} s`);
+      await sleep(wait);
     }
   }
   throw new Error(`Overpass falló en todos los servidores:\n  ${errors.join('\n  ')}`);
@@ -95,9 +116,9 @@ function overpassError(page: string): string {
   return (at >= 0 ? text.slice(at) : text).slice(0, 300);
 }
 
-/** 10 s, 20 s, 40 s… (máx. 2 min) con ±20 % de jitter. */
+/** 20 s, 40 s, 80 s… (máx. 2 min) con ±20 % de jitter. */
 function backoff(attempt: number): number {
-  const base = Math.min(10_000 * 2 ** (attempt - 1), 120_000);
+  const base = Math.min(20_000 * 2 ** (attempt - 1), 120_000);
   return Math.round(base * (0.8 + Math.random() * 0.4));
 }
 
