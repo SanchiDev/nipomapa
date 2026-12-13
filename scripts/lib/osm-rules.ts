@@ -32,7 +32,10 @@ const MARTIAL_RE = MARTIAL.join('|');
  * un regex sobre la clave («amenity~^(restaurant|fast_food)$»): con el valor exacto
  * Overpass usa su índice; con regex recorre todos los amenity de España.
  */
-const each = (key: string, vals: string[], rest = ''): string[] => vals.map((v) => `nwr["${key}"="${v}"]${rest}(area.es);`);
+const each = (key: string, vals: string[], rest = '', where = '(area.es)'): string[] => vals.map((v) => `nwr["${key}"="${v}"]${rest}${where};`);
+/** Mitades de España para los bloques más pesados: norte (lat ≥ 40) y sur (lat < 40, con Canarias). */
+const NORTH = '(area.es)(40,-10,44.5,4.6)';
+const SOUTH = '(area.es)(27.4,-18.5,40,4.6)';
 
 const BLOCKS: Record<string, string[]> = {
   'Gastronomía': [
@@ -69,10 +72,16 @@ const BLOCKS: Record<string, string[]> = {
     ...each('leisure', ['sports_centre'], '["name"~"karate|kárate",i]'),
     ...each('club', ['sport'], '["name"~"karate|kárate",i]'),
   ],
-  'Artes marciales: judo': [
-    ...each('sport', ['judo']),
-    ...each('leisure', ['sports_centre'], '["name"~"judo|yudo",i]'),
-    ...each('club', ['sport'], '["name"~"judo|yudo",i]'),
+  // Judo partido otra vez, por latitud: la consulta nacional daba 504 en maps.mail.ru.
+  'Artes marciales: judo (norte)': [
+    ...each('sport', ['judo'], '', NORTH),
+    ...each('leisure', ['sports_centre'], '["name"~"judo|yudo",i]', NORTH),
+    ...each('club', ['sport'], '["name"~"judo|yudo",i]', NORTH),
+  ],
+  'Artes marciales: judo (sur y Canarias)': [
+    ...each('sport', ['judo'], '', SOUTH),
+    ...each('leisure', ['sports_centre'], '["name"~"judo|yudo",i]', SOUTH),
+    ...each('club', ['sport'], '["name"~"judo|yudo",i]', SOUTH),
   ],
   'Artes marciales: aikido, kendo y demás': [
     ...each('sport', MARTIAL.filter((s) => s !== 'karate' && s !== 'judo')),

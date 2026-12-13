@@ -17,13 +17,16 @@ export interface OsmElement {
 }
 
 /**
- * Servidores Overpass. OVERPASS_URL (si existe) va primero. Fuera kumi.systems y
- * private.coffee: en dic. 2026 respondían «open64: No such file or directory» (BD rota).
+ * Servidores Overpass. OVERPASS_URL (si existe) va primero. kumi.systems y private.coffee
+ * van al final: el 12/12/2026 respondían «open64: No such file or directory» (BD rota).
+ * Una respuesta así, o con un «remark» de error, nunca se da por buena ni se guarda en caché.
  */
 const OVERPASS_MIRRORS = [
   process.env['OVERPASS_URL'],
   'https://overpass-api.de/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
 ].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i);
 /** Vueltas completas por todos los servidores antes de rendirse. */
 const ROUNDS = 3;
@@ -37,7 +40,7 @@ export const COURTESY_PAUSE_MS = 4_000;
  * intentar primero la dirección IPv6.
  */
 const overpassAgent = new Agent({
-  connect: { family: 4, timeout: 30_000 },
+  connect: { family: 4, timeout: 10_000 },
   headersTimeout: REQUEST_TIMEOUT_MS,
   bodyTimeout: REQUEST_TIMEOUT_MS,
 });
@@ -87,7 +90,7 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
             throw new Error(`respuesta no JSON: ${detail}`);
           }
           // Overpass puede responder 200 con un "remark" de timeout y datos incompletos.
-          if (body.remark && /timed out|out of memory/i.test(body.remark)) throw new Error(`respuesta incompleta: ${body.remark}`);
+          if (body.remark && /error|timed out|out of memory/i.test(body.remark)) throw new Error(`respuesta incompleta: ${body.remark}`);
           if (!Array.isArray(body.elements)) throw new Error('respuesta sin "elements"');
           preferred = index;
           return body.elements;
