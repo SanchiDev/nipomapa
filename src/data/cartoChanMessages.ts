@@ -298,3 +298,26 @@ export const EDGE_MESSAGES: CartoTip[] = [
   { pose: 'thinking', text: '¡Tope cartográfico alcanzado! Si buscas islas, prueba el botón de Canarias a la derecha.' },
   { pose: 'thinking', text: 'Mis mapas aún no llegan tan lejos, pero en España tienes más de 1.660 rincones por explorar.' },
 ];
+
+/**
+ * Easter egg de toques rápidos: al pulsar a Carto-chan muchas veces seguidas, da una
+ * vuelta completa y suelta una de estas frases. Nivel 1 a los 5 toques, 2 a los 10 y
+ * 3 a los 15 (y cada 5 toques más mientras siga pulsando).
+ */
+export const TAP_STREAK_EVERY = 5;
+/** Pausa máxima entre toques para que cuenten como seguidos (ms). */
+export const TAP_STREAK_GAP_MS = 650;
+export const TAP_MESSAGES: Record<1 | 2 | 3, CartoTip[]> = {
+  1: [
+    { pose: 'happy', text: '¡Uy, cosquillas! ¿Me estás buscando a mí o a un buen ramen?' },
+    { pose: 'happy', text: '¡Vueltecita! A este ritmo me mareo antes de llegar a Kioto.' },
+  ],
+  2: [
+    { pose: 'thinking', text: 'Diez toques seguidos… ¿Seguro que esto no es un juego de ritmo?' },
+    { pose: 'thinking', text: '¡Me vas a gastar la brújula! Que soy un mapa, no un botón de gacha.' },
+  ],
+  3: [
+    { pose: 'pointing', text: '¡Combo de quince! Te has ganado el título de «maestro del toque». ¿Ahora buscamos algo en el mapa?' },
+    { pose: 'pointing', text: '¡Mareo nivel shinkansen! Vale, vale, ya giro… pero luego me invitas a un mochi.' },
+  ],
+};

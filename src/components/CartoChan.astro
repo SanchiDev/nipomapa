@@ -189,7 +189,15 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     type CartoTip,
   } from '../lib/carto-chan';
   import { DEFAULT_ICON, PIN_ICONS } from '../scripts/map-pins';
-  import { CURIOSITY_MESSAGES, SEARCH_EMPTY_MESSAGES, TIP_MESSAGES, WELCOME_MESSAGES } from '../data/cartoChanMessages';
+  import {
+    CURIOSITY_MESSAGES,
+    SEARCH_EMPTY_MESSAGES,
+    TAP_MESSAGES,
+    TAP_STREAK_EVERY,
+    TAP_STREAK_GAP_MS,
+    TIP_MESSAGES,
+    WELCOME_MESSAGES,
+  } from '../data/cartoChanMessages';
 
   /**
    * Cerrada con la ×: sólo hasta recargar la página (no se guarda en ningún almacenamiento).
@@ -375,6 +383,22 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       face.style.opacity = '1';
     });
   }
+
+  /*
+   * Vuelta completa de la figura (easter egg de toques rápidos). Va en la imagen con la
+   * propiedad `rotate`, así no pisa la flotación del botón (transform) ni su hundimiento
+   * al pulsar (scale). La clase se quita al acabar para poder girar otra vez.
+   */
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function spin(): void {
+    if (!face || reducedMotion.matches) return;
+    face.classList.remove('carto-spin');
+    void face.offsetWidth; // reinicia la animación si ya estaba girando
+    face.classList.add('carto-spin');
+  }
+  face?.addEventListener('animationend', (e) => {
+    if (e.animationName === 'carto-spin') face.classList.remove('carto-spin');
+  });
 
   function setPose(next: CartoPose): void {
     pose = next;
@@ -626,11 +650,26 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       setOpen(false);
       muted = true;
     });
-    // Cada toque: otra frase de la baraja (para cerrar, la ×).
+    // Cada toque: otra frase de la baraja (para cerrar, la ×). Easter egg: a los 5, 10 y
+    // 15 toques seguidos (y cada 5 más) da una vuelta y suelta una frase graciosa.
+    let taps = 0;
+    let lastTapAt = 0;
+    let lastTapTip: CartoTip | undefined;
     toggle?.addEventListener('click', () => {
       muted = false;
       rotations = 0;
-      showDeck();
+      const now = performance.now();
+      taps = now - lastTapAt <= TAP_STREAK_GAP_MS ? taps + 1 : 1;
+      lastTapAt = now;
+      if (taps % TAP_STREAK_EVERY !== 0) {
+        showDeck();
+        return;
+      }
+      const level = Math.min(taps / TAP_STREAK_EVERY, 3) as 1 | 2 | 3;
+      const options = TAP_MESSAGES[level].filter((t) => t !== lastTapTip);
+      lastTapTip = options[Math.floor(Math.random() * options.length)] ?? TAP_MESSAGES[level][0];
+      if (lastTapTip) show(lastTapTip);
+      spin();
     });
     surprise?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_SURPRISE_EVENT)));
     const initial = root.dataset['initial'] as CartoContext | undefined;
