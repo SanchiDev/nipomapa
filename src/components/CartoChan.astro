@@ -437,8 +437,37 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     if (!open) setPose('neutral');
   }
 
+  /*
+   * Frase del easter egg de toques rápidos: se queda fija EASTER_EGG_HOLD_MS tras el
+   * último toque (el giro dura 650 ms, la lectura no). Mientras tanto no la pisan los
+   * cambios automáticos (rotador, avisos de contexto, easter eggs del borde y de Japón);
+   * lo que pide el usuario (ficha, cercanos, Sorpréndeme, ×, logo) sí, y la libera.
+   */
+  const EASTER_EGG_HOLD_MS = 4500;
+  let easterEggTip: CartoTip | null = null;
+  let easterEggResetTimer: number | undefined;
+  /** ¿Está fija la frase del easter egg? (bloquea los cambios automáticos). */
+  const easterEggHolding = (): boolean => easterEggTip !== null;
+  function releaseEasterEgg(): void {
+    window.clearTimeout(easterEggResetTimer);
+    easterEggResetTimer = undefined;
+    easterEggTip = null;
+  }
+  /** Fija (o mantiene) la frase del easter egg y reinicia la cuenta de 4,5 s. */
+  function holdEasterEgg(tip: CartoTip): void {
+    easterEggTip = tip;
+    stopRotation();
+    window.clearTimeout(easterEggResetTimer);
+    easterEggResetTimer = window.setTimeout(() => {
+      const still = current === tip && !!bubble && !bubble.hidden;
+      releaseEasterEgg();
+      if (still) scheduleRotation(); // el rotador sigue desde aquí, con su pausa normal
+    }, EASTER_EGG_HOLD_MS);
+  }
+
   function show(tip: CartoTip, place = false): void {
     if (muted) return;
+    if (easterEggTip && tip !== easterEggTip) releaseEasterEgg();
     current = tip;
     aboutPlace = place;
     // Cualquier frase nueva retira la lista de cercanos (la de cercanos la vuelve a poner).
@@ -560,13 +589,14 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     setOpen(false);
     updateActions();
     document.addEventListener('carto:say', (e) => {
+      if (easterEggHolding()) return;
       stopRotation();
       say((e as CustomEvent<CartoContext>).detail);
     });
     // Vuelven a salir resultados (o se limpia el buscador / cambia la categoría):
     // frase alegre o de bienvenida de la baraja y el rotador sigue desde ahí.
     document.addEventListener('carto:recover', () => {
-      if (!showingEmpty()) return;
+      if (!showingEmpty() || easterEggHolding()) return;
       rotations = 0;
       showDeck(nextFromDeck((t) => t.pose === 'happy' || t.pose === 'neutral'));
     });
@@ -581,7 +611,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     let edgeTip: CartoTip | null = null;
     document.addEventListener(CARTO_EDGE_EVENT, (e) => {
       const detail = (e as CustomEvent<CartoEdgeDetail>).detail;
-      if (muted || openSlug || nearbyItems.length > 0) return;
+      if (muted || openSlug || nearbyItems.length > 0 || easterEggHolding()) return;
       stopRotation();
       show(detail.tip);
       edgeTip = detail.tip;
@@ -598,7 +628,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     // Easter egg de Japón: solo la frase, sin botones. Mismas reglas que el
     // del borde (ni silenciada, ni con ficha, ni con la lista de cercanos).
     document.addEventListener(CARTO_JAPAN_EVENT, (e) => {
-      if (muted || openSlug || nearbyItems.length > 0) return;
+      if (muted || openSlug || nearbyItems.length > 0 || easterEggHolding()) return;
       stopRotation();
       japanTip = (e as CustomEvent<CartoTip>).detail;
       show(japanTip);
@@ -686,6 +716,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       greet();
     });
     close?.addEventListener('click', () => {
+      releaseEasterEgg();
       stopRotation();
       clearNearby();
       setOpen(false);
@@ -717,13 +748,18 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       window.clearTimeout(releaseTimer);
       releaseTimer = window.setTimeout(releasePose, TAP_STREAK_GAP_MS + 50);
       if (taps % TAP_STREAK_EVERY !== 0) {
-        showDeck();
+        // Con la frase graciosa a la vista, otro toque no la cambia: alarga su tiempo.
+        if (easterEggTip && current === easterEggTip && bubble && !bubble.hidden) holdEasterEgg(easterEggTip);
+        else showDeck();
         return;
       }
       const level = Math.min(taps / TAP_STREAK_EVERY, 3) as 1 | 2 | 3;
       const options = TAP_MESSAGES[level].filter((t) => t !== lastTapTip);
       lastTapTip = options[Math.floor(Math.random() * options.length)] ?? TAP_MESSAGES[level][0];
-      if (lastTapTip) show(lastTapTip);
+      if (lastTapTip) {
+        show(lastTapTip);
+        holdEasterEgg(lastTapTip);
+      }
       spin();
     });
     surprise?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_SURPRISE_EVENT)));
