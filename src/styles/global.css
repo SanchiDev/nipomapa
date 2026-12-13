@@ -155,6 +155,21 @@ html.dark .search-solid {
 .search-solid .search-link {
   color: color-mix(in oklab, var(--color-shu) 70%, var(--color-sumi));
 }
+/*
+ * Entrada sutil al abrir (120 ms): la animación arranca solo cuando el panel pasa
+ * de hidden (display:none) a visible; actualizar los resultados mientras se
+ * escribe no la repite porque el panel sigue mostrado. Solo opacity y transform.
+ */
+@keyframes search-panel-in {
+  from { opacity: 0; transform: translateY(-0.25rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#search-panel:not([hidden]) {
+  animation: search-panel-in 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #search-panel:not([hidden]) { animation: none; }
+}
 
 /*
  * Sin selección ni arrastre nativo sobre el mapa: si hay texto seleccionado en la página,
