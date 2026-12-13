@@ -13,6 +13,8 @@ import {
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
   type MapMouseEvent,
+  type ExpressionSpecification,
+  type FilterSpecification,
   setWorkerUrl,
 } from 'maplibre-gl';
 // MapLibre 6 calcula la URL de su web worker en tiempo de ejecución
@@ -76,6 +78,11 @@ export interface MapOptions {
 export class MapLoadError extends Error {
   override name = 'MapLoadError';
 }
+
+/** Tamaño del pin del sitio seleccionado respecto al normal. */
+const SELECTED_SCALE = 1.25;
+/** Color del halo si el punto no trae rama conocida (acento carmesí). */
+const SELECTED_FALLBACK = '#c83e37';
 
 /** MapLibre 6 sólo funciona con WebGL2 (iOS 15+, Android con Chrome moderno). */
 function hasWebGL2(): boolean {
@@ -502,6 +509,45 @@ export async function createMap({ container, categories, onSelect, initialFilter
 
   let lastRandom: string | null = null;
 
+  /* Sitio seleccionado (ficha rápida abierta): halo y pin algo mayor. */
+  const SELECTED_HALO = 'selected-place-halo';
+  let selectedSlug = '';
+  const isSelected = (): ExpressionSpecification => ['==', ['get', 's'], selectedSlug];
+  const selectedFilter = (): FilterSpecification => ['all', ['!', ['has', 'point_count']], isSelected()];
+  const iconSize = (): ExpressionSpecification => [
+    'interpolate', ['linear'], ['zoom'],
+    6, ['case', isSelected(), 0.8 * SELECTED_SCALE, 0.8],
+    12, ['case', isSelected(), SELECTED_SCALE, 1],
+  ];
+  const sortKey = (): ExpressionSpecification => ['case', isSelected(), 2, ['has', 'f'], 1, 0];
+  /** Color de la rama del punto ('r'); acento carmesí si no se conoce. */
+  const rootColorExpr = (): ExpressionSpecification | string => {
+    const pairs = [...rootColors].flat();
+    return pairs.length ? (['match', ['get', 'r'], ...pairs, SELECTED_FALLBACK] as unknown as ExpressionSpecification) : SELECTED_FALLBACK;
+  };
+
+  /** Aplica `selectedSlug` a las capas (si ya existen). */
+  function paintSelected(): void {
+    if (map.getLayer(SELECTED_HALO)) map.setFilter(SELECTED_HALO, selectedFilter());
+    for (const id of ['places', 'nearby-pins']) {
+      if (!map.getLayer(id)) continue;
+      map.setLayoutProperty(id, 'icon-size', iconSize());
+      if (id === 'places') map.setLayoutProperty(id, 'symbol-sort-key', sortKey());
+    }
+  }
+
+  function select(slug: string | null): void {
+    const next = slug ?? '';
+    if (next === selectedSlug) return;
+    selectedSlug = next;
+    paintSelected();
+  }
+
+  // La ficha rápida avisa de cada apertura (pin, buscador, ?sitio=, «¡Sorpréndeme!»,
+  // cercanos) y de cada cierre (X, Escape, deslizar, clic en el mapa vacío).
+  document.addEventListener('carto:place-open', (e) => select((e as CustomEvent<string>).detail));
+  document.addEventListener('carto:place-closed', () => select(null));
+
   function refresh(): void {
     const source = map.getSource<GeoJSONSource>('places');
     if (!source) return;
@@ -563,6 +609,24 @@ export async function createMap({ container, categories, onSelect, initialFilter
     });
     // Lugares individuales: pin del color de la rama con icono blanco (canvas → addImage).
     const pinImage = addPinImages(map, rootColors, paletteFor(mode).pinRing, paletteFor(mode).pinInk);
+    // Halo del sitio con la ficha rápida abierta, bajo su pin. Relleno suave del color
+    // de su rama (no un aro como el bermellón de los cercanos de Carto-chan). Sólo se ve
+    // con el pin suelto: si el sitio está dentro de un grupo o el filtro lo oculta, no hay halo.
+    map.addLayer({
+      id: SELECTED_HALO,
+      type: 'circle',
+      source: 'places',
+      filter: selectedFilter(),
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 22, 14, 26],
+        'circle-color': rootColorExpr(),
+        'circle-opacity': 0.22,
+        'circle-stroke-width': 2,
+        'circle-stroke-color': rootColorExpr(),
+        'circle-stroke-opacity': 0.6,
+        'circle-pitch-alignment': 'map',
+      },
+    });
     map.addLayer({
       id: 'places',
       type: 'symbol',
@@ -572,9 +636,9 @@ export async function createMap({ container, categories, onSelect, initialFilter
         'icon-image': pinImage,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.8, 12, 1],
-        // Los destacados se dibujan por encima.
-        'symbol-sort-key': ['case', ['has', 'f'], 1, 0],
+        'icon-size': iconSize(),
+        // El seleccionado y luego los destacados se dibujan por encima.
+        'symbol-sort-key': sortKey(),
       },
       paint: { 'icon-opacity': ['case', ['has', 'x'], 0.5, 1] },
     });
@@ -610,8 +674,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
       id: 'nearby-pins',
       type: 'symbol',
       source: 'nearby',
-      layout: { 'icon-image': pinImage, 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      // Mismo tamaño que en 'places': el sitio abierto (origen) no tapa su pin ampliado.
+      layout: { 'icon-image': pinImage, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': iconSize() },
     });
+    paintSelected();
     // «Tu ubicación» (botón «¿Qué hay cerca de mí?» de Carto-chan): punto índigo discreto con halo.
     map.addSource('me', { type: 'geojson', data: EMPTY_FC });
     map.addLayer({ id: 'me-halo', type: 'circle', source: 'me', paint: { 'circle-radius': 16, 'circle-color': '#2b4c7e', 'circle-opacity': 0.16 } });
