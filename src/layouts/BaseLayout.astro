@@ -89,5 +89,7 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
         <p>NipoMapa · Datos © colaboradores de <a class="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL), Wikidata (CC0) y edición propia.</p>
       </footer>
     )}
+    {/* iOS Safari solo aplica :active (respuesta táctil .nm-press) si hay un touchstart registrado. */}
+    <script>document.addEventListener('touchstart', () => {}, { passive: true });</script>
   </body>
 </html>

@@ -67,7 +67,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
             })();
           </script>
           <button type="button" id="q-clear" hidden aria-label="Borrar búsqueda"
-            class="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-shu">×</button>
+            class="nm-press absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-shu">×</button>
           <div id="search-panel" hidden
             class="washi-panel washi-solid absolute inset-x-0 top-full mt-2 overflow-hidden rounded-lg">
             <p id="search-status" class="border-b border-sumi/10 px-4 py-2 text-xs tracking-wide text-nezumi" aria-live="polite"></p>
@@ -77,7 +77,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
             <div id="search-suggest" hidden class="px-4 py-3 text-sm">
               <p class="text-sumi/80">Todavía no tenemos rincones registrados para «<span id="search-suggest-q"></span>».</p>
               <a id="search-suggest-link" href="/sugerir"
-                class="mt-2 inline-flex items-center gap-1 rounded-full border border-shu/40 px-3 py-1.5 font-medium text-shu transition-colors hover:bg-shu/10 focus-visible:outline-2">
+                class="mt-2 inline-flex items-center gap-1 rounded-full border border-shu/40 px-3 py-1.5 font-medium text-shu nm-press hover:bg-shu/10 focus-visible:outline-2">
                 <span aria-hidden="true">+</span> Sugerir un sitio aquí <span aria-hidden="true">→</span>
               </a>
             </div>
@@ -85,7 +85,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         </form>
         {/* Enlace a sugerencias: «+ Sugerir» en móvil, «+ Sugerir sitio» en escritorio; siempre junto a la cápsula, lejos de los controles del mapa. */}
         <a href="/sugerir" aria-label="Sugerir un sitio"
-          class="washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi transition-colors hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:px-4">
+          class="washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:px-4">
           <span class="text-base leading-none text-shu" aria-hidden="true">+</span>
           <span>Sugerir<span class="hidden sm:inline">&nbsp;sitio</span></span>
         </a>
@@ -95,12 +95,12 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       <div id="filter-bar" class="pointer-events-auto flex flex-col gap-1.5">
       <nav id="filters" aria-label="Filtrar por categoría"
         class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
-        <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip">
+        <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip nm-press">
           Todos
         </button>
         {/* Ocultas hasta saber que tienen al menos 1 lugar publicado (ver script). */}
         {tree.roots.map((root) => (
-          <button type="button" data-cat={root.slug} hidden aria-pressed={initialRoot === root.slug ? 'true' : 'false'} class="chip">
+          <button type="button" data-cat={root.slug} hidden aria-pressed={initialRoot === root.slug ? 'true' : 'false'} class="chip nm-press">
             <span class="inline-block size-2 rounded-full" style={`background:${root.color ?? '#1c1c1c'}`} aria-hidden="true"></span>
             {root.name_es}
           </button>
@@ -109,9 +109,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       {/* Segunda fila: sólo con una rama elegida y sólo subcategorías con lugares (ver script). */}
       <nav id="subfilters" aria-label="Filtrar por subcategoría" hidden
         class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
-        <button type="button" data-sub="" aria-pressed="true" class="chip-sm">Todas</button>
+        <button type="button" data-sub="" aria-pressed="true" class="chip-sm nm-press">Todas</button>
         {tree.roots.flatMap((root) => subsOf(root.id).map((sub) => (
-          <button type="button" data-sub={sub.slug} data-root={root.slug} hidden aria-pressed="false" class="chip-sm">{sub.name_es}</button>
+          <button type="button" data-sub={sub.slug} data-root={root.slug} hidden aria-pressed="false" class="chip-sm nm-press">{sub.name_es}</button>
         )))}
       </nav>
       </div>
@@ -135,13 +135,13 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     <div id="map-error" role="alert" hidden
       class="absolute inset-x-4 top-1/3 z-20 mx-auto max-w-sm rounded-xl washi-panel washi-solid p-4 text-center text-sm text-sumi">
       <p id="map-error-text">No se pudo cargar el mapa.</p>
-      <button type="button" id="map-error-retry" class="mt-3 rounded-md border border-sumi/20 px-3 py-1.5 font-medium hover:border-shu/40 hover:text-shu">Reintentar</button>
+      <button type="button" id="map-error-retry" class="nm-press mt-3 rounded-md border border-sumi/20 px-3 py-1.5 font-medium hover:border-shu/40 hover:text-shu">Reintentar</button>
     </div>
 
     <!-- Ficha rápida: hoja inferior en móvil, panel lateral en escritorio (animada) -->
     <aside id="quick" aria-live="polite" aria-label="Vista previa del sitio" aria-hidden="true" inert
       class="pointer-events-none absolute inset-x-2 bottom-2 z-20 max-h-[60dvh] translate-y-[110%] overflow-y-auto overscroll-contain rounded-xl washi-panel washi-solid opacity-0 transition duration-300 ease-out data-[open]:pointer-events-auto data-[open]:translate-y-0 data-[open]:opacity-100 sm:inset-x-auto sm:top-28 sm:left-4 sm:bottom-auto sm:max-h-[calc(100dvh-16rem)] sm:w-80 sm:-translate-x-8 sm:translate-y-0 sm:data-[open]:translate-x-0">
-      <button type="button" id="quick-close" class="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-md border border-sumi/15 bg-shoji/90 text-xl text-sumi hover:text-shu" aria-label="Cerrar vista previa">×</button>
+      <button type="button" id="quick-close" class="nm-press absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-md border border-sumi/15 bg-shoji/90 text-xl text-sumi hover:text-shu" aria-label="Cerrar vista previa">×</button>
       {/* Asa de cajón (solo móvil): se arrastra hacia abajo para cerrar. Pegada arriba aunque el contenido se desplace; no ocupa alto. */}
       <div class="pointer-events-none sticky top-0 z-10 flex h-0 justify-center sm:hidden" aria-hidden="true">
         <span id="quick-handle" class="pointer-events-auto block touch-none px-8 pt-2 pb-4">
@@ -193,14 +193,14 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     }
   }
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition hover:border-sumi/35;
+    @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm hover:border-sumi/35;
   }
   .chip[aria-pressed='true'] { @apply border-sumi bg-sumi bg-none text-shoji; }
   /* Trazo bermellón bajo la categoría activa, como un subrayado a pincel. */
   .chip[aria-pressed='true'] { box-shadow: inset 0 -2px 0 var(--color-shu); }
   /* Subcategorías: más pequeñas y discretas que las ramas. */
   .chip-sm {
-    @apply inline-flex items-center rounded-md px-2.5 py-1 text-xs text-sumi/80 shadow-none transition hover:border-sumi/35 hover:text-sumi;
+    @apply inline-flex items-center rounded-md px-2.5 py-1 text-xs text-sumi/80 shadow-none hover:border-sumi/35 hover:text-sumi;
   }
   .chip-sm[aria-pressed='true'] { @apply border-sumi/70 bg-sumi/85 bg-none font-medium text-shoji; }
   /* Control Península/Canarias: botones de texto dentro del grupo de MapLibre. */

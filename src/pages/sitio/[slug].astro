@@ -153,8 +153,8 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       </dl>
       {coords && (
         <div class="space-y-2 text-sm">
-          <a class="block rounded-full bg-sumi px-4 py-2 text-center text-paper" href={`/?categoria=${category.slug}&sitio=${encodeURIComponent(place.slug)}`}>Ver en el mapa</a>
-          <a class="block rounded-full border border-sumi/20 px-4 py-2 text-center" href={`https://www.openstreetmap.org/directions?to=${coords[1]},${coords[0]}`} rel="noopener">Cómo llegar</a>
+          <a class="nm-press block rounded-full bg-sumi px-4 py-2 text-center text-paper" href={`/?categoria=${category.slug}&sitio=${encodeURIComponent(place.slug)}`}>Ver en el mapa</a>
+          <a class="nm-press block rounded-full border border-sumi/20 px-4 py-2 text-center" href={`https://www.openstreetmap.org/directions?to=${coords[1]},${coords[0]}`} rel="noopener">Cómo llegar</a>
         </div>
       )}
     </section>

@@ -29,7 +29,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   <button
     type="button"
     id="carto-toggle"
-    class="carto-float pointer-events-auto relative h-[96px] w-[96px] max-h-none max-w-none shrink-0 rounded-full focus-visible:outline-2 sm:h-[112px] sm:w-[112px]"
+    class="carto-float nm-press-carto pointer-events-auto relative h-[96px] w-[96px] max-h-none max-w-none shrink-0 rounded-full focus-visible:outline-2 sm:h-[112px] sm:w-[112px]"
     aria-label="Carto-chan: otra frase"
     aria-expanded="false"
   >
@@ -52,21 +52,21 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
           */}
         <div id="carto-actions" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <button type="button" id="carto-near-me"
-            class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2 py-1 text-left text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10 sm:px-2.5">
+            class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2 py-1 text-left text-xs font-medium text-shu nm-press hover:border-shu hover:bg-shu/10 sm:px-2.5">
             <span aria-hidden="true">📍</span>{NEAR_ME_BUTTON}
           </button>
           <button type="button" id="carto-nearby-btn" hidden
-            class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-left text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+            class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-left text-xs font-medium text-shu nm-press hover:border-shu hover:bg-shu/10">
             <span aria-hidden="true">🗺️</span>{NEARBY_BUTTON}
           </button>
           <button type="button" id="carto-surprise"
-            class="carto-action carto-surprise inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu transition hover:border-shu hover:bg-shu/10">
+            class="carto-action carto-surprise inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu nm-press hover:border-shu hover:bg-shu/10">
             <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
           </button>
         </div>
       </>
     )}
-    <button type="button" id="carto-close" class="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-sumi text-xs text-paper" aria-label="Cerrar mensaje">×</button>
+    <button type="button" id="carto-close" class="nm-press absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-sumi text-xs text-paper" aria-label="Cerrar mensaje">×</button>
   </div>
 </div>
 

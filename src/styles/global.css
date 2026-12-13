@@ -82,6 +82,35 @@ html.dark {
 }
 
 /*
+ * Respuesta táctil al pulsar: hundimiento leve con vuelta elástica.
+ * Va con la propiedad `scale` (no `transform`), así se suma sin pisar los translateY
+ * del deslizar de la ficha (swipe-dismiss.ts), la flotación de Carto-chan ni la entrada
+ * de las subcategorías, y el seguimiento del dedo no hereda ningún retraso.
+ * .nm-press sustituye a transition/transition-colors en esos botones: lleva también
+ * las transiciones de color del hover. CSS sin capa a propósito, para ganar a las
+ * utilidades de Tailwind. iOS solo aplica :active con un touchstart registrado
+ * (BaseLayout.astro).
+ */
+:root { --nm-spring: cubic-bezier(0.34, 1.56, 0.64, 1); }
+.nm-press,
+.maplibregl-ctrl button {
+  transition:
+    color 150ms ease, background-color 150ms ease, border-color 150ms ease,
+    box-shadow 150ms ease, opacity 150ms ease,
+    scale 160ms var(--nm-spring);
+}
+.nm-press:active,
+.maplibregl-ctrl button:active:not(:disabled) { scale: 0.96; }
+/* Carto-chan (avatar): un pelín más juguetona. Su flotación anima transform; esto, scale. */
+.nm-press-carto { transition: scale 220ms var(--nm-spring); }
+.nm-press-carto:active { scale: 0.92; }
+@media (prefers-reduced-motion: reduce) {
+  .nm-press:active,
+  .maplibregl-ctrl button:active,
+  .nm-press-carto:active { scale: none; }
+}
+
+/*
  * Paneles flotantes sobre el mapa: papel washi translúcido con una fibra muy
  * sutil y borde fino de shoji. Sin sombras pesadas para no tapar el mapa.
  */

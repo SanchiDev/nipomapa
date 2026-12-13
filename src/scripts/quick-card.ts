@@ -134,13 +134,13 @@ function content(place: QuickPlace): HTMLElement[] {
   const actions = el('div', 'grid grid-cols-2 gap-2 pt-2');
   const maps = googleMapsUrl(place);
   if (maps) {
-    const a = link(maps, 'flex items-center justify-center rounded-md border border-sumi/20 px-3 py-2 text-center text-sm hover:border-sumi/40 hover:bg-sumi/5', 'Cómo llegar ↗', true);
+    const a = link(maps, 'nm-press flex items-center justify-center rounded-md border border-sumi/20 px-3 py-2 text-center text-sm hover:border-sumi/40 hover:bg-sumi/5', 'Cómo llegar ↗', true);
     a.rel = 'noopener noreferrer nofollow';
     a.setAttribute('aria-label', 'Cómo llegar en Google Maps (se abre en una pestaña nueva)');
     a.title = 'Abrir en Google Maps';
     actions.append(a);
   }
-  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
+  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'nm-press flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
   if (actions.childElementCount === 0) full.classList.add('col-span-2');
   actions.append(full);
   body.append(actions);
