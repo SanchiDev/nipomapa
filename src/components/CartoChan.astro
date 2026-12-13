@@ -461,9 +461,17 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     easterEggResetTimer = window.setTimeout(() => {
       const still = current === tip && !!bubble && !bubble.hidden;
       releaseEasterEgg();
-      if (still) scheduleRotation(); // el rotador sigue desde aquí, con su pausa normal
+      resetTaps();
+      // Si sigue en la frase graciosa, vuelve ya a lo habitual: una frase alegre o neutral
+      // de la baraja (con orejas si está en modo neko) y el rotador desde ahí.
+      if (still) {
+        rotations = 0;
+        showDeck(nextFromDeck((t) => t.pose === 'happy' || t.pose === 'neutral'));
+      }
     }, EASTER_EGG_HOLD_MS);
   }
+  /** Pone a cero la racha de toques rápidos (la asigna start(), que guarda el contador). */
+  let resetTaps = (): void => {};
 
   function show(tip: CartoTip, place = false): void {
     if (muted) return;
@@ -728,6 +736,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     let lastTapAt = 0;
     let lastTapTip: CartoTip | undefined;
     let releaseTimer: number | undefined;
+    resetTaps = () => {
+      taps = 0;
+      lastTapAt = 0;
+    };
     /** Fin de la racha: suelta la pose y, si ya no gira, pone la cara de la última frase. */
     const releasePose = (): void => {
       holdPose = false;
