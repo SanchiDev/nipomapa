@@ -94,7 +94,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       </div>
       <div id="filter-bar" class="pointer-events-auto flex flex-col gap-1.5">
       <nav id="filters" aria-label="Filtrar por categoría"
-        class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
         <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip">
           Todos
         </button>
@@ -108,7 +108,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       </nav>
       {/* Segunda fila: sólo con una rama elegida y sólo subcategorías con lugares (ver script). */}
       <nav id="subfilters" aria-label="Filtrar por subcategoría" hidden
-        class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
         <button type="button" data-sub="" aria-pressed="true" class="chip-sm">Todas</button>
         {tree.roots.flatMap((root) => subsOf(root.id).map((sub) => (
           <button type="button" data-sub={sub.slug} data-root={root.slug} hidden aria-pressed="false" class="chip-sm">{sub.name_es}</button>
@@ -163,15 +163,33 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 
 <style>
   @reference "../styles/global.css";
+  /*
+   * Píldoras de las barras desplazables (#filters, #subfilters): SIN washi-panel.
+   * Su backdrop-filter convertía cada píldora en una capa que el navegador tenía que
+   * volver a desenfocar en cada fotograma del scroll horizontal (y del mapa debajo);
+   * en móviles, con un deslizamiento rápido, alguna se quedaba en blanco o tardaba
+   * en repintarse. Fondo casi opaco y estable (paper #fff en claro, shoji #1e232b en
+   * oscuro, al 95 %), mismo borde fino y sombra de los paneles, sin textura SVG.
+   */
+  .chip,
+  .chip-sm {
+    @apply shrink-0 border border-(--nm-panel-border) bg-paper/95 shadow-(--nm-shadow);
+  }
+  /* Oscuro: token shoji (#1e232b) al 95 %. Regla aparte (dark: con una lista de selectores genera CSS inválido);
+     sin tocar la activa, que debe seguir en tinta sumi. */
+  :global(html.dark) .chip:not([aria-pressed='true']),
+  :global(html.dark) .chip-sm:not([aria-pressed='true']) {
+    background-color: color-mix(in oklab, var(--color-shoji) 95%, transparent);
+  }
   .chip {
-    @apply washi-panel inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition hover:border-sumi/35;
+    @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition hover:border-sumi/35;
   }
   .chip[aria-pressed='true'] { @apply border-sumi bg-sumi bg-none text-shoji; }
   /* Trazo bermellón bajo la categoría activa, como un subrayado a pincel. */
   .chip[aria-pressed='true'] { box-shadow: inset 0 -2px 0 var(--color-shu); }
   /* Subcategorías: más pequeñas y discretas que las ramas. */
   .chip-sm {
-    @apply washi-panel inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-xs text-sumi/80 shadow-none transition hover:border-sumi/35 hover:text-sumi;
+    @apply inline-flex items-center rounded-md px-2.5 py-1 text-xs text-sumi/80 shadow-none transition hover:border-sumi/35 hover:text-sumi;
   }
   .chip-sm[aria-pressed='true'] { @apply border-sumi/70 bg-sumi/85 bg-none font-medium text-shoji; }
   /* Control Península/Canarias: botones de texto dentro del grupo de MapLibre. */
