@@ -164,22 +164,33 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 <style>
   @reference "../styles/global.css";
   /*
-   * Píldoras de las barras desplazables (#filters, #subfilters): SIN washi-panel.
-   * Su backdrop-filter convertía cada píldora en una capa que el navegador tenía que
-   * volver a desenfocar en cada fotograma del scroll horizontal (y del mapa debajo);
-   * en móviles, con un deslizamiento rápido, alguna se quedaba en blanco o tardaba
-   * en repintarse. Fondo casi opaco y estable (paper #fff en claro, shoji #1e232b en
-   * oscuro, al 95 %), mismo borde fino y sombra de los paneles, sin textura SVG.
+   * Píldoras de las barras desplazables (#filters, #subfilters).
+   * Móvil (<640px): SIN backdrop-filter. Dentro de overflow-x:auto cada píldora
+   * esmerilada era una capa que el navegador volvía a desenfocar en cada fotograma
+   * del scroll lateral (y del mapa debajo); al deslizar rápido alguna se quedaba en
+   * blanco o tardaba en repintarse. Fondo nítido al 95 % (paper #fff en claro,
+   * shoji #1e232b en oscuro), borde fino y sombra de los paneles.
+   * Escritorio (≥640px): vuelve el esmerilado, papel al 85 % + blur(12px).
+   * Solo `backdrop-filter` (sin la línea -webkit-: el minificador se quedaría solo
+   * con la prefijada; ver washi-panel en global.css).
    */
   .chip,
   .chip-sm {
-    @apply shrink-0 border border-(--nm-panel-border) bg-paper/95 shadow-(--nm-shadow);
+    --chip-alpha: 95%;
+    @apply shrink-0 border border-(--nm-panel-border) shadow-(--nm-shadow);
+    background-color: color-mix(in oklab, var(--color-paper) var(--chip-alpha), transparent);
   }
-  /* Oscuro: token shoji (#1e232b) al 95 %. Regla aparte (dark: con una lista de selectores genera CSS inválido);
-     sin tocar la activa, que debe seguir en tinta sumi. */
+  /* Oscuro: token shoji (#1e232b). Sin tocar la activa, que sigue en tinta sumi. */
   :global(html.dark) .chip:not([aria-pressed='true']),
   :global(html.dark) .chip-sm:not([aria-pressed='true']) {
-    background-color: color-mix(in oklab, var(--color-shoji) 95%, transparent);
+    background-color: color-mix(in oklab, var(--color-shoji) var(--chip-alpha), transparent);
+  }
+  @media (width >= 40rem) {
+    .chip,
+    .chip-sm {
+      --chip-alpha: 85%;
+      backdrop-filter: blur(12px);
+    }
   }
   .chip {
     @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition hover:border-sumi/35;
