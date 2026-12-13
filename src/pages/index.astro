@@ -69,13 +69,13 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           <button type="button" id="q-clear" hidden aria-label="Borrar búsqueda"
             class="nm-press absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-shu">×</button>
           <div id="search-panel" hidden
-            class="search-glass absolute inset-x-0 top-full mt-2 overflow-hidden rounded-lg">
-            <p id="search-status" class="border-b border-sumi/10 px-4 py-2 text-xs tracking-wide text-sumi/80" aria-live="polite"></p>
+            class="search-solid absolute inset-x-0 top-full mt-2 overflow-hidden rounded-lg">
+            <p id="search-status" class="border-b border-sumi/10 px-4 py-2 text-xs tracking-wide text-sumi/70" aria-live="polite"></p>
             <ul id="search-results" role="listbox" aria-label="Resultados de búsqueda"
               class="max-h-[min(60dvh,22rem)] overflow-y-auto overscroll-contain py-1"></ul>
             {/* Sin ningún municipio ni sitio (3+ letras): invitación a sugerirlo. */}
             <div id="search-suggest" hidden class="px-4 py-3 text-sm">
-              <p class="text-sumi/90">Todavía no tenemos rincones registrados para «<span id="search-suggest-q"></span>».</p>
+              <p class="text-sumi/85">Todavía no tenemos rincones registrados para «<span id="search-suggest-q"></span>».</p>
               <a id="search-suggest-link" href="/sugerir"
                 class="mt-2 inline-flex items-center gap-1 rounded-full search-link border border-shu/40 px-3 py-1.5 font-medium nm-press hover:bg-shu/10 focus-visible:outline-2">
                 <span aria-hidden="true">+</span> Sugerir un sitio aquí <span aria-hidden="true">→</span>
@@ -561,7 +561,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           const name = document.createElement('span');
           name.className = 'truncate text-sm font-medium text-sumi';
           const meta = document.createElement('span');
-          meta.className = 'flex min-w-0 items-center gap-1.5 text-xs text-sumi/85';
+          meta.className = 'flex min-w-0 items-center gap-1.5 text-xs text-sumi/75';
           const text = document.createElement('span');
           text.className = 'truncate';
           if (opt.kind === 'area') {
@@ -569,7 +569,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
             li.dataset['area'] = '';
             name.textContent = a.name;
             const n = document.createElement('span');
-            n.className = 'font-normal text-sumi/85';
+            n.className = 'font-normal text-sumi/75';
             n.textContent = ` (${a.count} ${a.count === 1 ? 'sitio' : 'sitios'})`;
             name.append(n);
             const pin = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

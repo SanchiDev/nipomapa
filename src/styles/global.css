@@ -138,27 +138,22 @@ html.dark {
 }
 
 /*
- * Desplegable del buscador: cristal esmerilado intenso, más que washi-panel
- * (papel al 78 % + blur 24px + saturate 150 %, igual en móvil y escritorio). El desenfoque va solo en este
- * contenedor, nunca en cada resultado: un backdrop-filter por elemento dentro de
- * una zona con scroll hace que se borren al deslizar (ver píldoras, 5db1ec3).
- * Claro: papel #faf8f5. Oscuro: shoji (#1e232b). Mismo borde y sombra que el resto.
- * Contraste comprobado con un 22 % de fondo debajo (mapa o píldoras de categorías,
- * incluida la activa, negra en claro y blanco roto en oscuro): títulos ≥ 6:1,
- * subtítulos text-sumi/85 ≥ 5:1, estado text-sumi/80 ≥ 4.5:1.
+ * Desplegable del buscador: papel opaco, sin transparencia ni backdrop-filter
+ * (decisión de Álvaro: con cristal, las píldoras de categorías de debajo se
+ * transparentaban y ensuciaban el texto). Mismo borde y sombra que el resto.
+ * Contraste sobre el papel: títulos ≥ 13:1, subtítulos text-sumi/75 ≥ 6:1,
+ * estado text-sumi/70 ≥ 5:1, enlace bermellón mezclado con tinta ≥ 4.5:1.
  */
-@utility search-glass {
-  background-color: color-mix(in oklab, #faf8f5 78%, transparent);
+@utility search-solid {
+  background-color: #faf8f5;
   border: 1px solid var(--nm-panel-border);
   box-shadow: var(--nm-shadow);
-  backdrop-filter: blur(24px) saturate(1.5);
 }
-html.dark .search-glass {
-  background-color: color-mix(in oklab, #1e232b 78%, transparent);
+html.dark .search-solid {
+  background-color: #1e232b;
 }
-/* Enlace bermellón del aviso «sin resultados»: un punto de tinta para pasar de 4.5:1 sobre el cristal. */
-.search-glass .search-link {
-  color: color-mix(in oklab, var(--color-shu) 55%, var(--color-sumi));
+.search-solid .search-link {
+  color: color-mix(in oklab, var(--color-shu) 70%, var(--color-sumi));
 }
 
 /*
