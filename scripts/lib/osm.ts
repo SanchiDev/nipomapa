@@ -33,8 +33,14 @@ export const COURTESY_PAUSE_MS = 4_000;
 /**
  * fetch de undici con plazos propios: el de Node corta la conexión a los 10 s y espera
  * las cabeceras 300 s como mucho, y Overpass, saturado, puede tardar más en ambas cosas.
+ * Sólo IPv4: en Windows, overpass-api.de fallaba al instante («fetch failed ()») al
+ * intentar primero la dirección IPv6.
  */
-const overpassAgent = new Agent({ connectTimeout: 30_000, headersTimeout: REQUEST_TIMEOUT_MS, bodyTimeout: REQUEST_TIMEOUT_MS });
+const overpassAgent = new Agent({
+  connect: { family: 4, timeout: 30_000 },
+  headersTimeout: REQUEST_TIMEOUT_MS,
+  bodyTimeout: REQUEST_TIMEOUT_MS,
+});
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 

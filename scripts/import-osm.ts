@@ -19,8 +19,12 @@
  * - Qué se admite y en qué subcategoría: scripts/lib/osm-rules.ts.
  * - Cada lugar guarda su procedencia en place_sources (licencia ODbL + etiquetas brutas).
  * - --json=<ruta> guarda el informe completo (nuevos, enlaces, descartes).
+ * - Caché diaria por bloque en .cache-osm/: si se corta, al relanzarlo el mismo día
+ *   continúa por el bloque que faltaba. --no-cache fuerza a descargarlo todo.
  */
-import { writeFileSync, appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ATTRIBUTION, COURTESY_PAUSE_MS, fetchOverpass, fieldsFrom, slugify, type OsmElement } from './lib/osm.ts';
 import { PlaceIndex } from './lib/dedupe.ts';
@@ -30,6 +34,48 @@ import { lngLat } from '../src/lib/geo.ts';
 const DRY_RUN = process.argv.includes('--dry-run');
 const ONLY_NEW = process.argv.includes('--solo-nuevos');
 const JSON_OUT = process.argv.find((a) => a.startsWith('--json='))?.slice('--json='.length);
+/** --no-cache: descarga todos los bloques aunque estén en .cache-osm/ de hoy. */
+const USE_CACHE = !process.argv.includes('--no-cache');
+const CACHE_DIR = '.cache-osm';
+
+/**
+ * Caché diaria por bloque: .cache-osm/bloque-<n>-<hash>-AAAA-MM-DD.json. El hash es de
+ * la consulta, así que si cambian las reglas de osm-rules.ts no se reutiliza un bloque
+ * viejo aunque conserve el mismo número. Al arrancar borra los archivos de otros días.
+ */
+class BlockCache {
+  private readonly today: string;
+  private readonly enabled: boolean;
+  constructor(enabled: boolean) {
+    this.enabled = enabled;
+    const d = new Date();
+    this.today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    mkdirSync(CACHE_DIR, { recursive: true });
+    for (const f of readdirSync(CACHE_DIR)) {
+      if (/^bloque-.*\.json$/.test(f) && !f.endsWith(`-${this.today}.json`)) rmSync(join(CACHE_DIR, f), { force: true });
+    }
+  }
+  private file(index: number, query: string): string {
+    const hash = createHash('sha256').update(query).digest('hex').slice(0, 10);
+    return join(CACHE_DIR, `bloque-${index + 1}-${hash}-${this.today}.json`);
+  }
+  read(index: number, query: string): OsmElement[] | null {
+    if (!this.enabled) return null;
+    const f = this.file(index, query);
+    if (!existsSync(f)) return null;
+    try {
+      const data = JSON.parse(readFileSync(f, 'utf8')) as unknown;
+      return Array.isArray(data) ? (data as OsmElement[]) : null;
+    } catch {
+      return null; // archivo a medio escribir o corrupto: se descarga de nuevo
+    }
+  }
+  write(index: number, query: string, elements: OsmElement[]): void {
+    const f = this.file(index, query);
+    writeFileSync(`${f}.tmp`, JSON.stringify(elements));
+    renameSync(`${f}.tmp`, f); // escritura atómica: un corte no deja un JSON a medias
+  }
+}
 const PAGE = 1000;
 /** Sin base de datos (simulación): sólo deduplica dentro de lo que devuelve Overpass. */
 const batchOnlyIndex = new PlaceIndex();
@@ -283,13 +329,22 @@ async function main(): Promise<void> {
   if (state && !DRY_RUN) await assertPendingStatus(state.db);
 
   // Consultas por bloques, en serie y con pausa: más llevadero para los servidores públicos.
+  // Cada bloque descargado se guarda en .cache-osm/ y se reutiliza ese mismo día.
+  const cache = new BlockCache(USE_CACHE);
   const seen = new Map<string, OsmElement>();
+  let downloaded = 0;
   for (const [i, { label, query }] of QUERIES.entries()) {
-    if (i > 0) await new Promise((r) => setTimeout(r, COURTESY_PAUSE_MS));
     console.log(`\n[${i + 1}/${QUERIES.length}] ${label}`);
-    const found = await fetchOverpass(query);
+    let found = cache.read(i, query);
+    if (found) {
+      console.log(`  ${found.length} elementos (caché de hoy)`);
+    } else {
+      if (downloaded++ > 0) await new Promise((r) => setTimeout(r, COURTESY_PAUSE_MS));
+      found = await fetchOverpass(query);
+      cache.write(i, query, found);
+      console.log(`  ${found.length} elementos`);
+    }
     for (const el of found) seen.set(`${el.type}/${el.id}`, el);
-    console.log(`  ${found.length} elementos`);
   }
   const elements = [...seen.values()];
   console.log(`${elements.length} elementos distintos recibidos`);
