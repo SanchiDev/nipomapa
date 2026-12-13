@@ -105,17 +105,17 @@ html.dark {
 .nm-press-carto { transition: scale 220ms var(--nm-spring); }
 .nm-press-carto:active { scale: 0.92; }
 /*
- * Easter egg de toques rápidos: Carto-chan da una vuelta completa. Va en la imagen
- * (#carto-face) con `rotate`, sin tocar la flotación (transform) ni el hundimiento
- * (scale) del botón que la envuelve.
+ * Easter egg de toques rápidos: Carto-chan da una vuelta completa sobre su eje
+ * vertical. Va en la imagen (#carto-face), sin tocar la flotación (transform) ni el
+ * hundimiento (scale) del botón que la envuelve.
  */
-@keyframes carto-spin {
-  from { rotate: 0deg; }
-  to { rotate: 360deg; }
+@keyframes carto-spin-y {
+  from { transform: perspective(400px) rotateY(0deg); }
+  to { transform: perspective(400px) rotateY(360deg); }
 }
-.carto-spin { animation: carto-spin 550ms var(--nm-spring); }
+.carto-spin-y { animation: carto-spin-y 550ms var(--nm-spring); }
 @media (prefers-reduced-motion: reduce) {
-  .carto-spin { animation: none; }
+  .carto-spin-y { animation: none; }
   .nm-press:active,
   .maplibregl-ctrl button:active,
   .nm-press-carto:active { scale: none; }
