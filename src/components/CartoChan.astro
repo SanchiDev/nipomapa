@@ -33,9 +33,11 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     aria-label="Carto-chan: otra frase"
     aria-expanded="false"
   >
+    <span id="carto-spin" class="block size-full">
     <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=3" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
       alt="Carto-chan" width="128" height="128" decoding="async"
       class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
+    </span>
   </button>
   <div id="carto-bubble" hidden
     class="carto-bubble pointer-events-auto relative isolate mb-4 ml-2 max-w-[calc(100vw-14.25rem)] sm:max-w-none rounded-lg px-3 pt-2 pb-2.5 text-[13px] leading-snug shadow-lg sm:mb-7 sm:text-sm">
@@ -386,19 +388,30 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
 
   /*
    * Vuelta completa de la figura sobre su eje vertical (easter egg de toques rápidos).
-   * Va en la imagen, no en el botón, así no pisa su flotación (transform) ni su
-   * hundimiento al pulsar (scale). La clase se quita al acabar para poder girar otra vez.
+   * Va en un envoltorio propio (#carto-spin) entre el botón y la imagen: así no pisa la
+   * flotación (transform) ni el hundimiento al pulsar (scale) del botón, y no le afecta
+   * el fundido de la imagen al cambiar de pose. La clase se quita al acabar para poder
+   * girar otra vez.
    */
+  const spinner = document.getElementById('carto-spin');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /** Racha de toques rápidos o giro en curso: la pose se queda fija (sin fundido). */
+  let holdPose = false;
+  let spinning = false;
   function spin(): void {
-    if (!face || reducedMotion.matches) return;
-    face.classList.remove('carto-spin-y');
-    void face.offsetWidth; // reinicia la animación si ya estaba girando
-    face.classList.add('carto-spin-y');
+    if (!spinner || reducedMotion.matches) return;
+    spinner.classList.remove('carto-spin-y');
+    void spinner.offsetWidth; // reinicia la animación si ya estaba girando
+    spinner.classList.add('carto-spin-y');
+    spinning = true;
   }
-  face?.addEventListener('animationend', (e) => {
-    if (e.animationName === 'carto-spin-y') face.classList.remove('carto-spin-y');
-  });
+  const spinDone = (e: AnimationEvent): void => {
+    if (e.animationName !== 'carto-spin-y' || !spinner) return;
+    spinner.classList.remove('carto-spin-y');
+    spinning = false;
+  };
+  spinner?.addEventListener('animationend', spinDone);
+  spinner?.addEventListener('animationcancel', spinDone);
 
   function setPose(next: CartoPose): void {
     pose = next;
@@ -425,7 +438,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     // Cualquier frase nueva retira la lista de cercanos (la de cercanos la vuelve a poner).
     clearNearby();
     updateActions();
-    setPose(tip.pose);
+    // En plena racha de toques o girando, cambia la frase pero no la cara: el fundido de
+    // la pose dejaría a Carto-chan casi invisible durante la vuelta.
+    if (holdPose || spinning) pose = tip.pose;
+    else setPose(tip.pose);
     // Si repite la misma frase con el bocadillo abierto (p. ej. otro intento de ubicación
     // fallido), el bocadillo vuelve a entrar con su animación: el clic se nota.
     const repeated = !!bubble && !bubble.hidden && text?.textContent === tip.text;
@@ -655,12 +671,26 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     let taps = 0;
     let lastTapAt = 0;
     let lastTapTip: CartoTip | undefined;
+    let releaseTimer: number | undefined;
+    /** Fin de la racha: suelta la pose y, si ya no gira, pone la cara de la última frase. */
+    const releasePose = (): void => {
+      holdPose = false;
+      if (spinning) {
+        releaseTimer = window.setTimeout(releasePose, 100);
+        return;
+      }
+      render();
+    };
     toggle?.addEventListener('click', () => {
       muted = false;
       rotations = 0;
       const now = performance.now();
       taps = now - lastTapAt <= TAP_STREAK_GAP_MS ? taps + 1 : 1;
       lastTapAt = now;
+      // Desde el segundo toque seguido la cara se queda quieta hasta que acabe la racha.
+      holdPose = taps > 1;
+      window.clearTimeout(releaseTimer);
+      releaseTimer = window.setTimeout(releasePose, TAP_STREAK_GAP_MS + 50);
       if (taps % TAP_STREAK_EVERY !== 0) {
         showDeck();
         return;

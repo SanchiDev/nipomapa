@@ -106,14 +106,14 @@ html.dark {
 .nm-press-carto:active { scale: 0.92; }
 /*
  * Easter egg de toques rápidos: Carto-chan da una vuelta completa sobre su eje
- * vertical. Va en la imagen (#carto-face), sin tocar la flotación (transform) ni el
- * hundimiento (scale) del botón que la envuelve.
+ * vertical. Va en #carto-spin, un envoltorio propio entre el botón y la imagen: no
+ * toca la flotación (transform) ni el hundimiento (scale) del botón.
  */
 @keyframes carto-spin-y {
-  from { transform: perspective(400px) rotateY(0deg); }
-  to { transform: perspective(400px) rotateY(360deg); }
+  from { transform: perspective(500px) rotateY(0deg); }
+  to { transform: perspective(500px) rotateY(360deg); }
 }
-.carto-spin-y { animation: carto-spin-y 550ms var(--nm-spring); }
+.carto-spin-y { animation: carto-spin-y 650ms var(--nm-spring); }
 @media (prefers-reduced-motion: reduce) {
   .carto-spin-y { animation: none; }
   .nm-press:active,
