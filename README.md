@@ -82,6 +82,7 @@ OpenStreetMap (Overpass) ──► scripts de importación (Node) ──► Supa
   - **Trazabilidad:** cada lugar guarda su procedencia y licencia en `place_sources`. Si la etiqueta OSM incluye el identificador de **Wikidata**, se conserva y se enlaza desde el JSON-LD de la ficha.
   - Admite `--dry-run` para revisar los cambios antes de escribir.
 - **`npm run import:referencias`** da de alta o completa los espacios culturales de referencia curados a mano (`scripts/data/referencias-cultura.ts`), siempre con coordenadas sacadas de OpenStreetMap y marcados como verificados.
+- **`npm run fetch:commons -- --dry-run`** es un diagnóstico de fotos libres en **Wikimedia Commons**: revisa los lugares con etiqueta OSM `wikimedia_commons`, `image` (solo si apunta a Commons) o `wikidata` (propiedad P18), consulta la API oficial de Commons y admite solo CC0, dominio público, CC BY y CC BY-SA. Informa de la miniatura de 800 px, el autor y la licencia corta de cada foto (`--json=fotos.json` guarda el informe). Sin `--dry-run` guarda la mejor foto de cada lugar en `place_commons_images` (migración `20261213210000_fotos_commons.sql`); las fichas aún no la muestran. Reglas en `scripts/lib/commons.ts` (pruebas: `npm run test:commons`).
 - **Medios:** las fotos se suben desde la ficha de cada lugar en `/admin`. El Worker comprueba el tipo real del archivo, las guarda en R2, registra autor y licencia y permite elegir la portada o borrarlas.
 
 Los datos de lugares proceden de © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), publicados bajo licencia **ODbL**; la atribución es visible en el mapa y en las fichas.
@@ -144,6 +145,8 @@ npm run deploy   # = npm run build && wrangler deploy
 | `npm run import:osm` | Importa y deduplica lugares desde OpenStreetMap (nuevos como pendientes) |
 | `npm run test:osm` | Pruebas de las reglas de importación y deduplicación |
 | `npm run import:referencias` | Da de alta los espacios culturales de referencia |
+| `npm run fetch:commons` | Busca fotos libres de Wikimedia Commons (`--dry-run`: solo informe) |
+| `npm run test:commons` | Pruebas del filtro de licencias y autores de Commons |
 
 ## Licencia
 
