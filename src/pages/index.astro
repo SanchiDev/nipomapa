@@ -39,9 +39,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 
     <!-- Barra superior: búsqueda + filtros -->
     <div id="topbar" class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
-      <div class="pointer-events-auto relative z-10 flex items-center gap-2">
+      <div class="pointer-events-none relative z-10 flex items-center gap-2">
         {/* Cápsula única: sello (y nombre en escritorio) a la izquierda del campo, como en Google Maps. */}
-        <form id="search" class="washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
+        <form id="search" class="pointer-events-auto washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
           {/* Sin JS recarga la portada; con JS (ver script) vuelve a España y limpia filtros y búsqueda sin recargar. */}
           <a href="/" id="home-link" title="Volver a toda España"
             class="flex shrink-0 items-center gap-2 self-stretch rounded-l-lg py-1.5 pr-2 pl-1.5 transition-colors hover:bg-sumi/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:pr-3"
@@ -85,16 +85,20 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         </form>
         {/* Enlace a sugerencias: «+ Sugerir» en móvil, «+ Sugerir sitio» en escritorio; siempre junto a la cápsula, lejos de los controles del mapa. */}
         <a href="/sugerir" aria-label="Sugerir un sitio"
-          class="washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:px-4">
+          class="pointer-events-auto washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:px-4">
           <span class="text-base leading-none text-shu" aria-hidden="true">+</span>
           <span>Sugerir<span class="hidden sm:inline">&nbsp;sitio</span></span>
         </a>
         {/* Sol/luna en escritorio: junto a «+ Sugerir sitio» (la esquina derecha queda para el zoom y Península/Canarias). */}
         <ThemeToggle class="hidden sm:grid size-10" />
       </div>
-      <div id="filter-bar" class="pointer-events-auto flex flex-col gap-1.5">
+      {/* Ningún contenedor de la barra captura clics: sólo lo visible (cápsula, «+ Sugerir», sol/luna,
+          píldoras) lleva pointer-events-auto. Las filas y las <nav> ocupan todo el ancho y su parte
+          transparente (a la derecha de las píldoras) tapaba los pines de la franja superior.
+          Deslizar las píldoras sigue funcionando: el desplazamiento sube desde la píldora a su <nav>. */}
+      <div id="filter-bar" class="pointer-events-none flex flex-col gap-1.5">
       <nav id="filters" aria-label="Filtrar por categoría"
-        class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
+        class="[&>*]:pointer-events-auto -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
         <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip nm-press">
           Todos
         </button>
@@ -108,7 +112,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       </nav>
       {/* Segunda fila: sólo con una rama elegida y sólo subcategorías con lugares (ver script). */}
       <nav id="subfilters" aria-label="Filtrar por subcategoría" hidden
-        class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
+        class="[&>*]:pointer-events-auto -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
         <button type="button" data-sub="" aria-pressed="true" class="chip-sm nm-press">Todas</button>
         {tree.roots.flatMap((root) => subsOf(root.id).map((sub) => (
           <button type="button" data-sub={sub.slug} data-root={root.slug} hidden aria-pressed="false" class="chip-sm nm-press">{sub.name_es}</button>

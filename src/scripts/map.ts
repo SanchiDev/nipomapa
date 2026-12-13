@@ -11,7 +11,6 @@ import {
   type IControl,
   type LngLatBoundsLike,
   type MapGeoJSONFeature,
-  type MapLayerMouseEvent,
   type MapMouseEvent,
   type ExpressionSpecification,
   type FilterSpecification,
@@ -154,6 +153,12 @@ const CLUSTER_MIN_STEP = 2.5;
 const CLUSTER_ZOOM_CAP = 16.5;
 /** Vuelo de cámara al pulsar un clúster: corto para que el desglose se sienta inmediato. */
 const CLUSTER_EASE_MS = 320;
+/**
+ * Tolerancia (px) del clic alrededor del cursor: un pin se puede pulsar aunque el clic
+ * caiga a unos píxeles de su icono (más con el dedo). Si la caja toca varios, gana el más cercano.
+ */
+const HIT_TOLERANCE_PX = 6;
+const HIT_TOLERANCE_TOUCH_PX = 10;
 
 /** easeOutBack suave: llega, se pasa un pelín y se asienta (efecto "bouncy"). */
 const easeOutBack = (t: number): number => {
@@ -190,6 +195,8 @@ function homeBox(lng: number, lat: number, last: BoxName): BoxName {
 
 /** Pantallas de móvil (< 640 px, el breakpoint `sm` de Tailwind). Se evalúa al crear el mapa. */
 const MOBILE = typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
+/** Pantalla táctil como puntero principal: el dedo necesita algo más de margen que el ratón. */
+const COARSE_POINTER = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
 /** Control discreto para saltar entre Península y Canarias. */
 class RegionJumpControl implements IControl {
@@ -702,10 +709,38 @@ export async function createMap({ container, categories, onSelect, initialFilter
       paint: { 'text-color': paletteFor(mode).placeLabel, 'text-halo-color': paletteFor(mode).washi, 'text-halo-width': 1.5 },
     });
 
-    map.on('click', 'clusters', async (e: MapLayerMouseEvent) => {
-      const feature = e.features?.[0];
-      const clusterId = feature?.properties?.['cluster_id'] as number | undefined;
-      if (!feature || clusterId === undefined || feature.geometry.type !== 'Point') return;
+    /** Caja de tolerancia alrededor del punto pulsado (más ancha con pantalla táctil). */
+    const hitBox = (p: { x: number; y: number }): [[number, number], [number, number]] => {
+      const t = COARSE_POINTER ? HIT_TOLERANCE_TOUCH_PX : HIT_TOLERANCE_PX;
+      return [
+        [p.x - t, p.y - t],
+        [p.x + t, p.y + t],
+      ];
+    };
+    /**
+     * El elemento más cercano al punto entre los que toca la caja. Con empate (pines
+     * apilados en las mismas coordenadas) se queda el primero, que es el dibujado encima.
+     */
+    const nearestTo = (p: { x: number; y: number }, features: MapGeoJSONFeature[]): MapGeoJSONFeature | null => {
+      let best: MapGeoJSONFeature | null = null;
+      let bestDist = Infinity;
+      for (const f of features) {
+        if (f.geometry.type !== 'Point') continue;
+        const at = map.project(f.geometry.coordinates as [number, number]);
+        const d = Math.hypot(at.x - p.x, at.y - p.y);
+        if (d < bestDist) {
+          best = f;
+          bestDist = d;
+        }
+      }
+      return best;
+    };
+    const PIN_LAYERS = ['places', 'nearby-pins'];
+
+    async function openCluster(feature: MapGeoJSONFeature): Promise<void> {
+      const clusterId = feature.properties?.['cluster_id'] as number | undefined;
+      if (clusterId === undefined || feature.geometry.type !== 'Point') return;
+      const center = feature.geometry.coordinates as [number, number];
       const source = map.getSource<GeoJSONSource>('places');
       if (!source) return;
       const current = map.getZoom();
@@ -717,45 +752,54 @@ export async function createMap({ container, categories, onSelect, initialFilter
       }
       // Al menos +2,5 niveles para que un clúster de barrio se abra de un clic, sin pasar de 16,5.
       const zoom = Math.min(CLUSTER_ZOOM_CAP, Math.max(expansion, current + CLUSTER_MIN_STEP));
-      map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom, duration: CLUSTER_EASE_MS });
-    });
-
-    // Pin resaltado de un cercano: abre su ficha (si 'places' ya lo tiene debajo, lo abre ese).
-    map.on('click', 'nearby-pins', (e: MapLayerMouseEvent) => {
-      if (map.queryRenderedFeatures(e.point, { layers: ['places'] }).length) return;
-      const feature = e.features?.[0];
-      const slug = feature?.properties?.['s'] as string | undefined;
-      if (!slug || feature?.geometry.type !== 'Point') return;
-      onSelect(slug, feature.properties?.['m'] as string | undefined, feature.geometry.coordinates as [number, number]);
-    });
-
-    map.on('click', 'places', (e: MapLayerMouseEvent) => {
-      const feature: MapGeoJSONFeature | undefined = e.features?.[0];
-      const slug = feature?.properties?.['s'] as string | undefined;
-      if (!slug || feature?.geometry.type !== 'Point') return;
-      const coords = feature.geometry.coordinates as [number, number];
-      map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 14) });
-      onSelect(slug, feature.properties?.['m'] as string | undefined, coords);
-    });
-
-    // Clic en el mapa vacío (no en un pin, grupo o rótulo, con unos píxeles de margen): avisa para cerrar la ficha.
-    map.on('click', (e: MapMouseEvent) => {
-      if (!onBackgroundClick) return;
-      const { x, y } = e.point;
-      const hits = map.queryRenderedFeatures(
-        [
-          [x - 4, y - 4],
-          [x + 4, y + 4],
-        ],
-        { layers: ['clusters', 'cluster-count', 'places', 'places-label', 'nearby-pins'] },
-      );
-      if (hits.length === 0) onBackgroundClick();
-    });
-
-    for (const layer of ['clusters', 'places', 'nearby-pins']) {
-      map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
-      map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
+      map.easeTo({ center, zoom, duration: CLUSTER_EASE_MS });
     }
+
+    function openPin(feature: MapGeoJSONFeature): void {
+      const slug = feature.properties?.['s'] as string | undefined;
+      if (!slug || feature.geometry.type !== 'Point') return;
+      const coords = feature.geometry.coordinates as [number, number];
+      // Un cercano resaltado (capa 'nearby') abre su ficha sin mover la cámara, que ya los encuadra.
+      if (feature.layer.id === 'places') map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 14) });
+      onSelect(slug, feature.properties?.['m'] as string | undefined, coords);
+    }
+
+    // Un único manejador de clic con caja de tolerancia (antes cada capa escuchaba el
+    // píxel exacto y un clic a 2-3 px del icono no abría nada):
+    //   1. pin suelto ('places' o cercano de Carto-chan) más cercano al punto;
+    //   2. si no, el clúster bajo el punto o el más cercano dentro de la caja;
+    //   3. si no hay nada (ni un rótulo), clic en el mapa vacío → cierra la ficha.
+    map.on('click', (e: MapMouseEvent) => {
+      const box = hitBox(e.point);
+      const pins = map.queryRenderedFeatures(box, { layers: PIN_LAYERS });
+      // El mismo sitio puede estar en 'places' y en 'nearby-pins': vale el de 'places' (centra la cámara).
+      const inPlaces = new Set(pins.filter((f) => f.layer.id === 'places').map((f) => f.properties?.['s']));
+      const pin = nearestTo(
+        e.point,
+        pins.filter((f) => f.layer.id === 'places' || !inPlaces.has(f.properties?.['s'])),
+      );
+      if (pin) {
+        openPin(pin);
+        return;
+      }
+      const exactCluster = map.queryRenderedFeatures(e.point, { layers: ['clusters'] })[0];
+      const cluster = exactCluster ?? nearestTo(e.point, map.queryRenderedFeatures(box, { layers: ['clusters', 'cluster-count'] }));
+      if (cluster) {
+        void openCluster(cluster);
+        return;
+      }
+      if (!onBackgroundClick) return;
+      if (map.queryRenderedFeatures(box, { layers: ['places-label'] }).length === 0) onBackgroundClick();
+    });
+
+    // Cursor de mano con la misma tolerancia que el clic.
+    const canvas = map.getCanvas();
+    map.on('mousemove', (e: MapMouseEvent) => {
+      const over = map.queryRenderedFeatures(hitBox(e.point), { layers: [...PIN_LAYERS, 'clusters'] }).length > 0;
+      const cursor = over ? 'pointer' : '';
+      if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
+    });
+    map.on('mouseout', () => (canvas.style.cursor = ''));
 
     // Enlaces "Ver en el mapa" desde la ficha: /#lat,lng
     const m = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(location.hash);
