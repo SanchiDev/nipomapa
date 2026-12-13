@@ -324,16 +324,13 @@ export const TAP_MESSAGES: Record<1 | 2 | 3, CartoTip[]> = {
 
 /**
  * Easter egg de Japón: el usuario aleja el mapa y lo arrastra hasta el Japón real.
- * Sale una al azar, con el botón JAPAN_HOME_BUTTON para volver a España.
+ * Sale una al azar (solo texto: al soltar, el mapa vuelve solo a España).
  */
 export const JAPAN_MESSAGES: CartoTip[] = [
   { pose: 'pointing', text: '¡Sugoi! ¡Has cruzado medio mundo hasta el Japón real! Aunque mi radar solo cubre los rincones nipones de España… ¿Volvemos?' },
   { pose: 'happy', text: '¡Okaeri… digo, irasshaimase! Bienvenida al Japón de verdad. Mis pines se quedaron en España, ¿te llevo de vuelta?' },
   { pose: 'pointing', text: '¡Hasta aquí has llegado! Esto es Japón, pero mis mapas solo tienen sus rincones en España. ¿Volvemos?' },
 ];
-
-/** Botón de la frase de Japón: vuelo de vuelta a la Península. */
-export const JAPAN_HOME_BUTTON = 'Volver a España';
 
 /** De vuelta de Japón (si aún tenía la frase de Japón a la vista). */
 export const JAPAN_BACK: CartoTip = { pose: 'happy', text: '¡Tadaima! De vuelta en casa. Aquí sí tengo cientos de rincones japoneses para ti.' };

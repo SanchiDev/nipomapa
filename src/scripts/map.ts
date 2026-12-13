@@ -24,7 +24,7 @@ import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
-import { CARTO_HOME_EVENT, cartoEdgeEnter, cartoEdgeLeave, cartoJapanEnter, cartoJapanLeave, cartoQuickOpen, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
+import { cartoEdgeEnter, cartoEdgeLeave, cartoJapanEnter, cartoJapanLeave, cartoQuickOpen, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { matchAreas, normalize, type PlacesCollection, type PlacesData, type SearchArea, type SearchEntry } from './places';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
@@ -373,7 +373,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
   // Easter egg de Japón: mientras el usuario arrastra (move con originalEvent, incluida
   // la inercia), si el centro entra en Japón sin ficha abierta, Carto-chan lo celebra al
   // instante. Al soltar allí, la frase se queda JAPAN_RETURN_MS y el mapa vuelve solo a
-  // España (o antes, con su botón «Volver a España»). Al llegar, «¡Tadaima!».
+  // España. Al llegar, «¡Tadaima!».
   let enJapon = false;
   let japanTimer: number | undefined;
   const flyHome = (): void => {
@@ -382,7 +382,6 @@ export async function createMap({ container, categories, onSelect, initialFilter
     const camera = map.cameraForBounds(PENINSULA_BOUNDS, { padding: 24 });
     if (camera) map.flyTo({ ...camera, duration: 2600, essential: true }, { nmHome: true });
   };
-  document.addEventListener(CARTO_HOME_EVENT, flyHome);
   // Si el usuario vuelve a mover el mapa durante la espera, no se le quita de las manos:
   // al soltar se vuelve a comprobar.
   map.on('movestart', (e) => {

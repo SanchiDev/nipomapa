@@ -9,7 +9,7 @@
  *   gato (<pose>_neko-<ancho>.webp). Lo decide src/lib/carto-chan.ts (evento carto:neko).
  * - Nunca tapa los controles del mapa. Se cierra con la × sólo hasta recargar (el logo 図 la reabre).
  */
-import { JAPAN_HOME_BUTTON, NEAR_ME_BUTTON, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
+import { NEAR_ME_BUTTON, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
 
 interface Props {
   /**
@@ -64,11 +64,6 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
           <button type="button" id="carto-surprise"
             class="carto-action carto-surprise inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu nm-press hover:border-shu hover:bg-shu/10">
             <span aria-hidden="true">✦</span>{SURPRISE_BUTTON}
-          </button>
-          {/* Solo con la frase del easter egg de Japón: vuelo de vuelta a la Península. */}
-          <button type="button" id="carto-home" hidden
-            class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-xs font-medium text-shu nm-press hover:border-shu hover:bg-shu/10">
-            <span aria-hidden="true">✈️</span>{JAPAN_HOME_BUTTON}
           </button>
         </div>
       </>
@@ -181,7 +176,6 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     CARTO_NEARBY_CLEAR_EVENT,
     CARTO_EDGE_EVENT,
     CARTO_EDGE_LEAVE_EVENT,
-    CARTO_HOME_EVENT,
     CARTO_JAPAN_EVENT,
     CARTO_JAPAN_LEAVE_EVENT,
     CARTO_NEARBY_EVENT,
@@ -229,8 +223,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   const surprise = document.getElementById('carto-surprise');
   const nearbyButton = document.getElementById('carto-nearby-btn');
   const nearMeButton = document.getElementById('carto-near-me');
-  const homeButton = document.getElementById('carto-home');
-  /** Frase del easter egg de Japón que se está mostrando (con su botón de vuelta). */
+  /** Frase del easter egg de Japón que se está mostrando (sin botones: vuelve sola). */
   let japanTip: CartoTip | null = null;
   const nearbyList = document.getElementById('carto-nearby');
   const seen = new Set<CartoContext>();
@@ -258,9 +251,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     const listing = nearbyItems.length > 0;
     const nearbyMode = !!openSlug && !solitary;
     const general = !openSlug;
-    // En Japón (easter egg) solo se ofrece volver a España.
+    // En Japón (easter egg) solo el texto: el mapa vuelve solo a España.
     const japan = !!japanTip && current === japanTip;
-    if (homeButton) homeButton.hidden = !japan;
     nearbyButton.hidden = japan || listing || !nearbyMode;
     nearMeButton.hidden = japan || listing || !general;
     surprise.hidden = japan || listing || nearbyMode;
@@ -603,7 +595,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       rotations = 0;
       showDeck(nextFromDeck((t) => t.pose === 'happy' || t.pose === 'neutral'));
     });
-    // Easter egg de Japón: frase con el botón «Volver a España». Mismas reglas que el
+    // Easter egg de Japón: solo la frase, sin botones. Mismas reglas que el
     // del borde (ni silenciada, ni con ficha, ni con la lista de cercanos).
     document.addEventListener(CARTO_JAPAN_EVENT, (e) => {
       if (muted || openSlug || nearbyItems.length > 0) return;
@@ -622,7 +614,6 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       rotations = 0;
       showDeck((e as CustomEvent<CartoTip>).detail);
     });
-    homeButton?.addEventListener('click', () => document.dispatchEvent(new CustomEvent(CARTO_HOME_EVENT)));
     // Comentarios sobre el sitio de la ficha rápida (reacción o «¡Sorpréndeme!»).
     document.addEventListener('carto:place', (e) => {
       stopRotation();

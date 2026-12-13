@@ -89,12 +89,11 @@ export function cartoEdgeLeave(): void {
 
 /*
  * Easter egg de Japón: map.ts avisa al llegar al Japón real (cartoJapanEnter, solo con
- * gesto del usuario y sin ficha abierta) y al salir (cartoJapanLeave). La frase lleva
- * el botón «Volver a España», que emite CARTO_HOME_EVENT (map.ts vuela a la Península).
+ * gesto del usuario y sin ficha abierta) y al volver (cartoJapanLeave). Solo texto: al
+ * soltar, el mapa regresa solo a España.
  */
 export const CARTO_JAPAN_EVENT = 'carto:japan';
 export const CARTO_JAPAN_LEAVE_EVENT = 'carto:japan-leave';
-export const CARTO_HOME_EVENT = 'carto:home';
 let lastJapanTip: CartoTip | undefined;
 
 export function cartoJapanEnter(): void {
