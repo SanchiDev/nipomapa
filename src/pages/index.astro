@@ -52,8 +52,20 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           </a>
           <label for="q" class="sr-only">Buscar un sitio</label>
           <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, ciudad…" autocomplete="off" spellcheck="false"
+            data-ph-long="Buscar ramen, tienda, ciudad…" data-ph-short="Buscar sitio o ciudad…"
             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
-            class="w-full min-w-0 rounded-r-lg bg-transparent py-2.5 pr-10 pl-3 text-sm outline-none placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
+            class="w-full min-w-0 rounded-r-lg bg-transparent py-2.5 pr-10 pl-3 text-[13.5px] placeholder-shown:pr-3 outline-none sm:text-sm placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
+          {/* En móviles estrechos (<420 px) el placeholder largo se cortaba en «ciudad»: se cambia
+              al corto en cuanto se analiza el input (antes del primer pintado, sin parpadeo) y al girar o redimensionar. */}
+          <script is:inline>
+            (() => {
+              const q = document.getElementById('q');
+              const narrow = window.matchMedia('(max-width: 419px)');
+              const sync = () => { q.placeholder = narrow.matches ? q.dataset.phShort : q.dataset.phLong; };
+              sync();
+              narrow.addEventListener('change', sync);
+            })();
+          </script>
           <button type="button" id="q-clear" hidden aria-label="Borrar búsqueda"
             class="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-shu">×</button>
           <div id="search-panel" hidden
