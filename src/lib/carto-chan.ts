@@ -4,6 +4,8 @@
  */
 import {
   EDGE_MESSAGES,
+  JAPAN_BACK,
+  JAPAN_MESSAGES,
   NEAR_ME_FAR,
   NEAR_ME_FOUND,
   NEARBY_EMPTY,
@@ -83,6 +85,29 @@ export function cartoEdgeEnter(): void {
 /** El mapa vuelve a estar sobre España: Carto-chan suelta la frase del borde si la sigue diciendo. */
 export function cartoEdgeLeave(): void {
   document.dispatchEvent(new CustomEvent(CARTO_EDGE_LEAVE_EVENT));
+}
+
+/*
+ * Easter egg de Japón: map.ts avisa al llegar al Japón real (cartoJapanEnter, solo con
+ * gesto del usuario y sin ficha abierta) y al salir (cartoJapanLeave). La frase lleva
+ * el botón «Volver a España», que emite CARTO_HOME_EVENT (map.ts vuela a la Península).
+ */
+export const CARTO_JAPAN_EVENT = 'carto:japan';
+export const CARTO_JAPAN_LEAVE_EVENT = 'carto:japan-leave';
+export const CARTO_HOME_EVENT = 'carto:home';
+let lastJapanTip: CartoTip | undefined;
+
+export function cartoJapanEnter(): void {
+  const pool = JAPAN_MESSAGES.filter((t) => t !== lastJapanTip);
+  const tip = pool[Math.floor(Math.random() * pool.length)];
+  if (!tip) return;
+  lastJapanTip = tip;
+  document.dispatchEvent(new CustomEvent<CartoTip>(CARTO_JAPAN_EVENT, { detail: tip }));
+}
+
+/** Salió de Japón: si Carto-chan seguía con la frase de Japón, celebra la vuelta. */
+export function cartoJapanLeave(): void {
+  document.dispatchEvent(new CustomEvent<CartoTip>(CARTO_JAPAN_LEAVE_EVENT, { detail: JAPAN_BACK }));
 }
 
 /** Comentario sobre el sitio abierto en la ficha rápida (se olvida al cerrarla). */

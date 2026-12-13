@@ -24,7 +24,7 @@ import type { MapPointProps } from '../lib/types';
 import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
-import { cartoEdgeEnter, cartoEdgeLeave, cartoQuickOpen, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
+import { CARTO_HOME_EVENT, cartoEdgeEnter, cartoEdgeLeave, cartoJapanEnter, cartoJapanLeave, cartoQuickOpen, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
 import { matchAreas, normalize, type PlacesCollection, type PlacesData, type SearchArea, type SearchEntry } from './places';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
@@ -132,6 +132,20 @@ const SPAIN_BOXES: readonly CenterBox[] = [
   /** Islas Canarias. */
   { west: -18.5, south: 27.4, east: -13.2, north: 29.6 },
 ];
+/**
+ * Zoom mínimo real del mapa: alejándose se ve el mundo entero (easter egg de Japón).
+ * El de «España completa» (≈5,3, o lo que quepa en móvil) sigue marcando el rebote.
+ */
+const WORLD_MIN_ZOOM = 1.5;
+/** Por debajo del zoom de España menos este margen, el mapa se mueve libre (sin rebote). */
+const FREE_ROAM_MARGIN = 0.5;
+/**
+ * Alrededores de España: con el centro aquí dentro (y zoom de España) el rebote sigue
+ * activo. Fuera, el mapa es libre: se puede acercar a Japón sin que te devuelva.
+ */
+const NEAR_SPAIN: CenterBox = { west: -32, south: 20, east: 20, north: 52 };
+/** Easter egg de Japón: caja del Japón real. */
+const JAPAN_BOX: CenterBox = { west: 129, south: 30, east: 146, north: 46 };
 /** Duración del rebote elástico (ms). */
 const BOUNCE_MS = 450;
 /** Zoom a partir del cual ya no se agrupa: a nivel de barrio se ven los locales sueltos. */
@@ -344,14 +358,26 @@ export async function createMap({ container, categories, onSelect, initialFilter
     }
   }
 
-  // Zoom mínimo 5, salvo que la pantalla sea tan estrecha que la Península no quepa:
-  // entonces baja justo lo necesario (en un móvil de 390 px, ≈4,3).
-  const updateMinZoom = (): void => {
+  // Zoom «de España»: 5,3, salvo que la pantalla sea tan estrecha que la Península no
+  // quepa; entonces baja justo lo necesario (en un móvil de 390 px, ≈4,3). Antes era el
+  // zoom mínimo; ahora se puede alejar hasta ver el mundo (WORLD_MIN_ZOOM) y este valor
+  // solo decide cuándo actúa el rebote (ver bounceActive).
+  let spainZoom = MIN_ZOOM;
+  const updateSpainZoom = (): void => {
     const fit = map.cameraForBounds(PENINSULA_BOUNDS, { padding: 24 })?.zoom ?? MIN_ZOOM;
-    map.setMinZoom(Math.min(MIN_ZOOM, Math.floor(fit * 10) / 10));
+    spainZoom = Math.min(MIN_ZOOM, Math.floor(fit * 10) / 10);
   };
-  updateMinZoom();
-  map.on('resize', updateMinZoom);
+  updateSpainZoom();
+  map.setMinZoom(WORLD_MIN_ZOOM);
+  map.on('resize', updateSpainZoom);
+
+  /**
+   * ¿Actúa el rebote? Solo con zoom de España (no en la vista de mundo) y con el centro
+   * en los alrededores de España. Así, alejado se navega libre por el mundo y, una vez
+   * lejos (Japón), se puede acercar sin que el mapa te devuelva.
+   */
+  const bounceActive = (lng: number, lat: number): boolean =>
+    map.getZoom() >= spainZoom - FREE_ROAM_MARGIN && inBox(lng, lat, NEAR_SPAIN);
 
   // Rebote elástico: al terminar un movimiento con el centro fuera de su zona
   // (Península o Canarias, según hacia dónde se arrastre), vuelve suavemente a su borde.
@@ -361,6 +387,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const checkBounds = (): void => {
     if (map.isMoving()) return; // otro movimiento en curso: se comprobará en su moveend
     const { lng, lat } = map.getCenter();
+    if (!bounceActive(lng, lat)) return; // vista de mundo o lejos de España: libre
     const home = homeBox(lng, lat, lastBox);
     lastBox = home;
     const box = boxAt(home, map.getZoom());
@@ -379,8 +406,10 @@ export async function createMap({ container, categories, onSelect, initialFilter
   // provoque el rebote elástico, que también es programático.
   let estaFueraDeEspana = false;
   map.on('move', (e) => {
-    const { lng, lat } = map.getCenter();
-    const fuera = !SPAIN_BOXES.some((b) => inBox(lng, lat, b));
+    const { lng, lat } = map.getCenter().wrap();
+    // Solo cuenta como «borde» si el rebote está activo: en la vista de mundo o de viaje
+    // lejos (camino de Japón) no es un tope, y la frase no se queda pegada todo el viaje.
+    const fuera = !SPAIN_BOXES.some((b) => inBox(lng, lat, b)) && bounceActive(lng, lat);
     const porUsuario = !!(e as { originalEvent?: unknown }).originalEvent;
     if (fuera && !estaFueraDeEspana && porUsuario && !cartoQuickOpen()) {
       estaFueraDeEspana = true;
@@ -390,9 +419,31 @@ export async function createMap({ container, categories, onSelect, initialFilter
       cartoEdgeLeave();
     }
   });
+  // Easter egg de Japón: al terminar un movimiento del usuario (moveend con originalEvent)
+  // con el centro en Japón y sin ficha abierta, Carto-chan lo celebra y ofrece volver.
+  // La bandera evita repetirlo en cada ajuste mientras siga allí; al salir (también con
+  // el vuelo de «Volver a España») se rearma.
+  let enJapon = false;
+  const checkJapan = (e: { originalEvent?: unknown }): void => {
+    const { lng, lat } = map.getCenter().wrap(); // wrap: también si se da la vuelta al mundo
+    const dentro = inBox(lng, lat, JAPAN_BOX);
+    if (dentro && !enJapon && !!e.originalEvent && !cartoQuickOpen()) {
+      enJapon = true;
+      cartoJapanEnter();
+    } else if (!dentro && enJapon) {
+      enJapon = false;
+      cartoJapanLeave();
+    }
+  };
+  // «Volver a España» (botón de Carto-chan): vuelo en arco hasta la Península.
+  document.addEventListener(CARTO_HOME_EVENT, () => {
+    const camera = map.cameraForBounds(PENINSULA_BOUNDS, { padding: 24 });
+    if (camera) map.flyTo({ ...camera, duration: 3000, essential: true });
+  });
   map.on('moveend', (e) => {
     const { lng, lat } = map.getCenter();
     container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
+    checkJapan(e as { originalEvent?: unknown });
     if ((e as { nmBounce?: boolean }).nmBounce) return;
     // Diferido: al soltar un arrastre, MapLibre aún cierra el gesto tras emitir moveend
     // y cancelaría un easeTo lanzado en el mismo instante.
