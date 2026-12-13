@@ -25,8 +25,7 @@ import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
 import { cartoEdgeEnter, cartoEdgeLeave, cartoQuickOpen, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
-import { normalize, type PlacesCollection, type PlacesData, type SearchEntry } from './places';
-import { provinceNamesOf } from '../lib/provinces';
+import { matchAreas, normalize, type PlacesCollection, type PlacesData, type SearchArea, type SearchEntry } from './places';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
 export interface SearchResult {
@@ -39,14 +38,7 @@ export interface SearchResult {
 
 export { normalize } from './places';
 
-/** Zona encontrada al pulsar Enter con el nombre de una ciudad o provincia. */
-export interface SearchArea {
-  kind: 'ciudad' | 'provincia';
-  /** Nombre tal como viene en los datos (con tildes). */
-  name: string;
-  count: number;
-}
-
+export type { SearchArea } from './places';
 
 /** Distancia haversine en km. */
 function haversineKm([lng1, lat1]: [number, number], [lng2, lat2]: [number, number]): number {
@@ -265,6 +257,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   let activeWords: string[] = [];
   /** Índice de búsqueda por slug. */
   let searchIndex = new Map<string, SearchEntry>();
+  /** Municipios y provincias con sitios (derivados de los lugares). */
+  let areas: SearchArea[] = [];
 
   const map = new MapLibreMap({
     container,
@@ -470,6 +464,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const placesReady = places.then((data) => {
     all = data.all;
     searchIndex = data.searchIndex;
+    areas = data.areas;
   });
   placesReady.catch(() => undefined); // el aviso lo da quien carga los lugares
 
@@ -652,19 +647,12 @@ export async function createMap({ container, categories, onSelect, initialFilter
     if (all.features.some((f) => f.properties.f)) setTimeout(() => cartoSay('map:featured'), 12000);
   });
 
-  /** Sitios cuya ciudad es exactamente lo escrito; si no hay, los de esa provincia. */
-  function findArea(query: string): { area: SearchArea; coords: [number, number][] } | null {
+  /** El municipio que se llama exactamente como lo escrito; si no hay, la provincia. */
+  function findArea(query: string): SearchArea | null {
     const q = normalize(query);
     if (!q) return null;
-    const byCity = all.features.filter((ft) => searchIndex.get(ft.properties.s)?.city === q);
-    const kind: SearchArea['kind'] = byCity.length ? 'ciudad' : 'provincia';
-    const found = byCity.length ? byCity : all.features.filter((ft) => searchIndex.get(ft.properties.s)?.provinces.includes(q));
-    const first = found[0]?.properties;
-    if (!first) return null;
-    const name = kind === 'ciudad'
-      ? (first.m ?? query.trim())
-      : ([first.p, ...provinceNamesOf(first.z)].find((n) => n && normalize(n) === q) ?? query.trim());
-    return { area: { kind, name, count: found.length }, coords: found.map((ft) => ft.geometry.coordinates as [number, number]) };
+    const exact = areas.filter((area) => area.keys.includes(q));
+    return exact.find((area) => area.kind === 'ciudad') ?? exact[0] ?? null;
   }
 
   /**
@@ -757,27 +745,31 @@ export async function createMap({ container, categories, onSelect, initialFilter
     },
     /** La ciudad (o, si no, la provincia) que coincide exactamente con lo escrito, sin mover nada. */
     areaFor(query: string): SearchArea | null {
-      return findArea(query)?.area ?? null;
+      return findArea(query);
+    },
+    /** Municipios y provincias para el autocompletado (ver matchAreas). */
+    searchAreas(query: string, limit = 4): SearchArea[] {
+      return matchAreas(areas, normalize(query), limit);
     },
     /**
-     * Si lo escrito es una ciudad o provincia con sitios, encuadra esos sitios y
-     * devuelve la zona; si no, no mueve nada y devuelve null. Sólo al pulsar Enter.
+     * Encuadra los sitios de un municipio o provincia (el elegido en la lista o, con
+     * Enter, el que se llama exactamente como lo escrito) y lo devuelve; si no hay
+     * ninguno, no mueve nada y devuelve null. Nunca al escribir.
      */
-    flyToArea(query: string): SearchArea | null {
-      const found = findArea(query);
-      if (!found) return null;
-      const lngs = found.coords.map((c) => c[0]);
-      const lats = found.coords.map((c) => c[1]);
-      const box: LngLatBoundsLike = [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
-      // Margen superior para no quedar bajo el buscador y las categorías.
+    flyToArea(target: string | SearchArea): SearchArea | null {
+      const area = typeof target === 'string' ? findArea(target) : target;
+      if (!area) return null;
       const mobile = container.clientWidth < 640;
-      map.fitBounds(box, {
-        padding: { top: mobile ? 120 : 130, bottom: mobile ? 80 : 60, left: mobile ? 40 : 60, right: mobile ? 70 : 90 },
-        maxZoom: 14,
-        speed: 1.4,
-        maxDuration: 2500,
-      });
-      return found.area;
+      // Margen superior para no quedar bajo el buscador y las categorías.
+      const padding = { top: mobile ? 120 : 130, bottom: mobile ? 80 : 60, left: mobile ? 40 : 60, right: mobile ? 70 : 90 };
+      const [[w, s], [e, n]] = area.bbox;
+      // Un solo sitio (o todos en el mismo punto): al centro, sin acercar de más.
+      if (e - w < 1e-4 && n - s < 1e-4) {
+        map.flyTo({ center: area.center, zoom: Math.max(map.getZoom(), 14), padding, speed: 1.4, maxDuration: 2500 });
+      } else {
+        map.fitBounds(area.bbox as LngLatBoundsLike, { padding, maxZoom: 14, speed: 1.4, maxDuration: 2500 });
+      }
+      return area;
     },
     /** Vuelve al encuadre inicial de la Península (logo de la barra superior). */
     resetView(): void {

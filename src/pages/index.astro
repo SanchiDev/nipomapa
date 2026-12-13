@@ -194,7 +194,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 </style>
 
 <script>
-  import type { MapCategory, SearchResult } from '../scripts/map';
+  import type { MapCategory, SearchArea, SearchResult } from '../scripts/map';
   import { provinceNamesOf } from '../lib/provinces';
   import {
     CARTO_NEAR_ME_EVENT,
@@ -449,7 +449,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     const catBySlug = new Map(config.categories.map((c) => [c.slug, c]));
 
     if (form && input && clear && panel && status && list) {
-      let results: SearchResult[] = [];
+      /** Opciones del desplegable: primero municipios/provincias, luego sitios. */
+      type Option = { kind: 'area'; area: SearchArea } | { kind: 'place'; r: SearchResult };
+      let results: Option[] = [];
       let active = -1;
       let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -474,39 +476,62 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         const query = input!.value;
         clear!.hidden = query === '';
         const { results: found, total } = map.search(query);
-        results = found;
+        const areas = query.trim() ? map.searchAreas(query) : [];
+        results = [...areas.map((area): Option => ({ kind: 'area', area })), ...found.map((r): Option => ({ kind: 'place', r }))];
         if (!query.trim()) {
           cartoRecover(); // buscador limpio (X, Escape o categoría): fuera el aviso de «sin resultados»
           return setOpen(false);
         }
-        if (total === 0) cartoSay('search:empty');
+        if (total === 0 && areas.length === 0) cartoSay('search:empty');
         else cartoRecover();
         const area = total > 0 ? map.areaFor(query) : null;
         status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · ${found.length} más cercanos` : ''}`;
         // Con una ciudad o provincia, Enter encuadra todos sus sitios.
         if (area) status!.textContent += ` · Enter: ver ${area.count === 1 ? 'el de' : `los ${area.count} de`} ${area.name} en el mapa`;
-        list!.replaceChildren(...found.map((r, i) => {
-          const cat = catBySlug.get(r.props.c);
-          const root = catBySlug.get(r.props.r ?? cat?.root ?? '');
+        const optionLi = (i: number): HTMLLIElement => {
           const li = document.createElement('li');
           li.id = `sr-${i}`;
           li.setAttribute('role', 'option');
           li.setAttribute('aria-selected', 'false');
           li.dataset['index'] = String(i);
           li.className = 'flex cursor-pointer flex-col gap-0.5 py-2 pr-4 pl-[0.875rem] border-l-2 border-transparent hover:bg-sumi/[0.04] aria-selected:border-shu aria-selected:bg-sumi/[0.04]';
+          return li;
+        };
+        list!.replaceChildren(...results.map((opt, i) => {
+          const li = optionLi(i);
           const name = document.createElement('span');
           name.className = 'truncate text-sm font-medium text-sumi';
-          name.textContent = r.props.n;
           const meta = document.createElement('span');
           meta.className = 'flex min-w-0 items-center gap-1.5 text-xs text-sumi/60';
-          const dot = document.createElement('span');
-          dot.className = 'inline-block size-2 shrink-0 rounded-full';
-          dot.style.background = root?.color ?? cat?.color ?? '#1c1c1c';
-          dot.setAttribute('aria-hidden', 'true');
           const text = document.createElement('span');
           text.className = 'truncate';
-          text.textContent = [cat?.name ?? root?.name, r.props.m ?? r.props.p ?? provinceNamesOf(r.props.z)[0]].filter(Boolean).join(' · ');
-          meta.append(dot, text);
+          if (opt.kind === 'area') {
+            const { area: a } = opt;
+            li.dataset['area'] = '';
+            name.textContent = a.name;
+            const n = document.createElement('span');
+            n.className = 'font-normal text-sumi/60';
+            n.textContent = ` (${a.count} ${a.count === 1 ? 'sitio' : 'sitios'})`;
+            name.append(n);
+            const pin = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            pin.setAttribute('viewBox', '0 0 16 16');
+            pin.setAttribute('aria-hidden', 'true');
+            pin.setAttribute('class', 'size-3 shrink-0 text-shu');
+            pin.innerHTML = '<path fill="currentColor" d="M8 1a5 5 0 0 0-5 5c0 3.6 5 9 5 9s5-5.4 5-9a5 5 0 0 0-5-5Zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z"/>';
+            text.textContent = a.kind === 'ciudad' ? ['Municipio', a.province].filter(Boolean).join(' · ') : 'Provincia';
+            meta.append(pin, text);
+          } else {
+            const { r } = opt;
+            const cat = catBySlug.get(r.props.c);
+            const root = catBySlug.get(r.props.r ?? cat?.root ?? '');
+            name.textContent = r.props.n;
+            const dot = document.createElement('span');
+            dot.className = 'inline-block size-2 shrink-0 rounded-full';
+            dot.style.background = root?.color ?? cat?.color ?? '#1c1c1c';
+            dot.setAttribute('aria-hidden', 'true');
+            text.textContent = [cat?.name ?? root?.name, r.props.m ?? r.props.p ?? provinceNamesOf(r.props.z)[0]].filter(Boolean).join(' · ');
+            meta.append(dot, text);
+          }
           li.append(name, meta);
           return li;
         }));
@@ -515,8 +540,19 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       }
 
       function choose(index: number): void {
-        const r = results[index];
-        if (!r) return;
+        const opt = results[index];
+        if (!opt) return;
+        if (opt.kind === 'area') {
+          // Municipio o provincia: filtra por su nombre y encuadra todos sus sitios.
+          clearTimeout(timer);
+          input!.value = opt.area.name;
+          render();
+          setOpen(false);
+          input!.blur();
+          map.flyToArea(opt.area);
+          return;
+        }
+        const { r } = opt;
         setOpen(false);
         input!.blur();
         map.focus(r.lngLat);
