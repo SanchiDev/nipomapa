@@ -45,6 +45,10 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
+    {/* Shippori Mincho solo para marca y títulos (.font-display); display=swap no bloquea el texto. */}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;700&display=swap" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
     <meta property="og:site_name" content="NipoMapa" />
@@ -69,7 +73,7 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     {!fullBleed && (
       <header class="border-b border-sumi/10 bg-washi/90 backdrop-blur">
         <nav class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3" aria-label="Principal">
-          <a href="/" class="flex items-center gap-2 font-serif text-xl tracking-wide">
+          <a href="/" class="flex items-center gap-2 font-display text-xl font-bold tracking-wide">
             <Hanko class="size-8" /> NipoMapa
           </a>
           <div class="flex items-center gap-3">

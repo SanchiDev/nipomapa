@@ -48,7 +48,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
             aria-label="NipoMapa, inicio: volver a toda España">
             {/* Sello hanko en bermellón con 図 (mapa) */}
             <Hanko class="size-7 sm:size-8" />
-            <span class="hidden font-serif text-lg tracking-wide sm:inline">NipoMapa</span>
+            <span class="hidden font-display text-lg font-bold tracking-wide sm:inline">NipoMapa</span>
           </a>
           <label for="q" class="sr-only">Buscar un sitio</label>
           <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, ciudad…" autocomplete="off" spellcheck="false"

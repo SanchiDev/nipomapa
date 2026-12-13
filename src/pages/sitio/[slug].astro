@@ -107,7 +107,7 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
         {place.is_verified && <span class="rounded bg-matcha/15 px-1.5 py-0.5 text-matcha" title={place.verified_at ? `Verificado el ${new Date(place.verified_at).toLocaleDateString('es-ES')}` : undefined}>Verificado</span>}
         {place.operational_status === 'temporarily_closed' && <span class="rounded bg-beni/10 px-1.5 py-0.5 text-beni">Cerrado temporalmente</span>}
       </div>
-      <h1 class="font-serif text-3xl leading-tight sm:text-4xl">{place.name}</h1>
+      <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">{place.name}</h1>
       {place.name_ja && <p class="mt-1 text-lg text-nezumi" lang="ja">{place.name_ja}</p>}
       {place.summary_es && <p class="mt-3 text-lg">{place.summary_es}</p>}
     </header>

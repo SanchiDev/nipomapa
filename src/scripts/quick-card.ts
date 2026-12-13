@@ -107,7 +107,9 @@ function badges(place: QuickPlace): HTMLElement {
 function content(place: QuickPlace): HTMLElement[] {
   const body = el('div', 'space-y-2 p-4');
   body.append(badges(place));
-  body.append(el('h2', 'font-serif text-xl leading-tight', place.name));
+  const title = el('h2', 'font-display text-xl leading-tight', place.name);
+  title.id = 'quick-title';
+  body.append(title);
   if (place.name_ja) {
     const ja = el('p', 'text-sm text-nezumi', place.name_ja);
     ja.lang = 'ja';
