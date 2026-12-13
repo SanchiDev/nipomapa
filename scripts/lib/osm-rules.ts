@@ -91,19 +91,28 @@ const BLOCKS: Record<string, string[]> = {
     ...each('leisure', ['sports_centre'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
     ...each('club', ['sport'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
   ], // (filtro)
-  'Centros y cultura': [
-    ...each('tourism', ['museum', 'gallery'], `["name"~"${JP_NAME}|oriental",i]`),
-    ...each('amenity', ['arts_centre', 'community_centre', 'cultural_centre'], `["name"~"${JP_NAME}",i]`),
-    `nwr["club"]["name"~"${JP_NAME}",i](area.es);`,
-    ...each('office', ['association', 'foundation', 'ngo'], `["name"~"${JP_NAME}",i]`),
+  // Centros y cultura, jardines e instituciones: cada búsqueda por nombre va por mitades
+  // (norte/sur) o por tipo exacto; el bloque nacional único agotaba los 240 s.
+  'Cultura: museos y galerías': each('tourism', ['museum', 'gallery'], `["name"~"${JP_NAME}|oriental",i]`),
+  'Cultura: centros y asociaciones (norte)': [
+    ...each('amenity', ['arts_centre', 'community_centre', 'cultural_centre'], `["name"~"${JP_NAME}",i]`, NORTH),
+    ...each('office', ['association', 'foundation', 'ngo'], `["name"~"${JP_NAME}",i]`, NORTH),
   ],
+  'Cultura: centros y asociaciones (sur)': [
+    ...each('amenity', ['arts_centre', 'community_centre', 'cultural_centre'], `["name"~"${JP_NAME}",i]`, SOUTH),
+    ...each('office', ['association', 'foundation', 'ngo'], `["name"~"${JP_NAME}",i]`, SOUTH),
+  ],
+  // club=* (cualquier valor) es lo más pesado del bloque: va solo y por mitades.
+  'Cultura: clubes (norte)': [`nwr["club"]["name"~"${JP_NAME}",i]${NORTH};`],
+  'Cultura: clubes (sur)': [`nwr["club"]["name"~"${JP_NAME}",i]${SOUTH};`],
   'Jardines e instituciones': [
     ...each('garden:type', ['japanese']),
     ...each('garden:style', ['japanese']),
-    ...each('leisure', ['garden', 'park'], `["name"~"${JP_NAME}",i]`),
     ...each('country', ['JP'], '["office"="diplomatic"]'),
     ...each('diplomatic', ['embassy', 'consulate'], '["country"="JP"]'),
   ],
+  'Jardines y parques por nombre (norte)': each('leisure', ['garden', 'park'], `["name"~"${JP_NAME}",i]`, NORTH),
+  'Jardines y parques por nombre (sur)': each('leisure', ['garden', 'park'], `["name"~"${JP_NAME}",i]`, SOUTH),
 };
 
 export const QUERIES: { label: string; query: string }[] = Object.entries(BLOCKS).map(([label, lines]) => ({
