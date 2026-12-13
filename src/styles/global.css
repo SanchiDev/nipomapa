@@ -91,6 +91,16 @@ html.dark {
   border: 1px solid var(--nm-panel-border);
   box-shadow: var(--nm-shadow);
   backdrop-filter: blur(6px) saturate(1.1);
+
+  /*
+   * Móvil: el desenfoque se recalcula en cada fotograma mientras el mapa se mueve
+   * por debajo. Menos radio y sin saturate (otra pasada de filtro) aligeran la GPU;
+   * el papel algo más opaco compensa la legibilidad en claro y oscuro.
+   */
+  @media (width < 40rem) {
+    background-color: color-mix(in oklab, var(--color-shoji) var(--washi-alpha, 93%), transparent);
+    backdrop-filter: blur(3px);
+  }
 }
 
 /* Variante opaca para listas y fichas con texto largo (legibilidad sobre el mapa). */

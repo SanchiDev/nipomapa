@@ -269,6 +269,14 @@ export async function createMap({ container, categories, onSelect, initialFilter
     attributionControl: false,
     maxPitch: 0,
     dragRotate: false,
+    // Sin inclinación 3D: ni gesto de dos dedos en vertical ni pitch con el ratón,
+    // así el pellizco va siempre a zoom sin pasar por el detector de pitch.
+    touchPitch: false,
+    pitchWithRotate: false,
+    // Inercia al soltar: linearity y maxSpeed son los valores por defecto de
+    // MapLibre 6; deceleration sube de 2500 a 2800 para que frene antes y se
+    // sienta más firme, como un mapa nativo.
+    dragPan: { linearity: 0.3, maxSpeed: 1400, deceleration: 2800 },
   });
   map.touchZoomRotate.disableRotation();
 
