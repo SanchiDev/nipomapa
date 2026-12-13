@@ -872,7 +872,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
 
   /**
    * Vuelo único de cámara al elegir un resultado del buscador (municipios, provincias y
-   * locales): siempre SEARCH_FLY_MS con la misma curva, sin depender de la distancia.
+   * locales) o con «¡Sorpréndeme!»: siempre SEARCH_FLY_MS con la misma curva, sin
+   * depender de la distancia.
    * map.stop() corta el vuelo anterior si se eligen dos seguidos; si cortaba la vuelta a
    * España, su moveend (con nmReturn) suelta isReturning y el destino ya está dentro.
    */
@@ -958,9 +959,13 @@ export async function createMap({ container, categories, onSelect, initialFilter
     focusResult(lngLat: [number, number]): void {
       searchFly({ center: lngLat, zoom: Math.max(map.getZoom(), 15) });
     },
-    /** Vuela a un lugar (sólo tras elegirlo el usuario). */
+    /**
+     * «¡Sorpréndeme!»: el mismo vuelo que el buscador. Antes iba con speed 1.4 y
+     * maxDuration 2500, y MapLibre convierte en salto instantáneo (duración 0) cualquier
+     * vuelo que pase de maxDuration, así que los destinos lejanos llegaban de golpe.
+     */
     focus(lngLat: [number, number]): void {
-      map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15), speed: 1.4, maxDuration: 2500 });
+      searchFly({ center: lngLat, zoom: Math.max(map.getZoom(), 15) });
     },
     /**
      * Enlace directo /?sitio=<slug>: busca el sitio entre TODOS los cargados (aunque el
