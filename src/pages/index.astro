@@ -569,6 +569,33 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         setActive(-1);
       }
 
+      /**
+       * Vacía el buscador: fuera la X, el desplegable y el filtro de texto, vuelven todos los
+       * pines y Carto-chan deja el aviso de «sin resultados» (render con '' → cartoRecover).
+       * La categoría ya quedó en «Todos» al escribir, con la fila de subcategorías oculta.
+       */
+      function resetSearch(): void {
+        clearTimeout(timer);
+        if (input!.value === '') return setOpen(false);
+        input!.value = '';
+        render();
+      }
+
+      /**
+       * Vuela a un municipio o provincia y, al terminar el salto, vacía el filtro de texto
+       * para ver todos los sitios de la zona y alrededores. Durante el vuelo sigue el filtro
+       * (destaca el destino). Si el usuario ya ha escrito otra cosa, no se toca.
+       */
+      function flyToAreaAndReset(target: string | SearchArea): boolean {
+        const area = map.flyToArea(target);
+        if (!area) return false;
+        const typed = input!.value;
+        map.afterMove(() => {
+          if (input!.value === typed) resetSearch();
+        });
+        return true;
+      }
+
       function choose(index: number): void {
         const opt = results[index];
         if (!opt) return;
@@ -579,7 +606,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           render();
           setOpen(false);
           input!.blur();
-          map.flyToArea(opt.area);
+          flyToAreaAndReset(opt.area);
           return;
         }
         const { r } = opt;
@@ -604,8 +631,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       });
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-          if (!panel.hidden) setOpen(false);
-          else if (input.value) clear.click();
+          // Cerrar el desplegable con texto escrito también limpia la búsqueda (mapa nunca vacío).
+          if (input.value) resetSearch();
+          else setOpen(false);
           e.preventDefault();
         } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           if (panel.hidden || results.length === 0) return;
@@ -623,7 +651,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         if (active >= 0 && !panel.hidden) return choose(active);
         const wasHidden = panel.hidden;
         render();
-        if (map.flyToArea(input.value)) {
+        if (flyToAreaAndReset(input.value)) {
           setOpen(false);
           input.blur();
           return;
@@ -643,8 +671,21 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         render();
         input.focus();
       });
+      // Clic o toque fuera con el desplegable abierto: lo cierra y, si había texto, limpia la
+      // búsqueda para que el mapa no se quede con los pines filtrados (o vacío) por accidente.
       document.addEventListener('pointerdown', (e) => {
-        if (!form.contains(e.target as Node)) setOpen(false);
+        if (form.contains(e.target as Node) || panel.hidden) return;
+        if (input.value) {
+          resetSearch();
+          input.blur();
+        } else setOpen(false);
+      });
+      // Arrastrar el mapa con el dedo o el ratón (solo gestos del usuario, nunca flyTo/easeTo)
+      // con texto en el buscador: vuelven todos los pines. Tras elegir un local, también.
+      map.onUserDragStart(() => {
+        if (!input.value) return;
+        resetSearch();
+        input.blur();
       });
       // Pulsar una categoría limpia la búsqueda: el filtro se aplica sobre todos los lugares.
       // (Fase de captura: se ejecuta antes que el manejador que aplica el filtro.)

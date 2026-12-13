@@ -888,5 +888,19 @@ export async function createMap({ container, categories, onSelect, initialFilter
     onMoveEnd(fn: () => void): void {
       map.on('moveend', fn);
     },
+    /**
+     * Avisa cuando el USUARIO empieza a arrastrar el mapa (ratón o dedo). Los movimientos
+     * programáticos (flyTo/easeTo/fitBounds de buscador, clústers, rebote Península/Canarias,
+     * «Sorpréndeme»…) no lanzan dragstart; aun así se exige originalEvent por si acaso.
+     */
+    onUserDragStart(fn: () => void): void {
+      map.on('dragstart', (e) => {
+        if ((e as { originalEvent?: unknown }).originalEvent) fn();
+      });
+    },
+    /** Ejecuta fn una vez, cuando termine el movimiento de cámara en curso (o el siguiente). */
+    afterMove(fn: () => void): void {
+      map.once('moveend', fn);
+    },
   };
 }
