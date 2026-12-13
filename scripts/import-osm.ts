@@ -19,10 +19,10 @@
  * - Qué se admite y en qué subcategoría: scripts/lib/osm-rules.ts.
  * - Cada lugar guarda su procedencia en place_sources (licencia ODbL + etiquetas brutas).
  * - --json=<ruta> guarda el informe completo (nuevos, enlaces, descartes).
- * - Caché diaria por bloque en .cache-osm/: si se corta, al relanzarlo el mismo día
- *   continúa por el bloque que faltaba. --no-cache fuerza a descargarlo todo.
+ * - Caché por bloque en .cache-osm/, válida 7 días: si se corta, al relanzarlo continúa
+ *   por el bloque que faltaba. --no-cache fuerza a descargarlo todo.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -38,40 +38,59 @@ const JSON_OUT = process.argv.find((a) => a.startsWith('--json='))?.slice('--jso
 const USE_CACHE = !process.argv.includes('--no-cache');
 const CACHE_DIR = '.cache-osm';
 
+/** Días que vale un bloque descargado (los datos de OSM cambian poco en una semana). */
+const CACHE_DAYS = 7;
+
+const isoDay = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /**
- * Caché diaria por bloque: .cache-osm/bloque-<n>-<hash>-AAAA-MM-DD.json. El hash es de
- * la consulta, así que si cambian las reglas de osm-rules.ts no se reutiliza un bloque
- * viejo aunque conserve el mismo número. Al arrancar borra los archivos de otros días.
+ * Caché por bloque: .cache-osm/bloque-<n>-<hash>-AAAA-MM-DD.json (la fecha es la de la
+ * descarga). Vale CACHE_DAYS días: se reutiliza el archivo más reciente de ese bloque
+ * dentro del plazo y, al arrancar, se borran los más antiguos. El hash es de la consulta,
+ * así que si cambian las reglas de osm-rules.ts no se reutiliza un bloque viejo aunque
+ * conserve el mismo número.
  */
 class BlockCache {
   private readonly today: string;
+  /** Primer día aún válido (AAAA-MM-DD: el orden alfabético es el cronológico). */
+  private readonly oldestValid: string;
   private readonly enabled: boolean;
   constructor(enabled: boolean) {
     this.enabled = enabled;
-    const d = new Date();
-    this.today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const now = new Date();
+    this.today = isoDay(now);
+    this.oldestValid = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (CACHE_DAYS - 1)));
     mkdirSync(CACHE_DIR, { recursive: true });
     for (const f of readdirSync(CACHE_DIR)) {
-      if (/^bloque-.*\.json$/.test(f) && !f.endsWith(`-${this.today}.json`)) rmSync(join(CACHE_DIR, f), { force: true });
+      const day = /^bloque-.*-(\d{4}-\d{2}-\d{2})\.json$/.exec(f)?.[1];
+      if (day && day < this.oldestValid) rmSync(join(CACHE_DIR, f), { force: true });
     }
   }
-  private file(index: number, query: string): string {
+  private prefix(index: number, query: string): string {
     const hash = createHash('sha256').update(query).digest('hex').slice(0, 10);
-    return join(CACHE_DIR, `bloque-${index + 1}-${hash}-${this.today}.json`);
+    return `bloque-${index + 1}-${hash}-`;
   }
-  read(index: number, query: string): OsmElement[] | null {
+  read(index: number, query: string): { elements: OsmElement[]; day: string } | null {
     if (!this.enabled) return null;
-    const f = this.file(index, query);
-    if (!existsSync(f)) return null;
-    try {
-      const data = JSON.parse(readFileSync(f, 'utf8')) as unknown;
-      return Array.isArray(data) ? (data as OsmElement[]) : null;
-    } catch {
-      return null; // archivo a medio escribir o corrupto: se descarga de nuevo
+    const prefix = this.prefix(index, query);
+    const candidates = readdirSync(CACHE_DIR)
+      .map((f) => (f.startsWith(prefix) && f.endsWith('.json') ? f.slice(prefix.length, -'.json'.length) : null))
+      .filter((day): day is string => day !== null && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= this.oldestValid)
+      .sort()
+      .reverse();
+    for (const day of candidates) {
+      try {
+        const data = JSON.parse(readFileSync(join(CACHE_DIR, `${prefix}${day}.json`), 'utf8')) as unknown;
+        if (Array.isArray(data)) return { elements: data as OsmElement[], day };
+      } catch {
+        // archivo corrupto: se prueba el anterior o se descarga de nuevo
+      }
     }
+    return null;
   }
   write(index: number, query: string, elements: OsmElement[]): void {
-    const f = this.file(index, query);
+    const f = join(CACHE_DIR, `${this.prefix(index, query)}${this.today}.json`);
     writeFileSync(`${f}.tmp`, JSON.stringify(elements));
     renameSync(`${f}.tmp`, f); // escritura atómica: un corte no deja un JSON a medias
   }
@@ -335,9 +354,11 @@ async function main(): Promise<void> {
   let downloaded = 0;
   for (const [i, { label, query }] of QUERIES.entries()) {
     console.log(`\n[${i + 1}/${QUERIES.length}] ${label}`);
-    let found = cache.read(i, query);
-    if (found) {
-      console.log(`  ${found.length} elementos (caché de hoy)`);
+    const cached = cache.read(i, query);
+    let found: OsmElement[];
+    if (cached) {
+      found = cached.elements;
+      console.log(`  ${found.length} elementos (caché del ${cached.day})`);
     } else {
       if (downloaded++ > 0) await new Promise((r) => setTimeout(r, COURTESY_PAUSE_MS));
       found = await fetchOverpass(query);
