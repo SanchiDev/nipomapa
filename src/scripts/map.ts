@@ -132,17 +132,10 @@ const SPAIN_BOXES: readonly CenterBox[] = [
   /** Islas Canarias. */
   { west: -18.5, south: 27.4, east: -13.2, north: 29.6 },
 ];
-/**
- * Easter egg de Japón: el zoom mínimo baja lo justo para que Península → Japón
- * (JAPAN_DRAG_DEG de longitud) quepa en un solo arrastre de JAPAN_DRAG_FRACTION del
- * ancho de pantalla. Escritorio de 1440 px ≈ 2,7; móvil de 390 px ≈ 0,8.
- */
-const JAPAN_DRAG_DEG = 135;
-const JAPAN_DRAG_FRACTION = 0.85;
-/** Al soltar en Japón, tiempo con la frase a la vista antes de volver solo a España (ms). */
-const JAPAN_RETURN_MS = 3000;
-/** Rebotes más largos que esto (grados) van en vuelo, no en el easeTo corto. */
-const FAR_BOUNCE_DEG = 15;
+/** Vuelta a España al soltar fuera de ella (ms). */
+const RETURN_MS = 900;
+/** Margen (grados) al comprobar si el rebote dejó el centro dentro: evita rebotes de 1e-9. */
+const BOX_EPS = 1e-6;
 /** Easter egg de Japón: caja del Japón real. */
 const JAPAN_BOX: CenterBox = { west: 129, south: 30, east: 146, north: 46 };
 /** Duración del rebote elástico (ms). */
@@ -357,68 +350,49 @@ export async function createMap({ container, categories, onSelect, initialFilter
     }
   }
 
-  // Zoom mínimo: el de «España completa» (5,3, o lo justo para que quepa la Península
-  // en pantallas estrechas, ≈4,3 en 390 px) o menos si hace falta para que Japón quepa
-  // en un solo arrastre (easter egg). Al soltar, el rebote devuelve siempre a España.
+  // Zoom mínimo 5,3, salvo que la pantalla sea tan estrecha que la Península no quepa:
+  // entonces baja justo lo necesario (en un móvil de 390 px, ≈4,3).
   const updateMinZoom = (): void => {
     const fit = map.cameraForBounds(PENINSULA_BOUNDS, { padding: 24 })?.zoom ?? MIN_ZOOM;
-    const spain = Math.min(MIN_ZOOM, Math.floor(fit * 10) / 10);
-    const width = container.clientWidth || window.innerWidth;
-    const japan = Math.log2((JAPAN_DRAG_FRACTION * width * 360) / (512 * JAPAN_DRAG_DEG));
-    map.setMinZoom(Math.max(0, Math.min(spain, Math.floor(japan * 10) / 10)));
+    map.setMinZoom(Math.min(MIN_ZOOM, Math.floor(fit * 10) / 10));
   };
   updateMinZoom();
   map.on('resize', updateMinZoom);
 
-  // Easter egg de Japón: mientras el usuario arrastra (move con originalEvent, incluida
-  // la inercia), si el centro entra en Japón sin ficha abierta, Carto-chan lo celebra al
-  // instante. Al soltar allí, la frase se queda JAPAN_RETURN_MS y el mapa vuelve solo a
-  // España. Al llegar, «¡Tadaima!».
-  let enJapon = false;
-  let japanTimer: number | undefined;
-  const flyHome = (): void => {
-    window.clearTimeout(japanTimer);
-    japanTimer = undefined;
-    const camera = map.cameraForBounds(PENINSULA_BOUNDS, { padding: 24 });
-    if (camera) map.flyTo({ ...camera, duration: 2600, essential: true }, { nmHome: true });
-  };
-  // Si el usuario vuelve a mover el mapa durante la espera, no se le quita de las manos:
-  // al soltar se vuelve a comprobar.
-  map.on('movestart', (e) => {
-    if ((e as { originalEvent?: unknown }).originalEvent && japanTimer !== undefined) {
-      window.clearTimeout(japanTimer);
-      japanTimer = undefined;
-    }
-  });
-
-  // Rebote elástico: al terminar un movimiento con el centro fuera de su zona
-  // (Península o Canarias, según hacia dónde se arrastre), vuelve suavemente a su borde.
-  // El propio rebote se marca con eventData ({ nmBounce: true }) para no re-evaluarlo
-  // en bucle; si el usuario lo interrumpe, su moveend no lleva la marca y se comprueba.
+  /*
+   * Límites de España al soltar. Tras cada movimiento (moveend, y también dragend):
+   *  - Centro fuera de España (SPAIN_BOXES) o en Japón → vuelta en vuelo de RETURN_MS a
+   *    la Península o a Canarias, según hacia dónde se fue (isReturning).
+   *  - Dentro de España pero pasado del borde de su zona → rebote elástico corto.
+   * Cualquier moveend vuelve a comprobar, también el de un rebote o una vuelta, porque
+   * MapLibre corta la animación si el usuario toca el mapa y emite su moveend (con la
+   * marca del rebote) aunque no haya llegado: antes eso dejaba el mapa atascado fuera,
+   * sobre todo en el vuelo largo desde Japón.
+   */
   let lastBox: BoxName = 'peninsula';
+  let isReturning = false;
+  let enJapon = false;
+  const startReturn = (home: BoxName): void => {
+    const camera = map.cameraForBounds(home === 'canarias' ? CANARIAS_BOUNDS : PENINSULA_BOUNDS, { padding: 24 });
+    if (!camera) return;
+    isReturning = true;
+    map.flyTo({ ...camera, duration: RETURN_MS, essential: true }, { nmReturn: true });
+  };
   const checkBounds = (): void => {
-    if (map.isMoving()) return; // otro movimiento en curso: se comprobará en su moveend
+    // Vuelta en curso: no se relanza ni se cancela. Movimiento en curso (arrastre,
+    // inercia): se comprobará en su moveend.
+    if (isReturning || map.isMoving()) return;
     const { lng, lat } = map.getCenter().wrap();
-    if (enJapon) {
-      if (inBox(lng, lat, JAPAN_BOX)) {
-        // Soltó en Japón: deja leer la frase y vuelve solo.
-        if (japanTimer === undefined) japanTimer = window.setTimeout(flyHome, JAPAN_RETURN_MS);
-        return;
-      }
-      enJapon = false; // salió de Japón por su cuenta: rebote normal
-      cartoJapanLeave();
-    }
     const home = homeBox(lng, lat, lastBox);
     lastBox = home;
-    const box = boxAt(home, map.getZoom());
-    if (inBox(lng, lat, box)) return;
-    const target = clampToBox(lng, lat, box);
-    if (Math.abs(target[0] - lng) + Math.abs(target[1] - lat) > FAR_BOUNCE_DEG) {
-      // Muy lejos (vista de mundo): vuelo en vez de rebote corto.
-      map.flyTo({ center: target, duration: 1600, essential: true }, { nmBounce: true });
-    } else {
-      map.easeTo({ center: target, duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
+    if (!SPAIN_BOXES.some((b) => inBox(lng, lat, b))) {
+      startReturn(home);
+      return;
     }
+    const box = boxAt(home, map.getZoom());
+    const loose = { west: box.west - BOX_EPS, south: box.south - BOX_EPS, east: box.east + BOX_EPS, north: box.north + BOX_EPS };
+    if (inBox(lng, lat, loose)) return;
+    map.easeTo({ center: clampToBox(lng, lat, box), duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
   };
 
   // Easter egg del borde, en tiempo real: «fuera de España» = el centro está fuera de
@@ -452,19 +426,21 @@ export async function createMap({ container, categories, onSelect, initialFilter
   map.on('moveend', (e) => {
     const { lng, lat } = map.getCenter();
     container.dataset['center'] = `${lng.toFixed(3)},${lat.toFixed(3)}`; // usado por los tests
-    if ((e as { nmHome?: boolean }).nmHome) {
-      // Fin del vuelo de vuelta desde Japón.
-      if (enJapon) {
-        enJapon = false;
-        cartoJapanLeave();
-      }
-      return;
+    // Fin (o corte) de la vuelta: se suelta la bandera y abajo se comprueba de nuevo;
+    // si se cortó a medio camino, vuelve a lanzarse.
+    if ((e as { nmReturn?: boolean }).nmReturn) isReturning = false;
+    // De vuelta en España (tras la vuelta o arrastrando): «¡Tadaima!».
+    const here = map.getCenter().wrap();
+    if (enJapon && !isReturning && SPAIN_BOXES.some((b) => inBox(here.lng, here.lat, b))) {
+      enJapon = false;
+      cartoJapanLeave();
     }
-    if ((e as { nmBounce?: boolean }).nmBounce) return;
     // Diferido: al soltar un arrastre, MapLibre aún cierra el gesto tras emitir moveend
     // y cancelaría un easeTo lanzado en el mismo instante.
     setTimeout(checkBounds, 0);
   });
+  // Red de seguridad al soltar el ratón o el dedo (si hay inercia, espera a su moveend).
+  map.on('dragend', () => setTimeout(checkBounds, 0));
 
   const geolocate = new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } });
   const attribution = new AttributionControl({
