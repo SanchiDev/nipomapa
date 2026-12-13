@@ -44,7 +44,7 @@ export type CartoContext = keyof typeof CONTEXT_MESSAGES;
  */
 export const SEARCH_EMPTY_MESSAGES: CartoTip[] = [
   { pose: 'thinking', text: 'Mmm… mi radar aún no detecta nada por ahí. ¿Conoces algún rincón japonés en esa zona? ¡Sugiérelo arriba!' },
-  { pose: 'thinking', text: '¡Territorio por explorar! Si sabes de algún restaurante, tienda o dojo ahí, cuéntamelo en «Sugerir sitio».' },
+  { pose: 'thinking', text: '¡Territorio por explorar! Si sabes de algún restaurante, tienda o dojo ahí, cuéntamelo en «+ Sugerir».' },
   { pose: 'thinking', text: 'Aquí mi mapa sigue en blanco, como papel washi recién hecho. ¿Me ayudas a pintarlo con un sitio?' },
   { pose: 'thinking', text: 'No encuentro nada con ese nombre. Prueba sin tildes raras… o, si existe, ¡sugiérelo y lo añadimos!' },
 ];
@@ -80,6 +80,46 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
   cultura: { pose: 'thinking', text: 'Mira su agenda: a menudo organizan talleres, charlas o exposiciones.' },
   naturaleza: { pose: 'neutral', text: 'Un buen sitio para un paseo tranquilo. En primavera puede haber floración.' },
   instituciones: { pose: 'thinking', text: 'Institución oficial: consulta su web para horarios y cita previa.' },
+};
+
+/**
+ * Comentario al elegir una categoría en las píldoras de filtros: una al azar de su
+ * rama (o de la subcategoría, si tiene lista propia), sin repetir la última dicha.
+ * No sale al deseleccionar ni al volver a «Todos».
+ */
+export const CATEGORY_MESSAGES: Record<string, CartoTip[]> = {
+  gastronomia: [
+    { pose: 'happy', text: '¡Hora de comer! Ramen, sushi, izakayas… ¿qué te apetece hoy?' },
+    { pose: 'happy', text: 'Mi estómago de papel ya ruge. Afina abajo por tipo de cocina.' },
+    { pose: 'thinking', text: '¿Antojo de algo dulce? Mira las cafeterías de matcha y wagashi.' },
+    { pose: 'pointing', text: 'Los pines con aro dorado son recomendación de la casa. ¡Itadakimasu!' },
+  ],
+  tiendas: [
+    { pose: 'happy', text: '¡De compras! Manga, papelería, cerámica… cuidado con la cartera.' },
+    { pose: 'thinking', text: '¿Buscas ingredientes para cocinar en casa? Prueba con los supermercados asiáticos.' },
+    { pose: 'happy', text: 'Tiendas y ocio: aquí también hay karaokes para cantar sin vergüenza.' },
+    { pose: 'pointing', text: 'Elige abajo una subcategoría si vas buscando algo concreto.' },
+  ],
+  cultura: [
+    { pose: 'happy', text: 'Cultura y tradición: dojos, centros culturales y mucho que aprender.' },
+    { pose: 'thinking', text: '¿Te apetece una clase de japonés, caligrafía o ikebana? Busca tu centro más cercano.' },
+    { pose: 'pointing', text: 'Muchos de estos sitios organizan talleres y exposiciones. ¡Mira su agenda!' },
+  ],
+  'artes-marciales': [
+    { pose: 'pointing', text: 'Judo, kárate, aikido, kendo… ¿cuál es tu camino?' },
+    { pose: 'thinking', text: 'Si nunca has entrenado, pregunta por una clase de prueba. ¡Todos empezamos con cinturón blanco!' },
+    { pose: 'happy', text: '¡Rei! Al tatami se entra descalzo y con una inclinación.' },
+  ],
+  naturaleza: [
+    { pose: 'neutral', text: 'Jardines para ir despacio: agua, piedras y un poco de calma.' },
+    { pose: 'happy', text: 'Si vienes en primavera, quizá te toque hanami bajo los cerezos.' },
+    { pose: 'thinking', text: 'Cada estación cambia el jardín: en otoño, fíjate en los arces.' },
+  ],
+  instituciones: [
+    { pose: 'thinking', text: 'Embajada y consulados: para trámites, pide cita previa en su web.' },
+    { pose: 'thinking', text: '¿Pasaporte, visados o registro? Aquí tienes las oficinas oficiales de Japón en España.' },
+    { pose: 'neutral', text: 'También organizan actos culturales de vez en cuando. Echa un ojo a sus anuncios.' },
+  ],
 };
 
 /*
@@ -183,9 +223,18 @@ export const WELCOME_MESSAGES: CartoTip[] = [
   },
   { pose: 'neutral', text: '¿Hoy toca matcha, sushi o un paseo zen? Yo te guío.' },
   { pose: 'neutral', text: 'Toca un pin y te cuento qué tiene de especial ese sitio.' },
-  { pose: 'neutral', text: '¿Conoces un sitio que falta? Cuéntanoslo en «Sugerir un sitio».' },
+  { pose: 'neutral', text: '¿Conoces un sitio que falta? Cuéntanoslo con «+ Sugerir», junto al buscador.' },
   { pose: 'neutral', text: 'Busca por nombre, ciudad o tipo de comida: «udon Valencia» también vale.' },
   { pose: 'neutral', text: 'Tengo el mapa listo. ¿Ruta gastronómica o cultural?' },
+  // Funciones del mapa
+  { pose: 'pointing', text: '¿Sin plan? Pulsa «¡Sorpréndeme!» y dejo que mi brújula elija por ti.' },
+  { pose: 'neutral', text: 'Escribe cualquier municipio o provincia en el buscador y vuelo hasta allí contigo.' },
+  { pose: 'neutral', text: '¿Vas de viaje? Busca tu destino antes de salir y te enseño qué hay de Japón por allí.' },
+  { pose: 'pointing', text: 'Con «¿Qué hay cerca de mí?» te digo los rincones japoneses más próximos a ti.' },
+  { pose: 'neutral', text: 'Abre un sitio y pulsa «¿Qué más hay cerca?»: te armo un plan a un paseo.' },
+  { pose: 'pointing', text: '¿Vives en las islas? Usa el botón de Canarias abajo a la derecha y salto hasta allí.' },
+  { pose: 'happy', text: '¿Se te ha cerrado algún sitio favorito o ha cambiado de horario? Avísanos con «Sugerir un cambio» en su página.' },
+  { pose: 'neutral', text: 'Filtra por categoría y luego afina con las subcategorías: ramen, dojos, librerías…' },
 ];
 
 /** Consejos prácticos. */
@@ -311,14 +360,17 @@ export const TAP_MESSAGES: Record<1 | 2 | 3, CartoTip[]> = {
   1: [
     { pose: 'happy', text: '¡Uy, cosquillas! ¿Me estás buscando a mí o a un buen ramen?' },
     { pose: 'happy', text: '¡Vueltecita! A este ritmo me mareo antes de llegar a Kioto.' },
+    { pose: 'happy', text: '¡Hola, hola! Ya te había oído a la primera, ¿eh?' },
   ],
   2: [
     { pose: 'thinking', text: 'Diez toques seguidos… ¿Seguro que esto no es un juego de ritmo?' },
     { pose: 'thinking', text: '¡Me vas a gastar la brújula! Que soy un mapa, no un botón de gacha.' },
+    { pose: 'thinking', text: 'Si sigues así, la rosa de los vientos va a señalar a todas partes a la vez.' },
   ],
   3: [
     { pose: 'pointing', text: '¡Combo de quince! Te has ganado el título de «maestro del toque». ¿Ahora buscamos algo en el mapa?' },
     { pose: 'pointing', text: '¡Mareo nivel shinkansen! Vale, vale, ya giro… pero luego me invitas a un mochi.' },
+    { pose: 'pointing', text: '¡Ni un trompo en pleno matsuri da tantas vueltas! Me rindo: tú ganas.' },
   ],
 };
 

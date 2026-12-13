@@ -255,6 +255,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     CARTO_NEARBY_EVENT,
     CARTO_NEARBY_PICK_EVENT,
     CARTO_SURPRISE_EVENT,
+    cartoCategory,
     cartoGreet,
     cartoNoNearby,
     cartoPresent,
@@ -435,7 +436,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     quick?.close();
     const slug = button.dataset['cat'] || null;
     // Volver a pulsar la rama activa la deselecciona: vuelve a «Todos» y cierra las subcategorías.
-    select(slug && button.getAttribute('aria-pressed') === 'true' ? null : slug);
+    const next = slug && button.getAttribute('aria-pressed') === 'true' ? null : slug;
+    // Carto-chan comenta la rama elegida (antes de filtrar: si queda vacía, manda map:empty).
+    if (next) cartoCategory(next);
+    select(next);
   });
 
   subfilters?.addEventListener('click', (e) => {
@@ -446,7 +450,10 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     // "Todas" = toda la rama; una subcategoría filtra puntos y clusters a esa categoría exacta.
     // Volver a pulsar la subcategoría activa la deselecciona: vuelve a toda la rama («Todas»).
     const sub = button.dataset['sub'] || null;
-    select(sub && button.getAttribute('aria-pressed') === 'true' ? root : (sub ?? root));
+    const next = sub && button.getAttribute('aria-pressed') === 'true' ? root : (sub ?? root);
+    // Sólo las subcategorías con frases propias (p. ej. artes marciales).
+    if (next && next !== root) cartoCategory(next);
+    select(next);
   });
 
   // Muestra sólo las categorías principales con al menos 1 lugar publicado.

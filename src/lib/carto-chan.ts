@@ -3,6 +3,7 @@
  * aquí sólo se disparan eventos que escucha el componente CartoChan.astro.
  */
 import {
+  CATEGORY_MESSAGES,
   EDGE_MESSAGES,
   JAPAN_BACK,
   JAPAN_MESSAGES,
@@ -48,6 +49,25 @@ export function cartoRecover(): void {
 /** Mensaje libre (se muestra siempre que Carto-chan no esté silenciada). */
 export function cartoTip(tip: CartoTip): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));
+}
+
+/** Última frase dicha de cada categoría (para no repetirla dos veces seguidas). */
+const lastCategoryTip = new Map<string, CartoTip>();
+
+/**
+ * El usuario elige una categoría en los filtros: comentario de CATEGORY_MESSAGES
+ * (rama o subcategoría con lista propia), sin repetir el último de esa categoría.
+ * Devuelve false si la categoría no tiene frases.
+ */
+export function cartoCategory(slug: string): boolean {
+  const list = CATEGORY_MESSAGES[slug];
+  if (!list || list.length === 0) return false;
+  const pool = list.filter((t) => t !== lastCategoryTip.get(slug));
+  const tip = pool[Math.floor(Math.random() * pool.length)] ?? list[0];
+  if (!tip) return false;
+  lastCategoryTip.set(slug, tip);
+  cartoTip(tip);
+  return true;
 }
 
 /*
