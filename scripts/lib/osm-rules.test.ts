@@ -34,6 +34,10 @@ test('admisión: dojos sí, polideportivos no', () => {
   assert.match(admit({ sport: 'karate', amenity: 'school', name: 'CEIP' }) ?? '', /instalación/);
   assert.equal(admit({ sport: 'jujitsu', name: 'Gracie Barra Madrid' }), 'jiu-jitsu brasileño');
   assert.equal(admit({ sport: 'jujitsu', name: 'Club Jujitsu Tradicional' }), null);
+  assert.equal(admit({ leisure: 'dojo', name: 'Dojo Zen' }), null);
+  assert.equal(admit({ leisure: 'dojo', sport: 'taekwondo', name: 'Dojang Kim' }), 'dojo de taekwondo (no japonés)');
+  assert.equal(admit({ leisure: 'dojo', name: 'Gracie Barra Sevilla' }), 'jiu-jitsu brasileño');
+  assert.equal(categoryFor({ leisure: 'sports_centre', name: 'Club Yudo Avilés' }), 'artes-marciales');
 });
 
 test('admisión: bazares con «Japón» fuera', () => {

@@ -17,7 +17,7 @@ export const SHOP_NAME = `${JP_NAME}|manga|anime|otaku|ramen|izakaya|konbini|bon
 /** Platos que, en el nombre de un restaurante sin «cuisine», delatan cocina japonesa. */
 export const DISH_NAME = 'ramen|izakaya|udon|takoyaki|yakitori|okonomiyaki|tonkatsu';
 /** Artes marciales japonesas (valores de sport=*). */
-export const MARTIAL = ['judo', 'aikido', 'kendo', 'karate', 'kyudo', 'iaido', 'jujitsu', 'ju_jitsu', 'sumo', 'naginata', 'shorinji_kempo'];
+export const MARTIAL = ['judo', 'aikido', 'kendo', 'karate', 'kyudo', 'iaido', 'jujitsu', 'ju_jitsu', 'jujutsu', 'sumo', 'naginata', 'shorinji_kempo'];
 
 const MARTIAL_RE = MARTIAL.join('|');
 
@@ -61,10 +61,24 @@ const BLOCKS: Record<string, string[]> = {
   // exige después nombre japonés o cocina japonesa. Ya no se rastrean bares y pubs con
   // karaoke=yes: ese regex sobre todos los bares de España agotaba el tiempo.
   'Karaoke': [...each('amenity', ['karaoke_box']), ...each('leisure', ['karaoke_box'])], // (filtro)
-  // Artes marciales: una sentencia por disciplina (sport=judo…) y, para los que tienen
-  // varias (sport=judo;karate), sólo dentro de centros deportivos y clubes.
-  'Artes marciales': [
-    ...each('sport', MARTIAL),
+  // Artes marciales en tres bloques (uno solo daba HTTP 504): karate, judo y el resto.
+  // Siempre valores exactos; el nombre sólo se mira dentro de centros deportivos y clubes.
+  // Sin jiu-jitsu brasileño: no hay sport=brazilian_jiu-jitsu y admit() descarta BJJ/Gracie.
+  'Artes marciales: karate': [
+    ...each('sport', ['karate']),
+    ...each('leisure', ['sports_centre'], '["name"~"karate|kárate",i]'),
+    ...each('club', ['sport'], '["name"~"karate|kárate",i]'),
+  ],
+  'Artes marciales: judo': [
+    ...each('sport', ['judo']),
+    ...each('leisure', ['sports_centre'], '["name"~"judo|yudo",i]'),
+    ...each('club', ['sport'], '["name"~"judo|yudo",i]'),
+  ],
+  'Artes marciales: aikido, kendo y demás': [
+    ...each('sport', MARTIAL.filter((s) => s !== 'karate' && s !== 'judo')),
+    ...each('leisure', ['dojo']),
+    ...each('amenity', ['dojo']),
+    // Centros y clubes con varias disciplinas (sport=judo;karate;fitness), filtrados por admit().
     ...each('leisure', ['sports_centre'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
     ...each('club', ['sport'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
   ], // (filtro)
@@ -147,10 +161,17 @@ export function admit(tags: Tags): string | null {
     const leisure = get(tags, 'leisure');
     const amenity = get(tags, 'amenity');
     if (NOT_A_DOJO_LEISURE.has(leisure) || NOT_A_DOJO_AMENITY.has(amenity)) return `instalación (${leisure || amenity}) con sport=${martial[0]}`;
-    if (martial.every((s) => s === 'jujitsu' || s === 'ju_jitsu') && RE_BJJ.test(name)) return 'jiu-jitsu brasileño';
+    if (martial.every((s) => s === 'jujitsu' || s === 'ju_jitsu' || s === 'jujutsu') && RE_BJJ.test(name)) return 'jiu-jitsu brasileño';
     const isDojo = leisure === 'dojo' || amenity === 'dojo';
     const onlyMartial = sports.every((s) => MARTIAL.includes(s));
     if (!isDojo && !onlyMartial && !RE_DOJO_NAME.test(name)) return 'polideportivo multideporte';
+  }
+
+  // Dojos sin disciplina japonesa (leisure/amenity=dojo con sport=taekwondo, o BJJ): fuera.
+  const isDojoTag = get(tags, 'leisure') === 'dojo' || get(tags, 'amenity') === 'dojo';
+  if (isDojoTag && martial.length === 0) {
+    if (RE_BJJ.test(name)) return 'jiu-jitsu brasileño';
+    if (sports.length > 0) return `dojo de ${sports[0]} (no japonés)`;
   }
 
   const isKaraokeBox = get(tags, 'amenity') === 'karaoke_box' || get(tags, 'leisure') === 'karaoke_box';
