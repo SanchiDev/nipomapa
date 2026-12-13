@@ -10,6 +10,7 @@ import {
   type GeoJSONSource,
   type IControl,
   type LngLatBoundsLike,
+  type LngLatLike,
   type MapGeoJSONFeature,
   type MapMouseEvent,
   type ExpressionSpecification,
@@ -146,6 +147,9 @@ const BOX_EPS = 1e-6;
 const JAPAN_BOX: CenterBox = { west: 129, south: 30, east: 146, north: 46 };
 /** Duración del rebote elástico (ms). */
 const BOUNCE_MS = 450;
+/** Vuelo de cámara al elegir un resultado del buscador: duración fija y curva suave. */
+const SEARCH_FLY_MS = 750;
+const SEARCH_FLY_CURVE = 1.15;
 /** Zoom a partir del cual ya no se agrupa: a nivel de barrio se ven los locales sueltos. */
 const CLUSTER_MAX_ZOOM = 14;
 /** Salto mínimo al pulsar un clúster y zoom máximo al que lleva ese salto. */
@@ -866,6 +870,17 @@ export async function createMap({ container, categories, onSelect, initialFilter
     map.getSource<GeoJSONSource>('nearby')?.setData({ type: 'FeatureCollection', features } as PlacesCollection);
   }
 
+  /**
+   * Vuelo único de cámara al elegir un resultado del buscador (municipios, provincias y
+   * locales): siempre SEARCH_FLY_MS con la misma curva, sin depender de la distancia.
+   * map.stop() corta el vuelo anterior si se eligen dos seguidos; si cortaba la vuelta a
+   * España, su moveend (con nmReturn) suelta isReturning y el destino ya está dentro.
+   */
+  function searchFly(camera: { center: LngLatLike; zoom: number; offset?: [number, number] }): void {
+    map.stop();
+    map.flyTo({ ...camera, duration: SEARCH_FLY_MS, curve: SEARCH_FLY_CURVE, essential: true });
+  }
+
   /** Encuadra los puntos con suavidad dejando libre el hueco de los paneles. */
   function frame(points: [number, number][], avoid: (HTMLElement | null)[]): void {
     if (points.length === 0) return;
@@ -924,17 +939,24 @@ export async function createMap({ container, categories, onSelect, initialFilter
       // Margen superior para no quedar bajo el buscador y las categorías.
       const padding = { top: mobile ? 120 : 130, bottom: mobile ? 80 : 60, left: mobile ? 40 : 60, right: mobile ? 70 : 90 };
       const [[w, s], [e, n]] = area.bbox;
-      // Un solo sitio (o todos en el mismo punto): al centro, sin acercar de más.
+      // Un solo sitio (o todos en el mismo punto): al centro, sin acercar de más. Si no, el
+      // zoom que encuadra su bbox (como hacía fitBounds), con el mismo vuelo que los locales.
       if (e - w < 1e-4 && n - s < 1e-4) {
-        map.flyTo({ center: area.center, zoom: Math.max(map.getZoom(), 14), padding, speed: 1.4, maxDuration: 2500 });
+        const offset: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
+        searchFly({ center: area.center, offset, zoom: Math.max(map.getZoom(), 14) });
       } else {
-        map.fitBounds(area.bbox as LngLatBoundsLike, { padding, maxZoom: 14, speed: 1.4, maxDuration: 2500 });
+        const camera = map.cameraForBounds(area.bbox as LngLatBoundsLike, { padding, maxZoom: 14 });
+        if (camera?.center && camera.zoom !== undefined) searchFly({ center: camera.center, zoom: camera.zoom });
       }
       return area;
     },
     /** Vuelve al encuadre inicial de la Península (logo de la barra superior). */
     resetView(): void {
       map.fitBounds(PENINSULA_BOUNDS, { padding: 24, duration: 900 });
+    },
+    /** Vuela a un local elegido en el buscador (mismo vuelo que las zonas). */
+    focusResult(lngLat: [number, number]): void {
+      searchFly({ center: lngLat, zoom: Math.max(map.getZoom(), 15) });
     },
     /** Vuela a un lugar (sólo tras elegirlo el usuario). */
     focus(lngLat: [number, number]): void {

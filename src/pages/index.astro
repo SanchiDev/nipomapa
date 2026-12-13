@@ -645,7 +645,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         const { r } = opt;
         setOpen(false);
         input!.blur();
-        map.focus(r.lngLat);
+        map.focusResult(r.lngLat);
         showQuick(r.props.s, r.props.m, r.lngLat);
       }
 
