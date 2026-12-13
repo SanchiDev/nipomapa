@@ -39,6 +39,17 @@ export const CONTEXT_MESSAGES = {
 export type CartoContext = keyof typeof CONTEXT_MESSAGES;
 
 /**
+ * Búsqueda (3+ letras) sin ningún municipio ni sitio: invitación a sugerirlo. Sale una
+ * al azar (sin repetir la anterior) en lugar de CONTEXT_MESSAGES['search:empty'].
+ */
+export const SEARCH_EMPTY_MESSAGES: CartoTip[] = [
+  { pose: 'thinking', text: 'Mmm… mi radar aún no detecta nada por ahí. ¿Conoces algún rincón japonés en esa zona? ¡Sugiérelo arriba!' },
+  { pose: 'thinking', text: '¡Territorio por explorar! Si sabes de algún restaurante, tienda o dojo ahí, cuéntamelo en «Sugerir sitio».' },
+  { pose: 'thinking', text: 'Aquí mi mapa sigue en blanco, como papel washi recién hecho. ¿Me ayudas a pintarlo con un sitio?' },
+  { pose: 'thinking', text: 'No encuentro nada con ese nombre. Prueba sin tildes raras… o, si existe, ¡sugiérelo y lo añadimos!' },
+];
+
+/**
  * Consejo propio de cada subcategoría (o de la rama, si no tiene). Al abrir un sitio
  * entra en la baraja junto a PLACE_REACTIONS; «¡Sorpréndeme!» lo usa como coletilla.
  */

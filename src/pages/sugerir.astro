@@ -22,6 +22,14 @@ const categoryGroups = tree.roots.map((root) => ({
   children: tree.all.filter((c) => c.parent_id === root.id),
 }));
 const status = Astro.url.searchParams.get('estado');
+// ?q= viene del buscador del mapa sin resultados: se prerrellena el nombre si parece un
+// local («ramen kagura», «dojo…») y, si no, la ciudad o dirección (lo más habitual).
+const query = (Astro.url.searchParams.get('q') ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+const VENUE_WORDS = /\b(ramen|sushi|izakaya|restaurante?|bar|cafe|cafeteria|tienda|shop|store|manga|anime|dojo|karate|judo|aikido|kendo|karaoke|matcha|te|asociacion|academia|club|centro|escuela|jardin|libreria|japones|japonesa|japon|japan|udon|gyoza|onigiri|mochi)\b/;
+const plain = query.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const looksLikeVenue = query !== '' && (VENUE_WORDS.test(plain) || /\d/.test(plain));
+const prefillName = !place && looksLikeVenue ? query : '';
+const prefillAddress = !place && !looksLikeVenue ? query : '';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 <BaseLayout
@@ -50,7 +58,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           <input type="hidden" name="kind" value="new_place" />
           <label class="block text-sm">
             <span class="font-medium">Nombre del sitio *</span>
-            <input required name="name" maxlength="160" class="field" />
+            <input required name="name" maxlength="160" class="field" value={prefillName} />
           </label>
           <label class="block text-sm">
             <span class="font-medium">Categoría *</span>
@@ -67,7 +75,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           </label>
           <label class="block text-sm">
             <span class="font-medium">Dirección o ciudad *</span>
-            <input required name="address" maxlength="200" class="field" />
+            <input required name="address" maxlength="200" class="field" value={prefillAddress} />
           </label>
           <label class="block text-sm">
             <span class="font-medium">Web o red social</span>

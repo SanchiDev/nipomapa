@@ -61,6 +61,14 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
             <p id="search-status" class="border-b border-sumi/10 px-4 py-2 text-xs tracking-wide text-nezumi" aria-live="polite"></p>
             <ul id="search-results" role="listbox" aria-label="Resultados de búsqueda"
               class="max-h-[min(60dvh,22rem)] overflow-y-auto overscroll-contain py-1"></ul>
+            {/* Sin ningún municipio ni sitio (3+ letras): invitación a sugerirlo. */}
+            <div id="search-suggest" hidden class="px-4 py-3 text-sm">
+              <p class="text-sumi/80">Todavía no tenemos rincones registrados para «<span id="search-suggest-q"></span>».</p>
+              <a id="search-suggest-link" href="/sugerir"
+                class="mt-2 inline-flex items-center gap-1 rounded-full border border-shu/40 px-3 py-1.5 font-medium text-shu transition-colors hover:bg-shu/10 focus-visible:outline-2">
+                <span aria-hidden="true">+</span> Sugerir un sitio aquí <span aria-hidden="true">→</span>
+              </a>
+            </div>
           </div>
         </form>
         {/* Enlace a sugerencias: «+ Sugerir» en móvil, «+ Sugerir sitio» en escritorio; siempre junto a la cápsula, lejos de los controles del mapa. */}
@@ -448,7 +456,11 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     const list = document.getElementById('search-results');
     const catBySlug = new Map(config.categories.map((c) => [c.slug, c]));
 
-    if (form && input && clear && panel && status && list) {
+    const suggestBox = document.getElementById('search-suggest');
+    const suggestQuery = document.getElementById('search-suggest-q');
+    const suggestLink = document.getElementById('search-suggest-link') as HTMLAnchorElement | null;
+
+    if (form && input && clear && panel && status && list && suggestBox && suggestQuery && suggestLink) {
       /** Opciones del desplegable: primero municipios/provincias, luego sitios. */
       type Option = { kind: 'area'; area: SearchArea } | { kind: 'place'; r: SearchResult };
       let results: Option[] = [];
@@ -482,8 +494,14 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           cartoRecover(); // buscador limpio (X, Escape o categoría): fuera el aviso de «sin resultados»
           return setOpen(false);
         }
-        if (total === 0 && areas.length === 0) cartoSay('search:empty');
-        else cartoRecover();
+        // Nada de nada con 3+ letras: invitación a sugerirlo y Carto-chan pensativa.
+        const nothing = total === 0 && areas.length === 0 && query.trim().length >= 3;
+        suggestBox!.hidden = !nothing;
+        if (nothing) {
+          suggestQuery!.textContent = query.trim();
+          suggestLink!.href = `/sugerir?q=${encodeURIComponent(query.trim())}`;
+          cartoSay('search:empty');
+        } else cartoRecover();
         const area = total > 0 ? map.areaFor(query) : null;
         status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · ${found.length} más cercanos` : ''}`;
         // Con una ciudad o provincia, Enter encuadra todos sus sitios.

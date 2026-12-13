@@ -189,7 +189,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     type CartoTip,
   } from '../lib/carto-chan';
   import { DEFAULT_ICON, PIN_ICONS } from '../scripts/map-pins';
-  import { CURIOSITY_MESSAGES, TIP_MESSAGES, WELCOME_MESSAGES } from '../data/cartoChanMessages';
+  import { CURIOSITY_MESSAGES, SEARCH_EMPTY_MESSAGES, TIP_MESSAGES, WELCOME_MESSAGES } from '../data/cartoChanMessages';
 
   /**
    * Cerrada con la ×: sólo hasta recargar la página (no se guarda en ningún almacenamiento).
@@ -471,7 +471,17 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   }
 
   /** Consejos de contexto: una sola vez por visita (salvo los de «sin resultados»). */
+  let lastSearchEmpty: CartoTip | undefined;
   function say(context: CartoContext): void {
+    if (context === 'search:empty') {
+      // Sigue escribiendo sin resultados: mantiene la frase. Sin quitarle la ficha
+      // abierta ni la lista de cercanos a quien las usa (la × ya la calla en show()).
+      if (showingEmpty() || openSlug || nearbyItems.length > 0) return;
+      const options = SEARCH_EMPTY_MESSAGES.filter((t) => t !== lastSearchEmpty);
+      lastSearchEmpty = options[Math.floor(Math.random() * options.length)] ?? SEARCH_EMPTY_MESSAGES[0];
+      if (lastSearchEmpty) show(lastSearchEmpty);
+      return;
+    }
     const tip = CONTEXT_MESSAGES[context];
     if (EMPTY_CONTEXTS.has(context)) {
       // Ya lo está diciendo (p. ej. sigue escribiendo sin resultados): no repetir.
@@ -485,7 +495,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
 
   /** ¿El bocadillo muestra ahora un aviso de «sin resultados»? */
   const showingEmpty = (): boolean =>
-    !!bubble && !bubble.hidden && [...EMPTY_CONTEXTS].some((c) => CONTEXT_MESSAGES[c] === current);
+    !!bubble &&
+    !bubble.hidden &&
+    !!current &&
+    ([...EMPTY_CONTEXTS].some((c) => CONTEXT_MESSAGES[c] === current) || SEARCH_EMPTY_MESSAGES.includes(current));
 
   function start(): void {
     if (!root) return;
