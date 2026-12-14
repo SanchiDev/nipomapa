@@ -26,6 +26,12 @@ export interface Referencia {
   match: string;
   /** Calle esperada: si OSM tiene addr:street y no coincide, el candidato se descarta. */
   street?: string;
+  /**
+   * Coordenadas propias, SOLO si el sitio no está en OSM: tomadas in situ o sobre la ortofoto
+   * del PNOA/OSM (nunca de Google). Con ellas no se consulta OSM. Mejor aún: mapear el sitio
+   * en OpenStreetMap y fijar `osm`.
+   */
+  coords?: { lat: number; lon: number; fuente: string };
   /** Elemento OSM concreto, si la búsqueda es ambigua. */
   osm?: `${'node' | 'way' | 'relation'}/${number}`;
   address_street?: string;
@@ -214,6 +220,7 @@ export const REFERENCIAS: Referencia[] = [
     fuente: 'https://en.andalucia.org/listing/parque-bot%c3%a1nico-el-majuelo/15697101/',
   },
   {
+    // 14/12: no está en OSM (ni como jardín ni con nombre). Pendiente de mapearlo o de `coords`.
     key: 'jardin-oriental-aviles',
     name: 'Jardín Oriental de Avilés',
     category: 'jardines-japoneses',
@@ -326,6 +333,7 @@ export const REFERENCIAS: Referencia[] = [
     fuente: 'https://www.turismocastillayleon.com/es/patrimonio-cultura/museo-oriental',
   },
   {
+    // 14/12: no está en OSM y ninguna fuente da su dirección. Pendiente de mapearlo o de `coords`.
     key: 'museo-japones-puebla-de-la-sierra',
     name: 'Museo Japonés de Puebla de la Sierra',
     category: 'centros-culturales',

@@ -9,7 +9,8 @@
  *   busca por `buscar` (o nombre + ciudad), se filtra por `match` y municipio, y si no hay nada,
  *   por dirección. --overpass prueba antes Overpass (más lento; a veces da timeout).
  * - --solo-nuevos: salta las referencias que ya están en Supabase (place_sources 'referencia/<key>').
- * - Las coordenadas salen de OpenStreetMap: nunca se escriben a mano.
+ * - Las coordenadas salen de OpenStreetMap. Solo si el sitio no está en OSM se admiten
+ *   coordenadas propias (`coords`, edición propia), siempre con su `fuente`; nunca de Google.
  * - Idempotente. Clave: place_sources (manual, 'referencia/<key>'). Si el sitio ya existe
  *   (importado de OSM o dado de alta a mano a < 60 m con el mismo nombre), se completa
  *   ese lugar en vez de crear otro.
@@ -163,15 +164,15 @@ async function locate(ref: Referencia): Promise<OsmElement | null> {
   return best.el;
 }
 
-async function placeFor(db: SupabaseClient, ref: Referencia, el: OsmElement, lon: number, lat: number): Promise<string | null> {
+async function placeFor(db: SupabaseClient, ref: Referencia, el: OsmElement | null, lon: number, lat: number): Promise<string | null> {
   const bySource = async (source: string, externalId: string) =>
     (await db.from('place_sources').select('place_id').eq('source', source).eq('external_id', externalId).maybeSingle<{ place_id: string }>()).data
       ?.place_id ?? null;
   return (
     (await bySource('manual', `referencia/${ref.key}`)) ??
-    (await bySource('osm', `${el.type}/${el.id}`)) ??
+    (el ? await bySource('osm', `${el.type}/${el.id}`) : null) ??
     (await findDuplicate(db, ref.name, lon, lat)) ??
-    (el.tags?.['name'] ? await findDuplicate(db, el.tags['name'], lon, lat) : null)
+    (el?.tags?.['name'] ? await findDuplicate(db, el.tags['name'], lon, lat) : null)
   );
 }
 
@@ -201,17 +202,19 @@ async function main(): Promise<void> {
     const categoryId = catId.get(ref.category);
     if (categoryId === undefined) throw new Error(`No existe la categoría ${ref.category}: ejecuta antes las migraciones.`);
 
-    const el = await locate(ref);
-    if (USE_OVERPASS) await sleep(1500); // cortesía con Overpass (Nominatim ya espera en cada petición)
-    const lat = el?.lat ?? el?.center?.lat;
-    const lon = el?.lon ?? el?.center?.lon;
-    if (!el || lat === undefined || lon === undefined) {
+    // Coordenadas propias (sitio que no está en OSM): no se busca nada.
+    const el = ref.coords ? null : await locate(ref);
+    if (USE_OVERPASS && !ref.coords) await sleep(1500); // cortesía con Overpass (Nominatim ya espera en cada petición)
+    const lat = ref.coords?.lat ?? el?.lat ?? el?.center?.lat;
+    const lon = ref.coords?.lon ?? el?.lon ?? el?.center?.lon;
+    if (lat === undefined || lon === undefined) {
       stats.skipped++;
       continue;
     }
-    const osmId = `${el.type}/${el.id}`;
+    const osmId = el ? `${el.type}/${el.id}` : null;
     const existingId = await placeFor(db, ref, el, lon, lat);
-    console.log(`${existingId ? '↻' : '+'} ${ref.key} ← ${osmId} (${lat.toFixed(5)}, ${lon.toFixed(5)}) ${el.tags?.['name'] ?? ''}`);
+    const origin = osmId ?? `coordenadas propias (${ref.coords?.fuente})`;
+    console.log(`${existingId ? '↻' : '+'} ${ref.key} ← ${origin} (${lat.toFixed(5)}, ${lon.toFixed(5)}) ${el?.tags?.['name'] ?? ''}`);
     if (DRY_RUN) continue;
 
     const fields: Record<string, unknown> = {
@@ -266,10 +269,10 @@ async function main(): Promise<void> {
         source: 'manual',
         external_id: `referencia/${ref.key}`,
         license: 'propia',
-        attribution: `NipoMapa · coordenadas ${ATTRIBUTION}`,
-        source_url: ref.website ?? `https://www.openstreetmap.org/${osmId}`,
+        attribution: osmId ? `NipoMapa · coordenadas ${ATTRIBUTION}` : 'NipoMapa',
+        source_url: ref.website ?? (osmId ? `https://www.openstreetmap.org/${osmId}` : null),
         fields: Object.keys(fields),
-        raw: { osm: osmId, fuente: ref.fuente, ...(el.tags ?? {}) },
+        raw: { osm: osmId, coords: ref.coords ?? null, fuente: ref.fuente, ...(el?.tags ?? {}) },
         last_seen_at: new Date().toISOString(),
       },
       { onConflict: 'source,external_id' },
