@@ -16,6 +16,8 @@
  *   cualquier estado. Si existe, sólo se le enlaza la fuente OSM, sin tocar sus datos.
  * - Lugares ya importados: sin --solo-nuevos se actualizan los campos que no estén en
  *   locked_fields; con --solo-nuevos sólo se refresca su place_sources (last_seen_at).
+ *   En ambos modos, si OSM ya los marca como cerrados (closureReason) pasan a
+ *   operational_status = 'permanently_closed', salvo que ese campo esté bloqueado.
  * - Qué se admite y en qué subcategoría: scripts/lib/osm-rules.ts.
  * - Cada lugar guarda su procedencia en place_sources (licencia ODbL + etiquetas brutas).
  * - --json=<ruta> guarda el informe completo (nuevos, enlaces, descartes).
@@ -28,7 +30,7 @@ import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ATTRIBUTION, COURTESY_PAUSE_MS, fetchOverpass, fieldsFrom, slugify, type OsmElement } from './lib/osm.ts';
 import { PlaceIndex } from './lib/dedupe.ts';
-import { QUERIES, admit, categoryFor } from './lib/osm-rules.ts';
+import { QUERIES, admit, categoryFor, closureReason } from './lib/osm-rules.ts';
 import { lngLat } from '../src/lib/geo.ts';
 
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -118,6 +120,8 @@ interface Report {
   rejected_examples: { osm: string; name: string; reason: string }[];
   /** Ya importados antes que con las reglas actuales no entrarían (para revisarlos a mano). */
   imported_now_rejected: { osm: string; name: string; reason: string; place_id: string }[];
+  /** Ya importados que OSM marca como cerrados y se han pasado a permanently_closed. */
+  closed_now: { osm: string; name: string; place_id: string }[];
   items: Item[];
   errors: string[];
 }
@@ -179,6 +183,7 @@ function emptyReport(withDb: boolean, elements: number): Report {
     rejected: {},
     rejected_examples: [],
     imported_now_rejected: [],
+    closed_now: [],
     items: [],
     errors: [],
   };
@@ -217,7 +222,21 @@ async function processElement(el: OsmElement, state: DbState | null, report: Rep
   if (reason) {
     report.rejected[reason] = (report.rejected[reason] ?? 0) + 1;
     if (report.rejected_examples.filter((r) => r.reason === reason).length < 15) report.rejected_examples.push({ osm: externalId, name, reason });
-    if (existing) report.imported_now_rejected.push({ osm: externalId, name, reason, place_id: existing.place_id });
+    if (existing) {
+      report.imported_now_rejected.push({ osm: externalId, name, reason, place_id: existing.place_id });
+      // Ya importado y OSM dice que ha cerrado: se marca cerrado (sale del mapa y del
+      // sitemap) salvo que operational_status esté bloqueado a mano. También con --solo-nuevos.
+      if (!DRY_RUN && state && closureReason(tags) && !existing.locked.includes('operational_status')) {
+        const { data, error } = await state.db
+          .from('places')
+          .update({ operational_status: 'permanently_closed' })
+          .eq('id', existing.place_id)
+          .neq('operational_status', 'permanently_closed')
+          .select('id');
+        if (error) throw new Error(`cerrar ${externalId}: ${error.message}`);
+        if (data?.length) report.closed_now.push({ osm: externalId, name, place_id: existing.place_id });
+      }
+    }
     return;
   }
   if (lat === undefined || lon === undefined || !category) return; // (ya filtrado arriba; para el tipado)
@@ -256,7 +275,6 @@ async function processElement(el: OsmElement, state: DbState | null, report: Rep
     // Ya estaba (alta manual, otra fuente u otro elemento OSM): sólo se registra la procedencia.
     await upsertSource(db, dup.id, externalId, Object.keys(fields), tags);
   } else {
-    const closed = tags['disused:amenity'] || tags['disused:shop'] ? 'permanently_closed' : 'open';
     const base = slugify(name) || 'sitio';
     const { data: inserted, error } = await db
       .from('places')
@@ -265,7 +283,7 @@ async function processElement(el: OsmElement, state: DbState | null, report: Rep
         slug: `${base}-${el.type[0]}${el.id}`,
         primary_category_id: categoryId,
         status: 'pending', // nunca se publica solo: se revisa en /admin/pendientes
-        operational_status: closed,
+        operational_status: 'open', // los cerrados ya los descarta admit()
         is_verified: false,
       })
       .select('id')
@@ -299,8 +317,12 @@ function printReport(r: Report): void {
   console.log('\nDescartes por motivo:');
   for (const [k, v] of Object.entries(r.rejected).sort((a, b) => b[1] - a[1])) console.log(`  ${k.padEnd(40)} ${v}`);
   if (r.imported_now_rejected.length) {
-    console.log(`\nYa importados que hoy no pasarían el filtro (${r.imported_now_rejected.length}, no se tocan; revísalos a mano):`);
+    console.log(`\nYa importados que hoy no pasarían el filtro (${r.imported_now_rejected.length}; salvo los cerrados, no se tocan: revísalos a mano):`);
     for (const x of r.imported_now_rejected.slice(0, 40)) console.log(`  ${x.osm}  ${x.name}  (${x.reason})`);
+  }
+  if (r.closed_now.length) {
+    console.log(`\nMarcados como cerrados definitivamente (${r.closed_now.length}; ya no salen en el mapa):`);
+    for (const x of r.closed_now.slice(0, 40)) console.log(`  ${x.osm}  ${x.name}`);
   }
   const links = r.items.filter((i) => i.action === 'enlazar');
   if (links.length) {

@@ -54,3 +54,20 @@ test('karaoke y diplomáticos', () => {
   assert.equal(admit({ amenity: 'karaoke_box', name: 'Karaoke Paco' }), 'karaoke sin temática japonesa');
   assert.equal(categoryFor({ diplomatic: 'consulate', country: 'JP', name: 'Consulado del Japón' }), 'embajada-consulados');
 });
+
+test('admit: fuera lo que OSM marca como cerrado', () => {
+  const r = { amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Kyoto' };
+  assert.equal(admit(r), null);
+  assert.match(admit({ ...r, 'disused:amenity': 'restaurant' }) ?? '', /disused:/);
+  assert.match(admit({ ...r, 'abandoned:shop': 'anime' }) ?? '', /abandoned:/);
+  assert.match(admit({ ...r, 'was:name': 'Otro' }) ?? '', /was:/);
+  assert.match(admit({ ...r, 'demolished:building': 'yes' }) ?? '', /demolished:/);
+  assert.match(admit({ ...r, disused: 'yes' }) ?? '', /disused=yes/);
+  assert.equal(admit({ ...r, disused: 'no' }), null);
+  assert.match(admit({ ...r, end_date: '2023-05' }) ?? '', /end_date/);
+  assert.match(admit({ ...r, opening_hours: 'off' }) ?? '', /opening_hours=off/);
+  assert.match(admit({ ...r, opening_hours: ' Closed ' }) ?? '', /opening_hours=closed/);
+  assert.equal(admit({ ...r, opening_hours: 'Mo-Su 12:00-16:00; Tu off' }), null);
+  // El cierre manda aunque no tenga nombre.
+  assert.match(admit({ amenity: 'restaurant', 'disused:amenity': 'restaurant' }) ?? '', /cerrado/);
+});

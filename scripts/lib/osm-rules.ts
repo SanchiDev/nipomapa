@@ -146,6 +146,34 @@ const RE_BAZAR = /bazar|todo a \d|multiprecio|\bchin[oa]s?\b|\boutlet\b/i;
 const NOT_A_DOJO_LEISURE = new Set(['pitch', 'stadium', 'track', 'playground', 'swimming_pool', 'fitness_station', 'park']);
 const NOT_A_DOJO_AMENITY = new Set(['school', 'college', 'university', 'kindergarten', 'townhall']);
 
+/** Prefijos de ciclo de vida OSM: el elemento describe algo que ya no funciona como tal. */
+const CLOSED_PREFIXES = ['disused:', 'abandoned:', 'was:', 'demolished:', 'removed:', 'razed:', 'destroyed:'];
+/** Etiquetas sueltas de cierre (disused=yes, abandoned=yes…). */
+const CLOSED_FLAGS = ['disused', 'abandoned', 'demolished', 'removed', 'razed', 'destroyed'];
+
+/**
+ * Motivo de descarte si OSM indica que el sitio ha cerrado o ya no existe; null si no.
+ *  - Cualquier clave con prefijo disused:, abandoned:, was:, demolished: (y removed:,
+ *    razed:, destroyed:), o esas mismas como etiqueta suelta (disused=yes).
+ *  - end_date con cualquier valor: en OSM marca el fin de la existencia del elemento.
+ *  - opening_hours = off / closed.
+ * Va antes que cualquier otra regla de admit(): un local cerrado nunca entra.
+ */
+export function closureReason(tags: Tags): string | null {
+  for (const key of Object.keys(tags)) {
+    const prefix = CLOSED_PREFIXES.find((p) => key.toLowerCase().startsWith(p));
+    if (prefix) return `cerrado en OSM (${prefix}*)`;
+  }
+  for (const flag of CLOSED_FLAGS) {
+    const v = get(tags, flag).toLowerCase();
+    if (v !== '' && v !== 'no') return `cerrado en OSM (${flag}=${v})`;
+  }
+  if (get(tags, 'end_date').trim() !== '') return 'cerrado en OSM (end_date)';
+  const hours = get(tags, 'opening_hours').trim().toLowerCase();
+  if (hours === 'off' || hours === 'closed') return `cerrado en OSM (opening_hours=${hours})`;
+  return null;
+}
+
 /** Tiene alguna etiqueta (además de sport) que ya lo hace japonés por sí misma. */
 function hasJapaneseSignal(tags: Tags): boolean {
   return /japanese/i.test(get(tags, 'cuisine')) || get(tags, 'garden:type') === 'japanese' || get(tags, 'garden:style') === 'japanese' || get(tags, 'shop') === 'anime';
@@ -154,6 +182,7 @@ function hasJapaneseSignal(tags: Tags): boolean {
 /**
  * Filtro de admisión: null si el elemento entra, o el motivo del descarte.
  * No es espejo de nada en SQL: sólo decide qué se importa, no la subcategoría.
+ * Lo primero: fuera todo lo que OSM marca como cerrado (closureReason()).
  *
  * Criterio para artes marciales (sport=judo|karate|aikido|kendo…): un dojo o un club
  * de la disciplina, no cualquier instalación donde se practique.
@@ -170,6 +199,8 @@ function hasJapaneseSignal(tags: Tags): boolean {
  * revisa en /admin/pendientes antes de publicarse.
  */
 export function admit(tags: Tags): string | null {
+  const closed = closureReason(tags);
+  if (closed) return closed;
   if (!tags['name']) return 'sin nombre';
   const name = get(tags, 'name');
   const sports = values(get(tags, 'sport'));
