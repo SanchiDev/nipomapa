@@ -134,6 +134,14 @@ const RE_KARAOKE_JP = re(KARAOKE_JP);
 const RE_DOJO_NAME = re(`dojo|d[oō]j[oō]|budo|bushido|${MARTIAL_RE}|ju-?jitsu|jiu-?jitsu|shotokan|goju|wado|kyokushin|shito|\\b(?:ryu|kai|kan)\\b|${JP_NAME}`);
 /** Jiu-jitsu brasileño: no es una disciplina japonesa. */
 const RE_BJJ = /brazil|brasil|bjj|gracie/i;
+/**
+ * Disciplinas o referencias chinas y coreanas en el nombre: en OSM esos centros llevan a
+ * menudo etiquetas genéricas (sport=martial_arts, amenity=dojo) y se colaban como dojos
+ * («Escuela de Artes Marciales Chinas Hera», «Wu Tao»). Con límites de palabra: «china»
+ * dentro de otra palabra (machina, Chinchón) no cuenta.
+ */
+export const RE_NON_JP_MARTIAL =
+  /(?<![\p{L}\p{N}])(?:chin[oa]s?|kung[ -]?fu|wu[ -]?shu|tai[ -]?chi|wing[ -]?chun|shaolin|wu[ -]?tao|tae[ -]?kwon[ -]?do|hapkido|corean[oa]s?|corea|korea|korean)(?![\p{L}\p{N}])/iu;
 /** Bazares y «todo a 100»: llevan «Japón» en el nombre sin vender nada japonés. */
 const RE_BAZAR = /bazar|todo a \d|multiprecio|\bchin[oa]s?\b|\boutlet\b/i;
 /** Instalaciones donde sport=judo describe una pista o un uso, no un dojo. */
@@ -199,6 +207,11 @@ export function admit(tags: Tags): string | null {
   const name = get(tags, 'name');
   const sports = values(get(tags, 'sport'));
   const martial = sports.filter((s) => MARTIAL.includes(s));
+
+  // Artes marciales y dojos: fuera las escuelas chinas o coreanas aunque OSM las etiquete
+  // como dojo o con un deporte japonés. Sólo en esta subcategoría: un restaurante «China
+  // Town» o un museo con «Corea» en el nombre no pasan por aquí.
+  if (categoryFor(tags) === 'artes-marciales' && RE_NON_JP_MARTIAL.test(name)) return 'arte marcial china o coreana';
 
   if (martial.length > 0 && !hasJapaneseSignal(tags)) {
     const leisure = get(tags, 'leisure');

@@ -83,3 +83,26 @@ test('consultas: siempre en dos pasos, sin regex sobre el índice', () => {
     }
   }
 });
+
+test('artes marciales: fuera escuelas chinas y coreanas', () => {
+  const fuera = 'arte marcial china o coreana';
+  assert.equal(admit({ sport: 'martial_arts', amenity: 'dojo', name: 'Escuela de Artes Marciales Chinas Hera' }), fuera);
+  assert.equal(admit({ amenity: 'dojo', name: 'Wu Tao' }), fuera);
+  assert.equal(admit({ leisure: 'dojo', name: 'Kung-Fu Shaolin Madrid' }), fuera);
+  assert.equal(admit({ leisure: 'dojo', name: 'Kung Fu Center' }), fuera);
+  assert.equal(admit({ sport: 'karate', leisure: 'dojo', name: 'Centro Tai Chi y Karate' }), fuera);
+  assert.equal(admit({ sport: 'karate', name: 'Taichi Chuan Valencia' }), fuera);
+  assert.equal(admit({ leisure: 'dojo', name: 'Escuela Wing Chun' }), fuera);
+  assert.equal(admit({ leisure: 'dojo', name: 'Wushu Club' }), fuera);
+  assert.equal(admit({ leisure: 'sports_centre', sport: 'judo', name: 'Taekwondo y Judo Sur' }), fuera);
+  assert.equal(admit({ amenity: 'dojo', name: 'Hapkido Coreano' }), fuera);
+  assert.equal(admit({ amenity: 'dojo', name: 'Artes marciales Corea' }), fuera);
+  assert.equal(admit({ sport: 'karate', leisure: 'dojo', name: 'Chino Karate Dojo' }), fuera);
+  // Límites de palabra: «china» dentro de otra palabra no cuenta.
+  assert.equal(admit({ sport: 'judo', leisure: 'dojo', name: 'Dojo Chinchón' }), null);
+  assert.equal(admit({ sport: 'karate', leisure: 'dojo', name: 'Club Karate Machina' }), null);
+  assert.equal(admit({ sport: 'aikido', leisure: 'dojo', name: 'Aikido Taichikan' }), null);
+  // Fuera de artes marciales la regla no se aplica.
+  assert.equal(admit({ tourism: 'museum', name: 'Museo de Arte de China y Japón' }), null);
+  assert.equal(admit({ amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Chinatown' }), null);
+});
