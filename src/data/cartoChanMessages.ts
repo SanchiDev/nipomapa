@@ -83,9 +83,9 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
 };
 
 /**
- * Comentario al elegir una categoría en las píldoras de filtros: una al azar de su
- * rama (o de la subcategoría, si tiene lista propia), sin repetir la última dicha.
- * No sale al deseleccionar ni al volver a «Todos».
+ * Comentario al elegir una categoría en las píldoras de filtros: una al azar, sin
+ * repetir la última dicha. Con una subcategoría activa sale la de la subcategoría;
+ * con la rama sola (o «Todas») sale la de la rama. No sale al volver a «Todos».
  */
 export const CATEGORY_MESSAGES: Record<string, CartoTip[]> = {
   gastronomia: [
@@ -104,6 +104,77 @@ export const CATEGORY_MESSAGES: Record<string, CartoTip[]> = {
     { pose: 'happy', text: 'Cultura y tradición: dojos, centros culturales y mucho que aprender.' },
     { pose: 'thinking', text: '¿Te apetece una clase de japonés, caligrafía o ikebana? Busca tu centro más cercano.' },
     { pose: 'pointing', text: 'Muchos de estos sitios organizan talleres y exposiciones. ¡Mira su agenda!' },
+  ],
+  // Subcategorías: al elegirlas en la segunda fila sustituyen a la frase de la rama.
+  'restaurantes-japoneses': [
+    { pose: 'happy', text: 'Cocina japonesa de toda la vida: tempura, donburi, gyozas… ¿por dónde empezamos?' },
+    { pose: 'thinking', text: 'Si dudas, pide el teishoku del día: arroz, sopa de miso y un poco de todo.' },
+    { pose: 'pointing', text: 'Fíjate en los que tienen barra: ver cocinar al chef es parte del espectáculo.' },
+  ],
+  ramen: [
+    { pose: 'happy', text: '¡Ramen! Caldo humeante y fideos recién hechos. ¿Tonkotsu, shoyu o miso?' },
+    { pose: 'thinking', text: 'Consejo de experta: el huevo marinado (ajitama) nunca sobra.' },
+    { pose: 'pointing', text: 'Sorber los fideos está permitido… ¡y hasta bien visto!' },
+  ],
+  sushi: [
+    { pose: 'happy', text: 'Sushi time: nigiri, maki, sashimi… ¡que no falte el jengibre entre bocado y bocado!' },
+    { pose: 'thinking', text: '¿Te dejas llevar? Pide omakase y que el itamae elija por ti.' },
+    { pose: 'pointing', text: 'Un truco: moja el nigiri en la soja por el lado del pescado, no del arroz.' },
+  ],
+  izakayas: [
+    { pose: 'happy', text: 'Izakayas: platitos para compartir, algo de beber y buena charla. ¡Kanpai!' },
+    { pose: 'pointing', text: 'Prueba el karaage y los yakitori: son el clásico de cualquier izakaya.' },
+    { pose: 'thinking', text: 'Aquí se pide poco a poco, ronda a ronda. Sin prisas.' },
+  ],
+  'cafeterias-matcha': [
+    { pose: 'happy', text: 'Matcha recién batido y un mochi blandito: mi plan de tarde favorito.' },
+    { pose: 'thinking', text: '¿Dorayaki, daifuku o taiyaki? Elegir solo uno es casi imposible.' },
+    { pose: 'pointing', text: 'Si el matcha te parece intenso, prueba el hojicha: tostado y suavecito.' },
+  ],
+  'manga-anime': [
+    { pose: 'happy', text: '¡Tomos nuevos y figuras a la vista! Ya sabes lo que pasa: entras a por uno…' },
+    { pose: 'pointing', text: 'Mira bien las vitrinas: a veces esconden ediciones limitadas.' },
+    { pose: 'thinking', text: '¿Shonen, shojo, seinen? Aquí encontrarás tu próxima obsesión.' },
+  ],
+  'supermercados-asiaticos': [
+    { pose: 'happy', text: 'Miso, kombu, panko, arroz de grano corto… ¡la despensa japonesa al completo!' },
+    { pose: 'thinking', text: 'Pásate por los congelados: gyozas y mochis para una cena exprés.' },
+    { pose: 'pointing', text: 'El pasillo de snacks es peligroso: Pocky, senbei, ramune… ¡te lo advierto!' },
+  ],
+  librerias: [
+    { pose: 'happy', text: 'Librerías: de Murakami a Banana Yoshimoto, pasando por el haiku.' },
+    { pose: 'thinking', text: '¿Aprendiendo japonés? Busca la sección de idiomas y los libros de kanji.' },
+    { pose: 'neutral', text: 'Un buen libro y un té: el plan más tranquilo del mapa.' },
+  ],
+  'ceramica-papeleria': [
+    { pose: 'happy', text: 'Papel washi, cuencos de cerámica, furoshiki… ideas de regalo con mucho encanto.' },
+    { pose: 'pointing', text: 'Las piezas hechas a mano tienen pequeñas imperfecciones: ahí está su belleza.' },
+    { pose: 'thinking', text: '¿Buscas un detalle? Un juego de palillos bonito nunca falla.' },
+  ],
+  karaoke: [
+    { pose: 'happy', text: '¡Micrófono en mano! ¿Abrimos con un opening de anime o con un clásico?' },
+    { pose: 'pointing', text: 'En las salas privadas nadie te juzga… salvo tus amigos.' },
+    { pose: 'thinking', text: 'Calienta la voz con algo tranquilo y deja el opening épico para el final.' },
+  ],
+  'centros-culturales': [
+    { pose: 'happy', text: 'Clases de japonés, caligrafía, ikebana… aquí siempre se aprende algo.' },
+    { pose: 'thinking', text: 'Muchos centros tienen exposiciones gratuitas. Revisa su agenda antes de ir.' },
+    { pose: 'pointing', text: 'Museos, fundaciones y asociaciones: la puerta de entrada a la cultura japonesa.' },
+  ],
+  'jardines-japoneses': [
+    { pose: 'neutral', text: 'Calma zen: agua que corre, piedras quietas y algún koi curioso en el estanque.' },
+    { pose: 'thinking', text: 'En un jardín japonés nada está puesto al azar. Fíjate en cómo te guía el camino.' },
+    { pose: 'happy', text: 'Primavera de cerezos, otoño de arces: cada estación es un jardín distinto.' },
+  ],
+  parques: [
+    { pose: 'neutral', text: 'Un rincón verde para pasear sin prisa y respirar hondo.' },
+    { pose: 'happy', text: '¿Picnic al estilo hanami? Lleva unos onigiri y busca un buen árbol.' },
+    { pose: 'thinking', text: 'Algunos parques esconden un rincón japonés: un puente, un farol de piedra…' },
+  ],
+  'embajada-consulados': [
+    { pose: 'thinking', text: 'Para pasaporte, visados o registro de residentes, pide cita previa en su web.' },
+    { pose: 'neutral', text: 'La representación oficial de Japón en España: trámites y, a veces, actos culturales.' },
+    { pose: 'thinking', text: 'Lleva la documentación preparada: el papeleo va mejor sin sorpresas.' },
   ],
   'artes-marciales': [
     { pose: 'pointing', text: 'Judo, kárate, aikido, kendo… ¿cuál es tu camino?' },

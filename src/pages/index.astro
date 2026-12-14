@@ -451,8 +451,8 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     // Volver a pulsar la subcategoría activa la deselecciona: vuelve a toda la rama («Todas»).
     const sub = button.dataset['sub'] || null;
     const next = sub && button.getAttribute('aria-pressed') === 'true' ? root : (sub ?? root);
-    // Sólo las subcategorías con frases propias (p. ej. artes marciales).
-    if (next && next !== root) cartoCategory(next);
+    // Frase de la subcategoría elegida; con «Todas» (o al deseleccionarla), la de la rama.
+    if (next) cartoCategory(next);
     select(next);
   });
 
