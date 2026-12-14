@@ -87,6 +87,16 @@ export const PLACE_MESSAGES: Record<string, CartoTip> = {
  * repetir la última dicha. Con una subcategoría activa sale la de la subcategoría;
  * con la rama sola (o «Todas») sale la de la rama. No sale al volver a «Todos».
  */
+/**
+ * Slugs antiguos que aún pueden venir de la base (si no se aplicó la migración de las
+ * 5 ramas): se leen con las frases de su nombre actual.
+ */
+export const CATEGORY_ALIASES: Record<string, string> = {
+  oficial: 'instituciones',
+  'artesania-japonesa': 'ceramica-papeleria',
+  organismos: 'centros-culturales',
+};
+
 export const CATEGORY_MESSAGES: Record<string, CartoTip[]> = {
   gastronomia: [
     { pose: 'happy', text: '¡Hora de comer! Ramen, sushi, izakayas… ¿qué te apetece hoy?' },
@@ -173,8 +183,8 @@ export const CATEGORY_MESSAGES: Record<string, CartoTip[]> = {
   ],
   'embajada-consulados': [
     { pose: 'thinking', text: 'Para pasaporte, visados o registro de residentes, pide cita previa en su web.' },
-    { pose: 'neutral', text: 'La representación oficial de Japón en España: trámites y, a veces, actos culturales.' },
-    { pose: 'thinking', text: 'Lleva la documentación preparada: el papeleo va mejor sin sorpresas.' },
+    { pose: 'thinking', text: '¿Viajas a Japón? Para estancias turísticas cortas no suele hacer falta visado, pero confírmalo siempre con el consulado.' },
+    { pose: 'happy', text: 'Además de trámites, a veces organizan actos culturales abiertos. Echa un ojo a sus anuncios.' },
   ],
   'artes-marciales': [
     { pose: 'pointing', text: 'Judo, kárate, aikido, kendo… ¿cuál es tu camino?' },
@@ -187,9 +197,9 @@ export const CATEGORY_MESSAGES: Record<string, CartoTip[]> = {
     { pose: 'thinking', text: 'Cada estación cambia el jardín: en otoño, fíjate en los arces.' },
   ],
   instituciones: [
-    { pose: 'thinking', text: 'Embajada y consulados: para trámites, pide cita previa en su web.' },
-    { pose: 'thinking', text: '¿Pasaporte, visados o registro? Aquí tienes las oficinas oficiales de Japón en España.' },
-    { pose: 'neutral', text: 'También organizan actos culturales de vez en cuando. Echa un ojo a sus anuncios.' },
+    { pose: 'neutral', text: 'Organismos oficiales: aquí está la representación de Japón en España.' },
+    { pose: 'pointing', text: 'Japón y España se tratan desde 1614, cuando la embajada Keichō llegó a Sevilla. ¡Más de cuatro siglos de amistad!' },
+    { pose: 'thinking', text: '¿Trámites, visados o una duda oficial? Empieza por la web de cada institución: suelen tenerlo todo explicado.' },
   ],
 };
 

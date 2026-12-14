@@ -3,6 +3,7 @@
  * aquí sólo se disparan eventos que escucha el componente CartoChan.astro.
  */
 import {
+  CATEGORY_ALIASES,
   CATEGORY_MESSAGES,
   EDGE_MESSAGES,
   JAPAN_BACK,
@@ -22,6 +23,9 @@ import {
 
 export type { CartoContext, CartoPose, CartoTip } from '../data/cartoChanMessages';
 export { CONTEXT_MESSAGES, PLACE_MESSAGES } from '../data/cartoChanMessages';
+
+/** Slug actual de una categoría (los antiguos de la base pasan por CATEGORY_ALIASES). */
+const currentSlug = (slug: string): string => CATEGORY_ALIASES[slug] ?? slug;
 
 /** Consejo de contexto (una vez por visita). */
 export function cartoSay(context: CartoContext): void {
@@ -60,7 +64,7 @@ const lastCategoryTip = new Map<string, CartoTip>();
  * Devuelve false si la categoría no tiene frases.
  */
 export function cartoCategory(slug: string): boolean {
-  const list = CATEGORY_MESSAGES[slug];
+  const list = CATEGORY_MESSAGES[currentSlug(slug)];
   if (!list || list.length === 0) return false;
   const pool = list.filter((t) => t !== lastCategoryTip.get(slug));
   const tip = pool[Math.floor(Math.random() * pool.length)] ?? list[0];
@@ -189,7 +193,9 @@ export function cartoPlaceCategory(slug: string, category: string | null): void 
  */
 const placeDecks = new Map<string, { queue: CartoTip[]; last: CartoTip | undefined }>();
 
-function nextPlaceTip(categorySlug: string, rootSlug: string): CartoTip | undefined {
+function nextPlaceTip(rawCategory: string, rawRoot: string): CartoTip | undefined {
+  const categorySlug = currentSlug(rawCategory);
+  const rootSlug = currentSlug(rawRoot);
   const group = placeReactionGroup(categorySlug, rootSlug);
   const ownTip = PLACE_MESSAGES[categorySlug] ?? PLACE_MESSAGES[rootSlug];
   const pool = [...(group ? PLACE_REACTIONS[group] : []), ...(ownTip ? [ownTip] : [])];
@@ -221,7 +227,7 @@ export function cartoReactToPlace(categorySlug: string, rootSlug: string, name =
 /** Presentación de un sitio elegido con «¡Sorpréndeme!» (pose pointing). */
 export function cartoPresent(name: string, categorySlug: string, rootSlug: string): void {
   const intro = SURPRISE_MESSAGES[Math.floor(Math.random() * SURPRISE_MESSAGES.length)] ?? '¡{nombre}!';
-  const extra = (PLACE_MESSAGES[categorySlug] ?? PLACE_MESSAGES[rootSlug])?.text;
+  const extra = (PLACE_MESSAGES[currentSlug(categorySlug)] ?? PLACE_MESSAGES[currentSlug(rootSlug)])?.text;
   cartoPlaceTip({ pose: 'pointing', text: [intro.replace('{nombre}', name), extra].filter(Boolean).join(' ') });
 }
 
