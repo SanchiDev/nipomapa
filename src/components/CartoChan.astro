@@ -3,7 +3,7 @@
  * Carto-chan: guía contextual no intrusiva.
  * - Se carga en reposo (requestIdleCallback) tras el primer render.
  * - Cuatro poses (WebP recortados al personaje desde los PNG originales en /public/carto-chan/
- *   con `npm run carto:webp`; ?v=3 invalida la caché si se regeneran):
+ *   con `npm run carto:webp`; ?v=4 invalida la caché si se regeneran):
  *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
  * - Modo neko: con una ficha de Manga y anime abierta usa las mismas poses con orejas de
  *   gato (<pose>_neko-<ancho>.webp). Lo decide src/lib/carto-chan.ts (evento carto:neko).
@@ -23,7 +23,7 @@ interface Props {
   initial?: CartoContext | undefined;
 }
 const { surprise = false, initial } = Astro.props;
-const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp?v=3 ${w}w`).join(', ');
+const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web/${pose}-${w}.webp?v=4 ${w}w`).join(', ');
 ---
 <div id="carto-chan" data-initial={initial}
   class="pointer-events-none fixed bottom-[calc(var(--sheet-h,0px)+0.5rem)] left-1.5 z-30 hidden max-w-[calc(100vw-0.75rem)] items-end gap-1 transition-[bottom] duration-300 sm:bottom-4 sm:left-3 sm:max-w-[25rem]"
@@ -37,7 +37,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     aria-expanded="false"
   >
     <span id="carto-spin" class="block size-full">
-    <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=3" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
+    <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=4" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
       alt="Carto-chan" width="128" height="128" decoding="async" draggable="false"
       class="pointer-events-none select-none [-webkit-touch-callout:none] size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
     </span>
@@ -359,7 +359,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   const facePose = (): CartoFace => (resting ? 'resting' : pose);
   /** Pose y modo que muestra ahora la imagen. */
   let shown: { pose: CartoFace; neko: boolean } = { pose, neko };
-  const file = (p: CartoFace, n: boolean, w: number): string => `/carto-chan/web/${p}${n ? '_neko' : ''}-${w}.webp?v=3`;
+  const file = (p: CartoFace, n: boolean, w: number): string => `/carto-chan/web/${p}${n ? '_neko' : ''}-${w}.webp?v=4`;
   const srcsetOf = (p: CartoFace, n: boolean): string => WIDTHS.map((w) => `${file(p, n, w)} ${w}w`).join(', ');
   /** Ancho que elegirá el srcset en esta pantalla (el mismo que se precarga). */
   const pickWidth = (): number => {
