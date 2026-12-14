@@ -4,6 +4,9 @@
  * Nombre, dirección y web salen de la web oficial de cada sitio. Las coordenadas
  * NO se escriben a mano: scripts/import-referencias.ts las toma de OpenStreetMap.
  * Si OSM devuelve varios candidatos, fija el bueno en `osm` (p. ej. 'way/123456').
+ *
+ * Pendiente: «Jardines Japoneses de Azca» (Madrid) queda fuera hasta confirmar en una fuente
+ * fiable que existe y cómo se llama en OSM.
  */
 export interface Referencia {
   /** Identificador estable (no cambiar: es la clave del upsert). */
@@ -91,13 +94,48 @@ export const REFERENCIAS: Referencia[] = [
   },
   {
     key: 'jardin-japones-alcobendas',
-    name: 'Jardín Japonés de Alcobendas',
+    name: 'Jardín Japonés del Parque Jardín de la Vega',
     category: 'jardines-japoneses',
     municipio: '^Alcobendas$',
     ciudad: 'Alcobendas',
     match: 'Jard[ií]n Japon[eé]s',
-    summary_es: 'Jardín de estilo japonés con estanques, puentes y pabellones.',
-    fuente: 'OpenStreetMap',
+    address_street: 'Avenida Olímpica s/n (Parque Jardín de la Vega)',
+    address_postcode: '28108',
+    summary_es:
+      'Jardín de estilo japonés en el Parque Jardín de la Vega, con estanques, puentes de madera, rocas y la Campana de la Paz sobre el agua. Junto a él está el Museo del Bonsái Luis Vallejo.',
+    fuente: 'https://www.infobae.com/espana/viajes/2025/05/21/el-rincon-secreto-de-madrid-un-jardin-japones-con-un-museo-de-bonsais-que-poca-gente-conoce/',
+  },
+  {
+    key: 'museo-bonsai-luis-vallejo',
+    name: 'Museo del Bonsái Luis Vallejo',
+    // Museo: «Centros y cultura» absorbe los museos (migración 20261211150000).
+    category: 'centros-culturales',
+    municipio: '^Alcobendas$',
+    ciudad: 'Alcobendas',
+    match: 'Bons[aá]i',
+    address_street: 'Avenida Olímpica s/n (Parque Jardín de la Vega)',
+    address_postcode: '28108',
+    website: 'https://luisvallejoestudiobonsai.com',
+    summary_es:
+      'Museo de bonsáis abierto en 1995 en el Parque Jardín de la Vega, con más de 300 ejemplares reunidos por el maestro Luis Vallejo y un estanque de carpas koi.',
+    fuente: 'https://en.wikipedia.org/wiki/Luis_Vallejo_Bonsai_Museum',
+  },
+  {
+    key: 'bonsais-real-jardin-botanico-madrid',
+    name: 'Colección de bonsáis del Real Jardín Botánico',
+    category: 'jardines-japoneses',
+    municipio: '^Madrid$',
+    ciudad: 'Madrid',
+    // Si OSM no tiene un elemento propio para la colección, cae en el Real Jardín Botánico.
+    // Ojo con el Real Jardín Botánico Alfonso XIII (Complutense): si empatan, fija 'osm'.
+    match: 'Bons[aá]i|Real Jard[ií]n Bot[aá]nico',
+    street: 'Murillo',
+    address_street: 'Plaza de Murillo 2 (Real Jardín Botánico)',
+    address_postcode: '28014',
+    website: 'https://www.rjb.csic.es',
+    summary_es:
+      'Más de un centenar de bonsáis del Real Jardín Botánico (CSIC), colección iniciada con la donación de Felipe González y abierta al público en 2005; suele exponerse en la Terraza de los Laureles.',
+    fuente: 'https://www.interempresas.net/Jardineria/442752-Llega-el-Momentum-para-la-coleccion-de-bonsais-del-Real-Jardin-Botanico.html',
   },
   {
     key: 'parque-yamaguchi-pamplona',
@@ -111,5 +149,98 @@ export const REFERENCIAS: Referencia[] = [
     website: 'https://www.pamplona.es/turismo/parqueyamaguchi',
     summary_es: 'Parque de estilo japonés dedicado a la ciudad hermana de Yamaguchi, junto al Planetario y su Jardín de la Galaxia.',
     fuente: 'https://www.pamplona.es/en/turismo/parqueyamaguchi',
+  },
+  {
+    key: 'jardin-senorio-bertiz',
+    name: 'Jardín Histórico-Artístico del Señorío de Bertiz',
+    // No es un jardín japonés: jardín histórico con elementos de inspiración oriental. Va a «Parques».
+    category: 'parques',
+    municipio: '^Bertizarana$',
+    ciudad: 'Bertizarana',
+    match: 'B[eé]rtiz',
+    summary_es:
+      'Jardín histórico de estilo pintoresco en el Parque Natural Señorío de Bertiz (Oieregi), con bosquetes de bambú junto al lago y un mirador de aire oriental sobre el río Baztan.',
+    fuente: 'https://visitandojardines.com/2026/12/09/el-jardin-historico-del-senorio-de-bertiz-en-navarra/',
+  },
+  {
+    key: 'jardin-japones-molino-de-inca',
+    name: 'Jardín Japonés del Molino de Inca',
+    category: 'jardines-japoneses',
+    municipio: '^Torremolinos$',
+    ciudad: 'Torremolinos',
+    // Si OSM no separa el jardín japonés, cae en el Jardín Botánico Molino de Inca.
+    match: 'Molino del? Inca|Jard[ií]n Japon[eé]s',
+    address_street: 'Camino de los Pinares (Jardín Botánico Molino de Inca)',
+    website: 'https://turismotorremolinos.es/es/descubre/lugares-de-interes/molino-de-inca/',
+    summary_es:
+      'Jardín japonés de unos 500 m² dentro del Jardín Botánico Molino de Inca, de estilo tsukiyama: montículos y lagos sobre una ladera rocosa.',
+    fuente: 'https://turismotorremolinos.es/en/discover/places-of-interest/molino-inca/',
+  },
+  {
+    key: 'jardin-oriental-bienquerido',
+    name: 'Jardín Oriental Bienquerido',
+    category: 'jardines-japoneses',
+    municipio: '^Alhaur[ií]n de la Torre$',
+    ciudad: 'Alhaurín de la Torre',
+    match: 'Bienquerido',
+    // En OSM: «Jardín Oriental ‘Bienquerido’» (leisure=park).
+    osm: 'way/265407157',
+    address_street: 'Avenida de la Democracia',
+    summary_es:
+      'Parque de inspiración oriental, abierto en 2011, de más de 12.000 m²: pagodas, puentes sobre el arroyo Bienquerido, estanque con peces, cascada, jardín zen y bambú.',
+    fuente: 'https://www.viajamalaga.com/jardin-oriental-bienquerido/',
+  },
+  {
+    key: 'parque-el-majuelo-almunecar',
+    name: 'Parque Botánico-Arqueológico El Majuelo',
+    // No es un jardín japonés: parque botánico subtropical con flora de Japón entre otras. Va a «Parques».
+    category: 'parques',
+    municipio: '^Almu[ñn][eé]car$',
+    ciudad: 'Almuñécar',
+    match: 'Majuelo',
+    address_street: 'Avenida de Europa',
+    summary_es:
+      'Parque al pie del castillo de San Miguel con unas 180 especies subtropicales de varios continentes, entre ellas flora de Japón, y restos arqueológicos romanos.',
+    fuente: 'https://en.andalucia.org/listing/parque-bot%c3%a1nico-el-majuelo/15697101/',
+  },
+  {
+    key: 'jardin-oriental-aviles',
+    name: 'Jardín Oriental de Avilés',
+    category: 'jardines-japoneses',
+    municipio: '^Avil[eé]s$',
+    ciudad: 'Avilés',
+    match: 'Jard[ií]n (Japon[eé]s|Oriental)',
+    summary_es:
+      'Jardín de estética zen junto al Centro Niemeyer, en el muelle sur de la dársena de San Agustín; lo abrió la Autoridad Portuaria en 2012 para recibir a los cruceristas.',
+    fuente: 'http://jasp-asturias-aviles.blogspot.com/2015/10/avile-jardines-sin-fronteras.html',
+  },
+  {
+    key: 'termas-outariz',
+    name: 'Termas de Outariz',
+    // Sin subcategoría de termas/bienestar: va a jardines japoneses por su diseño inspirado en los onsen.
+    category: 'jardines-japoneses',
+    municipio: '^Ourense$',
+    ciudad: 'Ourense',
+    // Solo el complejo de pago (no las pozas gratuitas ni el aparcamiento): si hay varios, fija 'osm'.
+    match: '^Termas (de )?Outariz',
+    website: 'https://ourense.gal/turismo/en/recurso/estacion-termal-de-outariz/',
+    summary_es:
+      'Complejo termal de pago a orillas del Miño inspirado en los onsen japoneses: circuito zen, rotenburos y ofuros, sala de té y bar de sushi. Cerca hay pozas termales gratuitas.',
+    fuente: 'https://www.hotspringsguides.com/hot-springs/termas-de-outariz-spain',
+  },
+  {
+    key: 'bonsais-jardi-botanic-barcelona',
+    name: 'Colección de bonsáis del Jardí Botànic de Barcelona',
+    category: 'jardines-japoneses',
+    municipio: '^Barcelona$',
+    ciudad: 'Barcelona',
+    // Si OSM no tiene un elemento propio, cae en el Jardí Botànic (no el Històric): si empatan, fija 'osm'.
+    match: 'Bons[aá]i|Jard[ií]n? Bot[aàá]nic',
+    street: 'Font i Quer',
+    address_street: 'Carrer del Doctor Font i Quer s/n (Montjuïc)',
+    website: 'https://museuciencies.cat/visitans/exposicions/exposicions-permanents/mostra-de-bonsai/',
+    summary_es:
+      'Colección permanente de 342 bonsáis del Jardí Botànic de Montjuïc; en los viveros se exponen 36 ejemplares que cambian con las estaciones, con la entrada del jardín.',
+    fuente: 'https://agenda.cultura.gencat.cat/ca/activitat.html/20240507038/mostra-de-bonsai-al-jardi-botanic',
   },
 ];
