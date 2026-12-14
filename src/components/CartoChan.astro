@@ -626,6 +626,12 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       rotations = 0;
       showDeck(nextFromDeck((t) => t.pose === 'happy' || t.pose === 'neutral'));
     });
+    // Vuelta a «Todos»: deja la frase de la rama anterior y saluda con una general neutral.
+    document.addEventListener('carto:all', () => {
+      if (muted || easterEggHolding()) return;
+      rotations = 0;
+      showDeck(nextFromDeck((t) => t.pose === 'neutral'));
+    });
     // Comentarios al abrir un sitio o al proponer uno: se muestran cada vez.
     document.addEventListener('carto:tip', (e) => {
       stopRotation();

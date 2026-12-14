@@ -37,6 +37,14 @@ export function cartoWelcome(): void {
   document.dispatchEvent(new CustomEvent('carto:welcome'));
 }
 
+/**
+ * Vuelta a «Todos» en los filtros: frase general de la baraja con pose neutral (no
+ * reabre el bocadillo si se cerró con la ×).
+ */
+export function cartoAllCategories(): void {
+  document.dispatchEvent(new CustomEvent('carto:all'));
+}
+
 /** Logo 図: reabre el bocadillo (aunque se cerrara con la ×) con un saludo nuevo. */
 export function cartoGreet(): void {
   document.dispatchEvent(new CustomEvent('carto:greet'));
