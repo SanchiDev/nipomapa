@@ -205,12 +205,16 @@ html.dark .search-solid {
   touch-action: none;
 }
 
-/* Controles de MapLibre con el mismo papel y borde fino. */
-.maplibregl-ctrl-group:not(:empty) {
-  background: color-mix(in oklab, var(--color-shoji) 92%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-sumi) 14%, transparent);
+/*
+ * Controles de MapLibre («Cerca de mí», Península/Canarias, zoom): el mismo cristal
+ * washi que el buscador y Carto-chan (papel translúcido, fibra, borde y sombra de
+ * panel, desenfoque más ligero en móvil). No están en una barra desplazable, así que
+ * el backdrop-filter no sufre el repintado de las píldoras al deslizar.
+ * Doble clase para ganar siempre al box-shadow de maplibre-gl.css, cargue antes o después.
+ */
+.maplibregl-ctrl.maplibregl-ctrl-group:not(:empty) {
+  @apply washi-panel;
   border-radius: 6px;
-  box-shadow: 0 1px 2px rgb(28 28 28 / 0.06);
 }
 /* En móvil no hay zoom +/− (se pellizca). map.ts ya no lo añade si la página se abre
    estrecha; esto lo oculta también si se abrió ancha y luego se estrechó o giró. */
@@ -231,7 +235,8 @@ html.dark {
      hue-rotate devuelve el azul del «Cerca de mí» activo a su tono. */
   .maplibregl-ctrl button .maplibregl-ctrl-icon,
   .maplibregl-ctrl-attrib-button { filter: invert(0.9) hue-rotate(180deg); }
-  .maplibregl-ctrl-group:not(:empty) { border-color: var(--nm-panel-border); box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+  /* Separador Península/Canarias: el borde de panel, no una raya clara sobre el cristal. */
+  .maplibregl-ctrl-group button + button { border-top-color: var(--nm-panel-border); }
   .maplibregl-ctrl.maplibregl-ctrl-attrib,
   .maplibregl-ctrl-attrib.maplibregl-compact {
     background-color: color-mix(in oklab, var(--color-shoji) 92%, transparent);
