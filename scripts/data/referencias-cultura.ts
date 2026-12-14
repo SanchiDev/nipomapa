@@ -4,6 +4,7 @@
  * Nombre, dirección y web salen de la web oficial de cada sitio. Las coordenadas
  * NO se escriben a mano: scripts/import-referencias.ts las toma de OpenStreetMap.
  * Si OSM devuelve varios candidatos, fija el bueno en `osm` (p. ej. 'way/123456').
+ * `municipio` y `match` son regex válidas tanto en Overpass como en JavaScript.
  *
  * Pendiente: «Jardines Japoneses de Azca» (Madrid) queda fuera hasta confirmar en una fuente
  * fiable que existe y cómo se llama en OSM.
@@ -14,12 +15,14 @@ export interface Referencia {
   name: string;
   name_ja?: string;
   /** Subcategoría de NipoMapa. */
-  category: 'centros-culturales' | 'artes-marciales' | 'jardines-japoneses' | 'parques';
+  category: 'centros-culturales' | 'artes-marciales' | 'jardines-japoneses';
   /** Municipio (regex sobre el nombre del límite administrativo de OSM, admin_level 8). */
   municipio: string;
   /** Municipio en texto, para buscar en Nominatim si Overpass no responde. */
   ciudad: string;
-  /** Regex del nombre en OSM. */
+  /** Búsquedas en Nominatim (por defecto «nombre, ciudad»). Sus resultados se filtran con `match`. */
+  buscar?: string[];
+  /** Regex del nombre en OSM (sin distinguir mayúsculas). */
   match: string;
   /** Calle esperada: si OSM tiene addr:street y no coincide, el candidato se descarta. */
   street?: string;
@@ -98,6 +101,7 @@ export const REFERENCIAS: Referencia[] = [
     category: 'jardines-japoneses',
     municipio: '^Alcobendas$',
     ciudad: 'Alcobendas',
+    buscar: ['Jardín Japonés, Alcobendas', 'Parque Jardín de la Vega, Alcobendas'],
     match: 'Jard[ií]n Japon[eé]s',
     address_street: 'Avenida Olímpica s/n (Parque Jardín de la Vega)',
     address_postcode: '28108',
@@ -112,6 +116,7 @@ export const REFERENCIAS: Referencia[] = [
     category: 'centros-culturales',
     municipio: '^Alcobendas$',
     ciudad: 'Alcobendas',
+    buscar: ['Museo Bonsái Luis Vallejo, Alcobendas', 'Bonsái, Alcobendas'],
     match: 'Bons[aá]i',
     address_street: 'Avenida Olímpica s/n (Parque Jardín de la Vega)',
     address_postcode: '28108',
@@ -128,6 +133,7 @@ export const REFERENCIAS: Referencia[] = [
     ciudad: 'Madrid',
     // Si OSM no tiene un elemento propio para la colección, cae en el Real Jardín Botánico.
     // Ojo con el Real Jardín Botánico Alfonso XIII (Complutense): si empatan, fija 'osm'.
+    buscar: ['Bonsái, Real Jardín Botánico, Madrid', 'Real Jardín Botánico, Madrid'],
     match: 'Bons[aá]i|Real Jard[ií]n Bot[aá]nico',
     street: 'Murillo',
     address_street: 'Plaza de Murillo 2 (Real Jardín Botánico)',
@@ -143,6 +149,7 @@ export const REFERENCIAS: Referencia[] = [
     category: 'jardines-japoneses',
     municipio: '^Pamplona',
     ciudad: 'Pamplona',
+    buscar: ['Parque de Yamaguchi, Pamplona'],
     match: 'Yamaguchi',
     address_street: 'Avenida de Barañáin 23',
     address_postcode: '31008',
@@ -153,10 +160,11 @@ export const REFERENCIAS: Referencia[] = [
   {
     key: 'jardin-senorio-bertiz',
     name: 'Jardín Histórico-Artístico del Señorío de Bertiz',
-    // No es un jardín japonés: jardín histórico con elementos de inspiración oriental. Va a «Parques».
-    category: 'parques',
+    // No es un jardín japonés en sentido estricto: jardín histórico con elementos de inspiración oriental.
+    category: 'jardines-japoneses',
     municipio: '^Bertizarana$',
     ciudad: 'Bertizarana',
+    buscar: ['Jardín del Señorío de Bertiz', 'Señorío de Bertiz, Bertizarana'],
     match: 'B[eé]rtiz',
     summary_es:
       'Jardín histórico de estilo pintoresco en el Parque Natural Señorío de Bertiz (Oieregi), con bosquetes de bambú junto al lago y un mirador de aire oriental sobre el río Baztan.',
@@ -169,6 +177,7 @@ export const REFERENCIAS: Referencia[] = [
     municipio: '^Torremolinos$',
     ciudad: 'Torremolinos',
     // Si OSM no separa el jardín japonés, cae en el Jardín Botánico Molino de Inca.
+    buscar: ['Jardín Japonés, Torremolinos', 'Molino de Inca, Torremolinos'],
     match: 'Molino del? Inca|Jard[ií]n Japon[eé]s',
     address_street: 'Camino de los Pinares (Jardín Botánico Molino de Inca)',
     website: 'https://turismotorremolinos.es/es/descubre/lugares-de-interes/molino-de-inca/',
@@ -193,10 +202,11 @@ export const REFERENCIAS: Referencia[] = [
   {
     key: 'parque-el-majuelo-almunecar',
     name: 'Parque Botánico-Arqueológico El Majuelo',
-    // No es un jardín japonés: parque botánico subtropical con flora de Japón entre otras. Va a «Parques».
-    category: 'parques',
+    // No es un jardín japonés en sentido estricto: parque botánico subtropical con flora de Japón, entre otras.
+    category: 'jardines-japoneses',
     municipio: '^Almu[ñn][eé]car$',
     ciudad: 'Almuñécar',
+    buscar: ['Parque El Majuelo, Almuñécar', 'El Majuelo, Almuñécar'],
     match: 'Majuelo',
     address_street: 'Avenida de Europa',
     summary_es:
@@ -209,6 +219,7 @@ export const REFERENCIAS: Referencia[] = [
     category: 'jardines-japoneses',
     municipio: '^Avil[eé]s$',
     ciudad: 'Avilés',
+    buscar: ['Jardín Japonés, Avilés', 'Jardín Oriental, Avilés'],
     match: 'Jard[ií]n (Japon[eé]s|Oriental)',
     summary_es:
       'Jardín de estética zen junto al Centro Niemeyer, en el muelle sur de la dársena de San Agustín; lo abrió la Autoridad Portuaria en 2012 para recibir a los cruceristas.',
@@ -222,6 +233,7 @@ export const REFERENCIAS: Referencia[] = [
     municipio: '^Ourense$',
     ciudad: 'Ourense',
     // Solo el complejo de pago (no las pozas gratuitas ni el aparcamiento): si hay varios, fija 'osm'.
+    buscar: ['Termas de Outariz, Ourense', 'Termas Outariz, Ourense'],
     match: '^Termas (de )?Outariz',
     website: 'https://ourense.gal/turismo/en/recurso/estacion-termal-de-outariz/',
     summary_es:
@@ -235,6 +247,7 @@ export const REFERENCIAS: Referencia[] = [
     municipio: '^Barcelona$',
     ciudad: 'Barcelona',
     // Si OSM no tiene un elemento propio, cae en el Jardí Botànic (no el Històric): si empatan, fija 'osm'.
+    buscar: ['Bonsai, Jardí Botànic, Barcelona', 'Jardí Botànic de Barcelona'],
     match: 'Bons[aá]i|Jard[ií]n? Bot[aàá]nic',
     street: 'Font i Quer',
     address_street: 'Carrer del Doctor Font i Quer s/n (Montjuïc)',
@@ -242,5 +255,86 @@ export const REFERENCIAS: Referencia[] = [
     summary_es:
       'Colección permanente de 342 bonsáis del Jardí Botànic de Montjuïc; en los viveros se exponen 36 ejemplares que cambian con las estaciones, con la entrada del jardín.',
     fuente: 'https://agenda.cultura.gencat.cat/ca/activitat.html/20240507038/mostra-de-bonsai-al-jardi-botanic',
+  },
+  {
+    key: 'monumento-hasekura-coria',
+    name: 'Monumento a Hasekura Tsunenaga',
+    name_ja: '支倉常長像',
+    category: 'centros-culturales',
+    municipio: '^Coria del R[ií]o$',
+    ciudad: 'Coria del Río',
+    buscar: ['Hasekura, Coria del Río', 'Hasekura Tsunenaga, Coria del Río'],
+    match: 'Hasekura',
+    address_street: 'Paseo de Carlos Mesa',
+    summary_es:
+      'Estatua de Hasekura Tsunenaga junto al Guadalquivir. Su embajada (Keichō) pasó por Coria en 1614; los japoneses que se quedaron dieron origen al apellido «Japón» de cientos de vecinos.',
+    fuente: 'https://www.eldiario.es/spin/ocurrio-1614-hoy-dia-cientos-vecinos-localidad-sevillana-apelliden-japon-pm_1_12917440.html',
+  },
+  {
+    key: 'descalzas-reales-madrid',
+    name: 'Monasterio de las Descalzas Reales',
+    category: 'centros-culturales',
+    municipio: '^Madrid$',
+    ciudad: 'Madrid',
+    buscar: ['Monasterio de las Descalzas Reales, Madrid'],
+    match: 'Descalzas Reales',
+    address_street: 'Plaza de las Descalzas 3',
+    address_postcode: '28013',
+    website: 'https://www.patrimonionacional.es',
+    summary_es:
+      'Monasterio del siglo XVI, hoy museo de Patrimonio Nacional, donde fue bautizado Hasekura Tsunenaga, embajador del daimio Date Masamune, el 17 de febrero de 1615.',
+    fuente: 'https://en.wikipedia.org/wiki/Hasekura_Tsunenaga',
+  },
+  {
+    key: 'castillo-de-javier',
+    name: 'Castillo de Javier',
+    category: 'centros-culturales',
+    municipio: '^Javier$',
+    ciudad: 'Javier',
+    buscar: ['Castillo de Javier, Navarra'],
+    match: 'Castillo de Javier|Xabier',
+    summary_es:
+      'Castillo-museo donde nació en 1506 san Francisco Javier, el misionero jesuita que llegó a Japón en 1549. Conserva una colección de kakemonos japoneses del siglo XIX.',
+    fuente: 'https://www.spain.info/es/lugares-interes/castillo-javier/',
+  },
+  {
+    key: 'campana-paz-alcobendas',
+    name: 'Campana de la Paz de Alcobendas',
+    category: 'centros-culturales',
+    municipio: '^Alcobendas$',
+    ciudad: 'Alcobendas',
+    buscar: ['Campana de la Paz, Alcobendas'],
+    match: 'Campana de la Paz',
+    summary_es:
+      'Réplica de la Campana de la Paz que Japón regaló a la ONU en 1954, colgada en una pagoda del jardín japonés del Parque Jardín de la Vega, junto al Museo del Bonsái.',
+    fuente: 'https://luisvallejoestudiobonsai.com/paz-peace/',
+  },
+  {
+    key: 'museo-oriental-valladolid',
+    name: 'Museo Oriental',
+    category: 'centros-culturales',
+    municipio: '^Valladolid$',
+    ciudad: 'Valladolid',
+    buscar: ['Museo Oriental, Valladolid', 'Colegio de los Agustinos Filipinos, Valladolid'],
+    match: 'Museo Oriental|Agustinos Filipinos',
+    street: 'Filipinos',
+    address_street: 'Paseo de Filipinos 7 (Real Colegio de los Agustinos Filipinos)',
+    address_postcode: '47007',
+    website: 'http://www.museo-oriental.es',
+    summary_es:
+      'Museo del Real Colegio de los Agustinos Filipinos con arte de China, Japón y Filipinas, del siglo II a. C. al XIX.',
+    fuente: 'https://www.turismocastillayleon.com/es/patrimonio-cultura/museo-oriental',
+  },
+  {
+    key: 'museo-japones-puebla-de-la-sierra',
+    name: 'Museo Japonés de Puebla de la Sierra',
+    category: 'centros-culturales',
+    municipio: '^Puebla de la Sierra$',
+    ciudad: 'Puebla de la Sierra',
+    buscar: ['Museo, Puebla de la Sierra'],
+    match: 'Japon|Dibujo|Obra Gr[aá]fica',
+    summary_es:
+      'Museo de dibujo, obra gráfica y arte contemporáneo japonés en la Sierra del Rincón, con obras donadas por la asociación artística Reijinsha de Osaka.',
+    fuente: 'https://www.xataka.com/magnet/japon-ha-puesto-pica-espana-forma-peculiar-osaka-madrileno-que-referente-artistico',
   },
 ];

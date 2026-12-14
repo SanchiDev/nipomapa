@@ -2,11 +2,14 @@
  * Alta/actualización de los espacios culturales de referencia (scripts/data/referencias-cultura.ts).
  *
  * Se ejecuta en Node, NUNCA en el Worker:
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run import:referencias [-- --dry-run] [--nominatim]
+ *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run import:referencias [-- --dry-run] [--solo-nuevos] [--overpass]
  *
- * - Coordenadas de OSM vía Overpass; si Overpass falla (o con --nominatim), vía Nominatim
- *   (el buscador oficial de OSM: mismos datos, 1 petición por segundo como pide su política).
- * - Las coordenadas salen de OpenStreetMap (Overpass): nunca se escriben a mano.
+ * - Coordenadas de OSM vía Nominatim (el buscador oficial de OSM: mismos datos, 1 petición por
+ *   segundo como pide su política). Con `osm` fijado se pide ese elemento (/lookup); si no, se
+ *   busca por `buscar` (o nombre + ciudad), se filtra por `match` y municipio, y si no hay nada,
+ *   por dirección. --overpass prueba antes Overpass (más lento; a veces da timeout).
+ * - --solo-nuevos: salta las referencias que ya están en Supabase (place_sources 'referencia/<key>').
+ * - Las coordenadas salen de OpenStreetMap: nunca se escriben a mano.
  * - Idempotente. Clave: place_sources (manual, 'referencia/<key>'). Si el sitio ya existe
  *   (importado de OSM o dado de alta a mano a < 60 m con el mismo nombre), se completa
  *   ese lugar en vez de crear otro.
@@ -19,8 +22,12 @@ import { ATTRIBUTION, fetchOverpass, findDuplicate, normName, type OsmElement } 
 import { REFERENCIAS, type Referencia } from './data/referencias-cultura.ts';
 
 const DRY_RUN = process.argv.includes('--dry-run');
-/** --nominatim: no intenta Overpass (p. ej. si está caído) y busca directamente en Nominatim. */
-const ONLY_NOMINATIM = process.argv.includes('--nominatim');
+/** --overpass: intenta Overpass antes que Nominatim (por defecto solo Nominatim: Overpass da timeouts). */
+const USE_OVERPASS = process.argv.includes('--overpass');
+/** --solo-nuevos: no vuelve a consultar ni actualizar las referencias que ya están en la BD. */
+const ONLY_NEW = process.argv.includes('--solo-nuevos');
+const NOMINATIM = 'https://nominatim.openstreetmap.org';
+const NOMINATIM_HEADERS = { 'User-Agent': 'NipoMapa-importer/0.1', 'Accept-Language': 'es' };
 /** Elementos que comparten nombre pero no son el sitio (calles, paradas, rutas…). */
 const NOT_A_PLACE = ['highway', 'public_transport', 'railway', 'route', 'boundary', 'waterway'];
 
@@ -50,7 +57,7 @@ function score(ref: Referencia, el: OsmElement): number | null {
     s += 3;
   }
   const garden = tags['leisure'] === 'garden' || tags['leisure'] === 'park';
-  if (ref.category === 'jardines-japoneses' || ref.category === 'parques') s += garden ? 3 : -2;
+  if (ref.category === 'jardines-japoneses') s += garden ? 3 : -2;
   else if (tags['building'] || tags['amenity'] || tags['office'] || tags['tourism']) s += 1;
   const osmName = normName(tags['name'] ?? '');
   const refName = normName(ref.name);
@@ -71,38 +78,61 @@ interface NominatimHit {
   extratags?: Record<string, string> | null;
 }
 
-/** Busca en Nominatim por nombre y, si no hay nada, por dirección. */
+const toElement = (h: NominatimHit): OsmElement => ({
+  type: h.osm_type,
+  id: h.osm_id,
+  lat: Number(h.lat),
+  lon: Number(h.lon),
+  tags: {
+    ...(h.extratags ?? {}),
+    [h.category]: h.type,
+    ...(h.name ? { name: h.name } : {}),
+    ...(h.address?.['road'] ? { 'addr:street': h.address['road'] } : {}),
+  },
+});
+
+async function nominatim(path: string, params: Record<string, string>): Promise<NominatimHit[]> {
+  const url = new URL(`${NOMINATIM}/${path}`);
+  url.search = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', extratags: '1', ...params }).toString();
+  const res = await fetch(url, { headers: NOMINATIM_HEADERS, signal: AbortSignal.timeout(30_000) });
+  await sleep(1100); // política de Nominatim: como mucho 1 petición por segundo
+  if (!res.ok) throw new Error(`Nominatim: HTTP ${res.status}`);
+  return (await res.json()) as NominatimHit[];
+}
+
+/** El resultado está en el municipio esperado (si Nominatim da la dirección). */
+function inMunicipio(ref: Referencia, h: NominatimHit): boolean {
+  const places = ['municipality', 'city', 'town', 'village', 'hamlet', 'suburb'].map((k) => h.address?.[k]).filter(Boolean) as string[];
+  if (!places.length) return true;
+  const re = new RegExp(ref.municipio, 'i');
+  return places.some((p) => re.test(p));
+}
+
+/** Elemento fijado (`osm`), o búsqueda por nombre filtrada por `match` y municipio; si no, por dirección. */
 async function fetchNominatim(ref: Referencia): Promise<OsmElement[]> {
+  if (ref.osm) {
+    const [type, id] = ref.osm.split('/');
+    return (await nominatim('lookup', { osm_ids: `${type![0]!.toUpperCase()}${id}` })).map(toElement);
+  }
   const clean = (t: string) => t.replace(/\s*\(.*?\)/g, '').split(',')[0]!.trim();
-  const queries = [`${clean(ref.name)}, ${ref.ciudad}`];
-  if (ref.address_street) queries.push(`${clean(ref.address_street)}, ${ref.address_postcode ?? ''} ${ref.ciudad}`);
-  for (const q of queries) {
-    const url = new URL('https://nominatim.openstreetmap.org/search');
-    url.search = new URLSearchParams({ q, format: 'jsonv2', countrycodes: 'es', limit: '10', addressdetails: '1', extratags: '1' }).toString();
-    const res = await fetch(url, { headers: { 'User-Agent': 'NipoMapa-importer/0.1', 'Accept-Language': 'es' }, signal: AbortSignal.timeout(30_000) });
-    await sleep(1100);
-    if (!res.ok) throw new Error(`Nominatim: HTTP ${res.status}`);
-    const hits = (await res.json()) as NominatimHit[];
-    if (hits.length) {
-      return hits.map((h) => ({
-        type: h.osm_type,
-        id: h.osm_id,
-        lat: Number(h.lat),
-        lon: Number(h.lon),
-        tags: {
-          ...(h.extratags ?? {}),
-          [h.category]: h.type,
-          ...(h.name ? { name: h.name } : {}),
-          ...(h.address?.['road'] ? { 'addr:street': h.address['road'] } : {}),
-        },
-      }));
-    }
+  const byName = ref.buscar ?? [`${clean(ref.name)}, ${ref.ciudad}`];
+  const match = new RegExp(ref.match, 'i');
+  for (const q of byName) {
+    const hits = (await nominatim('search', { q, countrycodes: 'es', limit: '10' })).filter(
+      (h) => match.test(h.name ?? '') && inMunicipio(ref, h),
+    );
+    if (hits.length) return hits.map(toElement);
+  }
+  if (ref.address_street) {
+    const q = `${clean(ref.address_street)}, ${ref.address_postcode ?? ''} ${ref.ciudad}`;
+    const hits = (await nominatim('search', { q, countrycodes: 'es', limit: '10' })).filter((h) => inMunicipio(ref, h));
+    return hits.map(toElement);
   }
   return [];
 }
 
 async function candidates(ref: Referencia): Promise<OsmElement[]> {
-  if (!ONLY_NOMINATIM) {
+  if (USE_OVERPASS) {
     try {
       return await fetchOverpass(query(ref));
     } catch (err) {
@@ -155,13 +185,24 @@ async function main(): Promise<void> {
   if (catErr) throw catErr;
   const catId = new Map((cats as { id: number; slug: string }[]).map((c) => [c.slug, c.id]));
 
-  const stats = { inserted: 0, updated: 0, skipped: 0 };
+  const known = new Set<string>();
+  if (ONLY_NEW) {
+    const { data, error } = await db.from('place_sources').select('external_id').eq('source', 'manual').like('external_id', 'referencia/%');
+    if (error) throw error;
+    for (const r of data as { external_id: string }[]) known.add(r.external_id.slice('referencia/'.length));
+  }
+
+  const stats = { inserted: 0, updated: 0, skipped: 0, existing: 0 };
   for (const ref of REFERENCIAS) {
+    if (known.has(ref.key)) {
+      stats.existing++;
+      continue;
+    }
     const categoryId = catId.get(ref.category);
     if (categoryId === undefined) throw new Error(`No existe la categoría ${ref.category}: ejecuta antes las migraciones.`);
 
     const el = await locate(ref);
-    await sleep(1500); // cortesía con Overpass
+    if (USE_OVERPASS) await sleep(1500); // cortesía con Overpass (Nominatim ya espera en cada petición)
     const lat = el?.lat ?? el?.center?.lat;
     const lon = el?.lon ?? el?.center?.lon;
     if (!el || lat === undefined || lon === undefined) {
