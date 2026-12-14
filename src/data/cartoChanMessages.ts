@@ -313,7 +313,7 @@ export const WELCOME_MESSAGES: CartoTip[] = [
   { pose: 'neutral', text: '¿Vas de viaje? Busca tu destino antes de salir y te enseño qué hay de Japón por allí.' },
   { pose: 'pointing', text: 'Con «¿Qué hay cerca de mí?» te digo los rincones japoneses más próximos a ti.' },
   { pose: 'neutral', text: 'Abre un sitio y pulsa «¿Qué más hay cerca?»: te armo un plan a un paseo.' },
-  { pose: 'pointing', text: '¿Vives en las islas? Usa el botón de Canarias abajo a la derecha y salto hasta allí.' },
+  { pose: 'pointing', text: '¿Vives en las islas? Pulsa el botón de Canarias en los controles del mapa y salto hasta allí.' },
   { pose: 'happy', text: '¿Se te ha cerrado algún sitio favorito o ha cambiado de horario? Avísanos con «Sugerir un cambio» en su página.' },
   { pose: 'neutral', text: 'Filtra por categoría y luego afina con las subcategorías: ramen, dojos, librerías…' },
 ];
@@ -425,7 +425,7 @@ export const NEAR_ME_DENIED: CartoTip = {
 export const EDGE_MESSAGES: CartoTip[] = [
   { pose: 'thinking', text: '¡Eh, que te sales del mapa! Por ahora mis rutas terminan en las fronteras de España.' },
   { pose: 'thinking', text: 'Más allá de aquí solo hay mar abierto… ¡y Japón queda un poco lejos para ir arrastrando el dedo!' },
-  { pose: 'thinking', text: '¡Tope cartográfico alcanzado! Si buscas islas, prueba el botón de Canarias a la derecha.' },
+  { pose: 'thinking', text: '¡Tope cartográfico alcanzado! Si buscas islas, prueba el botón de Canarias en los controles del mapa.' },
   { pose: 'thinking', text: 'Mis mapas aún no llegan tan lejos, pero en España tienes más de 1.660 rincones por explorar.' },
 ];
 
