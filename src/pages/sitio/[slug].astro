@@ -79,7 +79,7 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
   ogImageAlt={cover ? cover.alt_es || place.name : undefined}
   jsonLd={[placeJsonLd({ place, category, parent, municipality, url, image: coverUrl }), breadcrumbJsonLd(crumbs)]}
 >
-  <main class="mx-auto max-w-3xl px-4 py-6">
+  <main data-selectable class="mx-auto max-w-3xl px-4 py-6">
     {/* Si se llegó desde el mapa en esta pestaña, vuelve atrás (conserva zoom y filtros); si no, sigue el enlace. */}
     <a href={mapHref} data-back-to-map
       class="mb-3 inline-flex items-center gap-1.5 rounded-full border border-sumi/15 px-3 py-1 text-sm text-sumi/80 transition-colors hover:border-sumi/35 hover:text-sumi focus-visible:outline-2">

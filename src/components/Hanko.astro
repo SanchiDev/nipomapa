@@ -11,4 +11,6 @@ interface Props {
 }
 const { class: className = 'size-7' } = Astro.props;
 ---
-<span class:list={['block shrink-0', className]} set:html={svg} />
+{/* Ilustración protegida: sin selección, arrastre ni menú contextual (BaseLayout, [data-no-context]);
+    el svg no recibe eventos, así que el clic llega al enlace que lo contiene. */}
+<span data-no-context class:list={['block shrink-0 select-none [-webkit-touch-callout:none] [&>svg]:pointer-events-none', className]} set:html={svg} />

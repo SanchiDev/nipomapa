@@ -57,6 +57,17 @@ html.dark {
 @layer base {
   html { @apply bg-washi text-sumi antialiased; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ai; }
+  /*
+   * Controles de interfaz pura (botones, píldoras, controles del mapa): mantener
+   * pulsado en móvil no selecciona su texto ni abre el menú del sistema. En capa
+   * base para que una utilidad (select-text) pueda deshacerlo. Las fichas
+   * ([data-selectable]: #quick y /sitio) conservan selección y menú.
+   */
+  :where(button, [role='button'], .maplibregl-ctrl button):not(:where([data-selectable]) *) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

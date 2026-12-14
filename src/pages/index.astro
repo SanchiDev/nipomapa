@@ -43,7 +43,7 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
         {/* Cápsula única: sello (y nombre en escritorio) a la izquierda del campo, como en Google Maps. */}
         <form id="search" class="pointer-events-auto washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
           {/* Sin JS recarga la portada; con JS (ver script) vuelve a España y limpia filtros y búsqueda sin recargar. */}
-          <a href="/" id="home-link" title="Volver a toda España"
+          <a href="/" id="home-link" title="Volver a toda España" draggable="false"
             class="flex shrink-0 items-center gap-2 self-stretch rounded-l-lg py-1.5 pr-2 pl-1.5 transition-colors hover:bg-sumi/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:pr-3"
             aria-label="NipoMapa, inicio: volver a toda España">
             {/* Sello hanko en bermellón con 図 (mapa) */}
@@ -84,8 +84,8 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
           </div>
         </form>
         {/* Enlace a sugerencias: «+ Sugerir» en móvil, «+ Sugerir sitio» en escritorio; siempre junto a la cápsula, lejos de los controles del mapa. */}
-        <a href="/sugerir" aria-label="Sugerir un sitio"
-          class="pointer-events-auto washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:px-4">
+        <a href="/sugerir" aria-label="Sugerir un sitio" draggable="false"
+          class="pointer-events-auto select-none [-webkit-touch-callout:none] washi-panel flex shrink-0 items-center gap-1 self-stretch rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-sumi nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2 sm:px-4">
           <span class="text-base leading-none text-shu" aria-hidden="true">+</span>
           <span>Sugerir<span class="hidden sm:inline">&nbsp;sitio</span></span>
         </a>
@@ -143,9 +143,9 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
     </div>
 
     <!-- Ficha rápida: hoja inferior en móvil, panel lateral en escritorio (animada) -->
-    <aside id="quick" aria-live="polite" aria-label="Vista previa del sitio" aria-hidden="true" inert
+    <aside id="quick" data-selectable aria-live="polite" aria-label="Vista previa del sitio" aria-hidden="true" inert
       class="pointer-events-none absolute inset-x-2 bottom-2 z-20 max-h-[60dvh] translate-y-[110%] overflow-y-auto overscroll-contain rounded-xl washi-panel washi-solid opacity-0 transition duration-300 ease-out data-[open]:pointer-events-auto data-[open]:translate-y-0 data-[open]:opacity-100 sm:inset-x-auto sm:top-28 sm:left-4 sm:bottom-auto sm:max-h-[calc(100dvh-16rem)] sm:w-80 sm:-translate-x-8 sm:translate-y-0 sm:data-[open]:translate-x-0">
-      <button type="button" id="quick-close" class="nm-press absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-md border border-sumi/15 bg-shoji/90 text-xl text-sumi hover:text-shu" aria-label="Cerrar vista previa">×</button>
+      <button type="button" id="quick-close" class="nm-press select-none [-webkit-touch-callout:none] absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-md border border-sumi/15 bg-shoji/90 text-xl text-sumi hover:text-shu" aria-label="Cerrar vista previa">×</button>
       {/* Asa de cajón (solo móvil): se arrastra hacia abajo para cerrar. Pegada arriba aunque el contenido se desplace; no ocupa alto. */}
       <div class="pointer-events-none sticky top-0 z-10 flex h-0 justify-center sm:hidden" aria-hidden="true">
         <span id="quick-handle" class="pointer-events-auto block touch-none px-8 pt-2 pb-4">

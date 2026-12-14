@@ -29,6 +29,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   <button
     type="button"
     id="carto-toggle"
+    data-no-context
     class="carto-float nm-press-carto pointer-events-auto relative select-none [-webkit-touch-callout:none] h-[96px] w-[96px] max-h-none max-w-none shrink-0 rounded-full focus-visible:outline-2 sm:h-[112px] sm:w-[112px]"
     aria-label="Carto-chan: otra frase"
     aria-expanded="false"
@@ -749,8 +750,6 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       }
       render();
     };
-    // Sin menú nativo de imagen («Guardar imagen como…») al hacer clic derecho o mantener pulsado.
-    toggle?.addEventListener('contextmenu', (event) => event.preventDefault());
     toggle?.addEventListener('click', () => {
       muted = false;
       rotations = 0;
