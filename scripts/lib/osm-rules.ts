@@ -22,133 +22,103 @@ export const MARTIAL = ['judo', 'aikido', 'kendo', 'karate', 'kyudo', 'iaido', '
 const MARTIAL_RE = MARTIAL.join('|');
 
 /**
- * Consultas Overpass para toda España, por bloques: varias consultas medianas en vez de
- * una enorme (que los servidores públicos cortan con 502 o «out of memory»). El importador
- * las lanza en serie, con pausa entre una y otra. Las líneas marcadas «(filtro)» traen más
- * de la cuenta a propósito: admit() descarta después los falsos positivos.
- */
-/**
- * Una sentencia por valor exacto («amenity=restaurant», «amenity=fast_food»…) en vez de
- * un regex sobre la clave («amenity~^(restaurant|fast_food)$»): con el valor exacto
- * Overpass usa su índice; con regex recorre todos los amenity de España.
- */
-const each = (key: string, vals: string[], rest = '', where = '(area.es)'): string[] => vals.map((v) => `nwr["${key}"="${v}"]${rest}${where};`);
-/** Mitades de España para los bloques más pesados: norte (lat ≥ 40) y sur (lat < 40, con Canarias). */
-const NORTH = '(area.es)(40,-10,44.5,4.6)';
-const SOUTH = '(area.es)(27.4,-18.5,40,4.6)';
-
-/**
- * Búsqueda por nombre en dos pasos. Una sentencia como
+ * Consultas Overpass para toda España, por bloques. El importador las lanza en serie, con
+ * pausa entre una y otra. Las búsquedas marcadas «(filtro)» traen más de la cuenta a
+ * propósito: admit() descarta después los falsos positivos.
+ *
+ * TODAS van en dos pasos (14/12/2026). Una sentencia como
  *   nwr["amenity"="community_centre"]["name"~"japon",i](area.es);
- * tarda ~1 min aunque el valor sea raro: con un área o un bbox grandes, Overpass resuelve
- * TODOS los filtros de etiqueta con su índice global, y para un regex sobre «name» eso es
- * recorrer cada nombre distinto del planeta (Query_Statement::execute → collect_ids, modo
- * ids_useful). Cinco o seis sentencias así superaban los 240 s (bloque 15, 14/12/2026).
- * En dos pasos, el primero sólo usa valores exactos (índice) y el segundo mira el nombre
- * únicamente en esos candidatos (filtro de conjunto, modo prefer_ranges): segundos.
+ * tarda ~1 min aunque el valor sea raro: con un área o un bbox grandes (> 1 grado²),
+ * Overpass resuelve TODOS los filtros de etiqueta con su índice global, y un regex sobre
+ * «name», «cuisine» o «sport» recorre cada valor distinto de esa clave en el planeta
+ * (Query_Statement::execute → collect_ids, modo ids_useful). Por eso los bloques tardaban
+ * de 3 a 5 min y el 15 superaba los 240 s; partirlos en norte/sur no lo arreglaba.
+ * En dos pasos, el primero sólo usa valores exactos (índice) y guarda los candidatos en
+ * un conjunto; el segundo aplica los regex únicamente a esos candidatos (filtro de
+ * conjunto, modo prefer_ranges). Cada bloque tarda segundos.
+ *
+ * Regla: nunca un «~» en los candidatos; un regex sobre la clave tampoco (valor exacto).
  */
-interface ByName {
+interface Step {
+  /** Sentencias con valores exactos («nwr["amenity"="cafe"](area.es);»). */
   candidates: string[];
-  name: string;
+  /** Filtros sobre los candidatos (cada uno, una sentencia); sin filtros entran todos. */
+  filters: string[];
 }
-const byName = (candidates: string[], name: string): ByName => ({ candidates, name });
-/** Tiempo máximo (s) de los bloques en dos pasos: deberían tardar segundos, no minutos. */
-export const TWO_STEP_TIMEOUT_S = 60;
+const step = (candidates: string[], ...filters: string[]): Step => ({ candidates, filters });
+/** Una sentencia por valor exacto: «amenity=restaurant», «amenity=fast_food»… */
+const each = (key: string, vals: string[], rest = ''): string[] => vals.map((v) => `nwr["${key}"="${v}"]${rest}(area.es);`);
+const nameRe = (src: string): string => `["name"~"${src}",i]`;
 
-const BLOCKS: Record<string, string[] | ByName> = {
+/** Tiempo máximo (s) de cada bloque: deberían tardar segundos, no minutos. */
+export const QUERY_TIMEOUT_S = 60;
+
+const BLOCKS: Record<string, Step[]> = {
   'Gastronomía': [
-    ...each('amenity', ['restaurant', 'fast_food', 'cafe'], `["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i]`),
-    ...each('amenity', ['restaurant', 'fast_food'], `["name"~"${DISH_NAME}",i]`),
+    step(
+      each('amenity', ['restaurant', 'fast_food']),
+      '["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i]',
+      nameRe(DISH_NAME),
+    ),
+    step(each('amenity', ['cafe']), '["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i]'),
   ],
-  // Dulces partido en tres: buscar por nombre en todas las panaderías y cafeterías de
-  // España es lo más pesado y en un solo bloque superaba el tiempo máximo de Overpass.
-  'Dulces (cocina) y té': [
-    ...each('shop', ['confectionery', 'pastry', 'bakery'], `["cuisine"~"japanese|${SWEETS}",i]`),
-    ...each('amenity', ['cafe', 'ice_cream'], `["cuisine"~"${SWEETS}",i]`),
-    ...each('shop', ['tea'], `["name"~"${SHOP_NAME}",i]`),
+  'Dulces, cafeterías y té': [
+    step(each('shop', ['confectionery', 'pastry', 'bakery']), `["cuisine"~"japanese|${SWEETS}",i]`, nameRe(`${JP_NAME}|${SWEETS}`)),
+    step(each('amenity', ['cafe', 'ice_cream']), `["cuisine"~"${SWEETS}",i]`, nameRe(`${SWEETS}|matcha`)),
+    step(each('shop', ['tea']), nameRe(SHOP_NAME)),
   ],
-  'Pastelerías por nombre': each('shop', ['confectionery', 'pastry', 'bakery'], `["name"~"${JP_NAME}|${SWEETS}",i]`),
-  'Cafeterías por nombre': each('amenity', ['cafe', 'ice_cream'], `["name"~"${SWEETS}|matcha",i]`),
-  // Tiendas partido en cuatro: un regex de nombre sobre todas las tiendas de España a la
-  // vez superaba el tiempo máximo de Overpass. Cada bloque fija antes el tipo de tienda.
-  'Tiendas (etiquetas exactas)': [...each('shop', ['anime', 'comics', 'oriental', 'japanese']), ...each('shop', ['books'], '["books"~"comic|manga",i]')],
-  'Librerías y regalos por nombre': each('shop', ['books', 'gift'], `["name"~"${SHOP_NAME}",i]`),
-  'Supermercados y konbinis': [
-    ...each('shop', ['supermarket', 'convenience'], '["origin"~"asian|japanese",i]'),
-    ...each('shop', ['supermarket', 'convenience'], `["name"~"${SHOP_NAME}|(^| )asia|asi[aá]tic",i]`), // (filtro)
+  'Tiendas': [
+    step(each('shop', ['anime', 'comics', 'oriental', 'japanese'])),
+    step(each('shop', ['books', 'gift']), '["shop"="books"]["books"~"comic|manga",i]', nameRe(SHOP_NAME)),
+    step(each('shop', ['supermarket', 'convenience']), '["origin"~"asian|japanese",i]', nameRe(`${SHOP_NAME}|(^| )asia|asi[aá]tic`)), // (filtro)
+    step(each('shop', ['pottery', 'stationery', 'craft', 'art']), nameRe(JP_NAME)),
   ],
-  'Artesanía y papelería por nombre': each('shop', ['pottery', 'stationery', 'craft', 'art'], `["name"~"${JP_NAME}",i]`),
-  // Sólo locales de karaoke etiquetados como tales (pocos, consulta de segundos). admit()
-  // exige después nombre japonés o cocina japonesa. Ya no se rastrean bares y pubs con
-  // karaoke=yes: ese regex sobre todos los bares de España agotaba el tiempo.
-  'Karaoke': [...each('amenity', ['karaoke_box']), ...each('leisure', ['karaoke_box'])], // (filtro)
-  // Artes marciales en tres bloques (uno solo daba HTTP 504): karate, judo y el resto.
-  // Siempre valores exactos; el nombre sólo se mira dentro de centros deportivos y clubes.
-  // Sin jiu-jitsu brasileño: no hay sport=brazilian_jiu-jitsu y admit() descarta BJJ/Gracie.
-  'Artes marciales: karate': [
-    ...each('sport', ['karate']),
-    ...each('leisure', ['sports_centre'], '["name"~"karate|kárate",i]'),
-    ...each('club', ['sport'], '["name"~"karate|kárate",i]'),
+  // Sólo locales de karaoke etiquetados como tales. admit() exige después nombre japonés o
+  // cocina japonesa. Sin bares con karaoke=yes (Álvaro aceptó perderlos).
+  'Karaoke': [step([...each('amenity', ['karaoke_box']), ...each('leisure', ['karaoke_box'])])], // (filtro)
+  // Siempre valores exactos de sport; el nombre o el sport múltiple (judo;karate;fitness)
+  // sólo se miran en centros deportivos y clubes. Sin jiu-jitsu brasileño: no hay
+  // sport=brazilian_jiu-jitsu y admit() descarta BJJ/Gracie.
+  'Artes marciales': [
+    step([...each('sport', MARTIAL), ...each('leisure', ['dojo']), ...each('amenity', ['dojo'])]),
+    step(
+      [...each('leisure', ['sports_centre']), ...each('club', ['sport'])],
+      nameRe('karate|kárate|judo|yudo'),
+      `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`,
+    ), // (filtro)
   ],
-  // Judo partido otra vez, por latitud: la consulta nacional daba 504 en maps.mail.ru.
-  'Artes marciales: judo (norte)': [
-    ...each('sport', ['judo'], '', NORTH),
-    ...each('leisure', ['sports_centre'], '["name"~"judo|yudo",i]', NORTH),
-    ...each('club', ['sport'], '["name"~"judo|yudo",i]', NORTH),
-  ],
-  'Artes marciales: judo (sur y Canarias)': [
-    ...each('sport', ['judo'], '', SOUTH),
-    ...each('leisure', ['sports_centre'], '["name"~"judo|yudo",i]', SOUTH),
-    ...each('club', ['sport'], '["name"~"judo|yudo",i]', SOUTH),
-  ],
-  'Artes marciales: aikido, kendo y demás': [
-    ...each('sport', MARTIAL.filter((s) => s !== 'karate' && s !== 'judo')),
-    ...each('leisure', ['dojo']),
-    ...each('amenity', ['dojo']),
-    // Centros y clubes con varias disciplinas (sport=judo;karate;fitness), filtrados por admit().
-    ...each('leisure', ['sports_centre'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
-    ...each('club', ['sport'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
-  ], // (filtro)
-  'Cultura: museos y galerías': each('tourism', ['museum', 'gallery'], `["name"~"${JP_NAME}|oriental",i]`),
-  // Desde aquí, búsquedas por nombre en dos pasos (byName): ver la explicación en byName().
-  // Sustituyen a los bloques norte/sur de 603dc54, que agotaban el tiempo igualmente.
-  'Cultura: centros culturales': byName(each('amenity', ['arts_centre', 'community_centre', 'cultural_centre']), JP_NAME),
-  'Cultura: asociaciones y fundaciones': byName(each('office', ['association', 'foundation', 'ngo']), JP_NAME),
+  'Cultura: museos y galerías': [step(each('tourism', ['museum', 'gallery']), nameRe(`${JP_NAME}|oriental`))],
+  'Cultura: centros culturales': [step(each('amenity', ['arts_centre', 'community_centre', 'cultural_centre']), nameRe(JP_NAME))],
+  'Cultura: asociaciones y fundaciones': [step(each('office', ['association', 'foundation', 'ngo']), nameRe(JP_NAME))],
   // club=* con cualquier valor (culture, sport, hobby…): la clave sola, sin regex, usa el índice.
-  'Cultura: clubes': byName(['nwr["club"](area.es);'], JP_NAME),
+  'Cultura: clubes': [step(['nwr["club"](area.es);'], nameRe(JP_NAME))],
   'Jardines e instituciones': [
-    ...each('garden:type', ['japanese']),
-    ...each('garden:style', ['japanese']),
-    ...each('country', ['JP'], '["office"="diplomatic"]'),
-    ...each('diplomatic', ['embassy', 'consulate'], '["country"="JP"]'),
+    step([
+      ...each('garden:type', ['japanese']),
+      ...each('garden:style', ['japanese']),
+      ...each('country', ['JP'], '["office"="diplomatic"]'),
+      ...each('diplomatic', ['embassy', 'consulate'], '["country"="JP"]'),
+    ]),
   ],
-  'Jardines por nombre': byName(each('leisure', ['garden']), JP_NAME),
-  'Parques por nombre': byName(each('leisure', ['park']), JP_NAME),
+  'Jardines por nombre': [step(each('leisure', ['garden']), nameRe(JP_NAME))],
+  'Parques por nombre': [step(each('leisure', ['park']), nameRe(JP_NAME))],
 };
 
-const HEADER = 'area["ISO3166-1"="ES"][admin_level=2]->.es;';
-
-export const QUERIES: { label: string; query: string }[] = Object.entries(BLOCKS).map(([label, block]) => ({
-  label,
-  // Bloques de una sola unión (1–14): este texto no debe cambiar, o se invalida su caché
-  // en .cache-osm/ (el nombre del archivo lleva el hash de la consulta).
-  query: Array.isArray(block)
-    ? `[out:json][timeout:240];
-${HEADER}
+/** QL de un bloque: un conjunto .cN de candidatos por paso y una unión con los filtros. */
+function buildQuery(steps: Step[]): string {
+  const sets = steps.map((s, i) => `(\n  ${s.candidates.join('\n  ')}\n)->.c${i + 1};`);
+  const out = steps.flatMap((s, i) => (s.filters.length ? s.filters.map((f) => `nwr.c${i + 1}${f};`) : [`nwr.c${i + 1};`]));
+  return `[out:json][timeout:${QUERY_TIMEOUT_S}];
+area["ISO3166-1"="ES"][admin_level=2]->.es;
+${sets.join('\n')}
 (
-  ${block.join('\n  ')}
+  ${out.join('\n  ')}
 );
 out center tags;
-`
-    : `[out:json][timeout:${TWO_STEP_TIMEOUT_S}];
-${HEADER}
-(
-  ${block.candidates.join('\n  ')}
-)->.cand;
-nwr.cand["name"~"${block.name}",i];
-out center tags;
-`,
-}));
+`;
+}
+
+export const QUERIES: { label: string; query: string }[] = Object.entries(BLOCKS).map(([label, steps]) => ({ label, query: buildQuery(steps) }));
 
 type Tags = Record<string, string>;
 const get = (tags: Tags, k: string): string => tags[k] ?? '';
