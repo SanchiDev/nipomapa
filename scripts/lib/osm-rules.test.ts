@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUERIES, admit, categoryFor } from './osm-rules.ts';
+import { P_JP, P_SHOP, P_DISH, P_MANGA, QUERIES, SWEETS, admit, categoryFor, hasJapaneseName, selectedBy, words } from './osm-rules.ts';
 
 test('categorías de las etiquetas nuevas', () => {
   assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'takoyaki', name: 'Tako' }), 'restaurantes-japoneses');
@@ -105,4 +105,43 @@ test('artes marciales: fuera escuelas chinas y coreanas', () => {
   // Fuera de artes marciales la regla no se aplica.
   assert.equal(admit({ tourism: 'museum', name: 'Museo de Arte de China y Japón' }), null);
   assert.equal(admit({ amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Chinatown' }), null);
+});
+
+test('nombres: sólo palabras completas (castella ≠ castellano)', () => {
+  const decoys = ['Café Castellano', 'Horno Castellano', 'Panadería La Castellana', 'Bar Castellón', 'Peluquería Moreno', 'La Noria', 'Maquillaje Sara', 'Zenit Seguros', 'Café Habana', 'Koala Kids', 'Teatro Real', 'Mangar SL', 'Animex'];
+  const sweets = words(SWEETS);
+  for (const n of decoys) {
+    for (const p of [P_JP, P_SHOP, P_DISH, P_MANGA, sweets]) assert.doesNotMatch(n, p.js, n);
+    assert.equal(hasJapaneseName(n), false, n);
+    for (const base of [{ shop: 'bakery' }, { amenity: 'cafe' }, { shop: 'gift' }, { amenity: 'restaurant' }, { leisure: 'park' }, { amenity: 'community_centre' }]) {
+      assert.equal(selectedBy({ ...base, name: n }).selected, false, `${n} (${JSON.stringify(base)})`);
+    }
+  }
+  // Los términos que se añadan en el futuro siguen la misma regla.
+  const future = words(['mori', 'nori', 'maki', 'zen', 'hana', 'koi', 'tea']);
+  for (const n of ['Moreno', 'Noria', 'Maquillaje', 'Zenit', 'Habana', 'Koala', 'Teatro', 'Morillo', 'Makinas']) assert.doesNotMatch(n, future.js, n);
+  for (const n of ['Mori Café', 'Nori-Ya', 'Maki & Co', 'Jardín Zen', 'Hana', 'Estanque Koi', 'Tea House', 'Teas del mundo']) assert.match(n, future.js, n);
+});
+
+test('nombres: lo japonés sigue entrando (plurales y signos incluidos)', () => {
+  assert.equal(selectedBy({ shop: 'pastry', name: 'Pastelería Castella' }).selected, true);
+  assert.equal(selectedBy({ amenity: 'cafe', name: 'Mochis Lola' }).selected, true);
+  assert.equal(selectedBy({ amenity: 'cafe', name: 'Matcha&Co' }).selected, true);
+  assert.equal(selectedBy({ shop: 'bakery', name: 'Melon pan Madrid' }).selected, true);
+  assert.equal(selectedBy({ office: 'association', name: 'Asociación Cultural Japonesa' }).selected, true);
+  assert.equal(selectedBy({ club: 'culture', name: 'Club de Amigos Japoneses' }).selected, true);
+  assert.equal(selectedBy({ tourism: 'museum', name: 'Museo de Arte Oriental' }).selected, true);
+  assert.equal(selectedBy({ shop: 'supermarket', name: 'Supermercado Asiático' }).selected, true);
+  assert.equal(selectedBy({ shop: 'supermarket', name: 'Eurasia Market' }).selected, false);
+  assert.equal(selectedBy({ amenity: 'restaurant', name: 'Ramen-Ya Hiro' }).selected, true);
+  assert.equal(admit({ amenity: 'karaoke_box', name: 'カラオケ館' }), null);
+  // Por nombre o por etiqueta explícita.
+  assert.deepEqual(selectedBy({ amenity: 'restaurant', name: 'Ramen Kagura' }), { selected: true, nameOnly: true });
+  assert.deepEqual(selectedBy({ amenity: 'restaurant', cuisine: 'japanese;sushi', name: 'Kyoto' }), { selected: true, nameOnly: false });
+  assert.deepEqual(selectedBy({ shop: 'anime', name: 'X' }), { selected: true, nameOnly: false });
+  assert.deepEqual(selectedBy({ sport: 'judo', name: 'Club' }), { selected: true, nameOnly: false });
+  // Clasificación con palabras completas (espejo SQL en 20261214130000).
+  assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'japanese', name: 'Sobado Pasiego' }), 'restaurantes-japoneses');
+  assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'japanese', name: 'Noodles Box' }), 'ramen');
+  assert.equal(categoryFor({ shop: 'gift', name: 'Mangas y Más' }), 'manga-anime');
 });

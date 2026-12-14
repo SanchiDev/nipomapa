@@ -6,20 +6,65 @@
  *   npm run test:osm
  */
 
+/**
+ * Patrón con la misma lógica en Overpass (regex POSIX de glibc), en JavaScript y en
+ * PostgreSQL. sql y ql son el mismo texto.
+ */
+export interface Pattern {
+  ql: string;
+  js: RegExp;
+  /** Sin distinción de mayúsculas (",i" en Overpass, «~*» en SQL). */
+  ci: boolean;
+}
+
+/**
+ * Palabras completas (14/12/2026): «castella» coló «Café Castellano» y «Horno
+ * Castellano». Cada término sólo cuenta como palabra entera, con plural opcional
+ * («mochis», «japoneses», «orientales»): castella ≠ castellano, nori ≠ noria, tea ≠ teatro.
+ * POSIX no tiene \b ni lookbehind: el límite es «principio o algo que no sea letra/cifra».
+ */
+export function words(terms: string[]): Pattern {
+  const alt = terms.join('|');
+  return {
+    ql: `(^|[^[:alnum:]])(${alt})(e?s)?([^[:alnum:]]|$)`,
+    js: new RegExp(`(?<![\\p{L}\\p{N}])(?:${alt})(?:e?s)?(?![\\p{L}\\p{N}])`, 'iu'),
+    ci: true,
+  };
+}
+const raw = (src: string, ci: boolean): Pattern => ({ ql: src, js: new RegExp(src, ci ? 'i' : ''), ci });
+
 /** Nombre que delata relación con Japón (para etiquetas OSM genéricas). */
-export const JP_NAME = 'jap[oó]n|japon[eé]s|japonesa|japan|nippon|nihon|washi|origami|kokeshi|matcha';
+export const JP_WORDS = ['jap[oó]n', 'japon[eé]s', 'japonesa', 'japan', 'japanese', 'nippon', 'nihon', 'washi', 'origami', 'kokeshi', 'matcha'];
 /** Dulces japoneses (cuisine o nombre de pastelerías, cafeterías y heladerías). */
-export const SWEETS = 'mochi|taiyaki|dorayaki|wagashi|dango|daifuku|castella|kasutera|melon ?pan';
-/** Karaoke con temática japonesa: no se importa cualquier karaoke de España. */
-export const KARAOKE_JP = `${JP_NAME}|tokyo|t[oō]ky[oō]|osaka|kyoto|shibuya|shinjuku|akihabara|akiba|harajuku|ginza|anime|manga|otaku|kawaii|sakura|neko|j-?pop|karaoke box|カラオケ`;
+export const SWEETS = ['mochi', 'taiyaki', 'dorayaki', 'wagashi', 'dango', 'daifuku', 'castella', 'kasutera', 'mel[oó]n ?pan'];
 /** Términos japoneses en el nombre de tiendas genéricas (librería, súper, té, regalos). */
-export const SHOP_NAME = `${JP_NAME}|manga|anime|otaku|ramen|izakaya|konbini|bonsai`;
+export const SHOP_WORDS = [...JP_WORDS, 'manga', 'anime', 'otaku', 'ramen', 'izakaya', 'konbini', 'bons[aá]i'];
 /** Platos que, en el nombre de un restaurante sin «cuisine», delatan cocina japonesa. */
-export const DISH_NAME = 'ramen|izakaya|udon|takoyaki|yakitori|okonomiyaki|tonkatsu';
+export const DISH_WORDS = ['ramen', 'izakaya', 'udon', 'takoyaki', 'yakitori', 'okonomiyaki', 'tonkatsu'];
+/** Valores de cuisine japoneses. */
+const CUISINE_WORDS = ['japanese', 'sushi', 'ramen', 'udon', 'soba', 'takoyaki', 'izakaya', 'teppanyaki', 'yakitori', 'okonomiyaki', 'tonkatsu', 'matcha'];
+/** Karaoke con temática japonesa: no se importa cualquier karaoke de España. */
+const KARAOKE_WORDS = [
+  ...JP_WORDS,
+  ...['tokyo', 't[oō]ky[oō]', 'osaka', 'kyoto', 'shibuya', 'shinjuku', 'akihabara', 'akiba', 'harajuku', 'ginza'],
+  ...['anime', 'manga', 'otaku', 'kawaii', 'sakura', 'neko', 'j-?pop', 'karaoke box'],
+];
 /** Artes marciales japonesas (valores de sport=*). */
 export const MARTIAL = ['judo', 'aikido', 'kendo', 'karate', 'kyudo', 'iaido', 'jujitsu', 'ju_jitsu', 'jujutsu', 'sumo', 'naginata', 'shorinji_kempo'];
 
 const MARTIAL_RE = MARTIAL.join('|');
+
+export const P_JP = words(JP_WORDS);
+export const P_SHOP = words(SHOP_WORDS);
+export const P_DISH = words(DISH_WORDS);
+export const P_MANGA = words(['manga', 'anime', 'otaku']);
+const P_CUISINE = words(CUISINE_WORDS);
+const P_KARAOKE = words(KARAOKE_WORDS);
+/** Clasificación (categoryFor y su espejo SQL osm_category_slug): también palabras completas. */
+export const P_BOOKS = words(['comic', 'manga']);
+export const P_RAMEN = words(['ramen', 'udon', 'soba', 'noodle']);
+export const P_SUSHI = words(['sushi']);
+export const P_IZAKAYA = words(['izakaya', 'yakitori']);
 
 /**
  * Consultas Overpass para toda España, por bloques. El importador las lanza en serie, con
@@ -37,41 +82,47 @@ const MARTIAL_RE = MARTIAL.join('|');
  * un conjunto; el segundo aplica los regex únicamente a esos candidatos (filtro de
  * conjunto, modo prefer_ranges). Cada bloque tarda segundos.
  *
- * Regla: nunca un «~» en los candidatos; un regex sobre la clave tampoco (valor exacto).
+ * Los bloques son datos: generan el QL y, con selectedBy(), se evalúan también en
+ * JavaScript sobre unas etiquetas (lo usa npm run audit:sospechosos).
  */
-interface Step {
-  /** Sentencias con valores exactos («nwr["amenity"="cafe"](area.es);»). */
-  candidates: string[];
-  /** Filtros sobre los candidatos (cada uno, una sentencia); sin filtros entran todos. */
-  filters: string[];
+/** Candidato: etiquetas exactas (true = la clave basta, con cualquier valor). */
+type Cand = Record<string, string | true>;
+interface Filter {
+  /** Etiquetas exactas que debe tener además. */
+  exact?: Record<string, string>;
+  /** Clave cuyo valor debe casar con el patrón. */
+  key: string;
+  pattern: Pattern;
 }
-const step = (candidates: string[], ...filters: string[]): Step => ({ candidates, filters });
-/** Una sentencia por valor exacto: «amenity=restaurant», «amenity=fast_food»… */
-const each = (key: string, vals: string[], rest = ''): string[] => vals.map((v) => `nwr["${key}"="${v}"]${rest}(area.es);`);
-const nameRe = (src: string): string => `["name"~"${src}",i]`;
+interface Step {
+  candidates: Cand[];
+  /** Filtros sobre los candidatos (cada uno, una sentencia); sin filtros entran todos. */
+  filters: Filter[];
+}
+const step = (candidates: Cand[], ...filters: Filter[]): Step => ({ candidates, filters });
+/** Un candidato por valor exacto: «amenity=restaurant», «amenity=fast_food»… */
+const each = (key: string, vals: string[], and: Record<string, string> = {}): Cand[] => vals.map((v) => ({ [key]: v, ...and }));
+const byName = (pattern: Pattern): Filter => ({ key: 'name', pattern });
 
 /** Tiempo máximo (s) de cada bloque: deberían tardar segundos, no minutos. */
 export const QUERY_TIMEOUT_S = 60;
 
 const BLOCKS: Record<string, Step[]> = {
   'Gastronomía': [
-    step(
-      each('amenity', ['restaurant', 'fast_food']),
-      '["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i]',
-      nameRe(DISH_NAME),
-    ),
-    step(each('amenity', ['cafe']), '["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i]'),
+    step(each('amenity', ['restaurant', 'fast_food']), { key: 'cuisine', pattern: P_CUISINE }, byName(P_DISH)),
+    step(each('amenity', ['cafe']), { key: 'cuisine', pattern: P_CUISINE }),
   ],
   'Dulces, cafeterías y té': [
-    step(each('shop', ['confectionery', 'pastry', 'bakery']), `["cuisine"~"japanese|${SWEETS}",i]`, nameRe(`${JP_NAME}|${SWEETS}`)),
-    step(each('amenity', ['cafe', 'ice_cream']), `["cuisine"~"${SWEETS}",i]`, nameRe(`${SWEETS}|matcha`)),
-    step(each('shop', ['tea']), nameRe(SHOP_NAME)),
+    step(each('shop', ['confectionery', 'pastry', 'bakery']), { key: 'cuisine', pattern: words(['japanese', ...SWEETS]) }, byName(words([...JP_WORDS, ...SWEETS]))),
+    step(each('amenity', ['cafe', 'ice_cream']), { key: 'cuisine', pattern: words(SWEETS) }, byName(words([...SWEETS, 'matcha']))),
+    step(each('shop', ['tea']), byName(P_SHOP)),
   ],
   'Tiendas': [
     step(each('shop', ['anime', 'comics', 'oriental', 'japanese'])),
-    step(each('shop', ['books', 'gift']), '["shop"="books"]["books"~"comic|manga",i]', nameRe(SHOP_NAME)),
-    step(each('shop', ['supermarket', 'convenience']), '["origin"~"asian|japanese",i]', nameRe(`${SHOP_NAME}|(^| )asia|asi[aá]tic`)), // (filtro)
-    step(each('shop', ['pottery', 'stationery', 'craft', 'art']), nameRe(JP_NAME)),
+    step(each('shop', ['books', 'gift']), { exact: { shop: 'books' }, key: 'books', pattern: P_BOOKS }, byName(P_SHOP)),
+    // (filtro)
+    step(each('shop', ['supermarket', 'convenience']), { key: 'origin', pattern: words(['asian', 'japanese']) }, byName(words([...SHOP_WORDS, 'asia', 'asi[aá]tic[oa]']))),
+    step(each('shop', ['pottery', 'stationery', 'craft', 'art']), byName(P_JP)),
   ],
   // Sólo locales de karaoke etiquetados como tales. admit() exige después nombre japonés o
   // cocina japonesa. Sin bares con karaoke=yes (Álvaro aceptó perderlos).
@@ -83,31 +134,34 @@ const BLOCKS: Record<string, Step[]> = {
     step([...each('sport', MARTIAL), ...each('leisure', ['dojo']), ...each('amenity', ['dojo'])]),
     step(
       [...each('leisure', ['sports_centre']), ...each('club', ['sport'])],
-      nameRe('karate|kárate|judo|yudo'),
-      `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`,
+      byName(words(['kar[aá]te', 'judo', 'yudo'])),
+      { key: 'sport', pattern: raw(`(^|;) *(${MARTIAL_RE}) *(;|$)`, false) },
     ), // (filtro)
   ],
-  'Cultura: museos y galerías': [step(each('tourism', ['museum', 'gallery']), nameRe(`${JP_NAME}|oriental`))],
-  'Cultura: centros culturales': [step(each('amenity', ['arts_centre', 'community_centre', 'cultural_centre']), nameRe(JP_NAME))],
-  'Cultura: asociaciones y fundaciones': [step(each('office', ['association', 'foundation', 'ngo']), nameRe(JP_NAME))],
+  'Cultura: museos y galerías': [step(each('tourism', ['museum', 'gallery']), byName(words([...JP_WORDS, 'oriental'])))],
+  'Cultura: centros culturales': [step(each('amenity', ['arts_centre', 'community_centre', 'cultural_centre']), byName(P_JP))],
+  'Cultura: asociaciones y fundaciones': [step(each('office', ['association', 'foundation', 'ngo']), byName(P_JP))],
   // club=* con cualquier valor (culture, sport, hobby…): la clave sola, sin regex, usa el índice.
-  'Cultura: clubes': [step(['nwr["club"](area.es);'], nameRe(JP_NAME))],
+  'Cultura: clubes': [step([{ club: true }], byName(P_JP))],
   'Jardines e instituciones': [
     step([
       ...each('garden:type', ['japanese']),
       ...each('garden:style', ['japanese']),
-      ...each('country', ['JP'], '["office"="diplomatic"]'),
-      ...each('diplomatic', ['embassy', 'consulate'], '["country"="JP"]'),
+      ...each('country', ['JP'], { office: 'diplomatic' }),
+      ...each('diplomatic', ['embassy', 'consulate'], { country: 'JP' }),
     ]),
   ],
-  'Jardines por nombre': [step(each('leisure', ['garden']), nameRe(JP_NAME))],
-  'Parques por nombre': [step(each('leisure', ['park']), nameRe(JP_NAME))],
+  'Jardines por nombre': [step(each('leisure', ['garden']), byName(P_JP))],
+  'Parques por nombre': [step(each('leisure', ['park']), byName(P_JP))],
 };
+
+const qlTags = (t: Record<string, string | true>): string => Object.entries(t).map(([k, v]) => (v === true ? `["${k}"]` : `["${k}"="${v}"]`)).join('');
+const qlFilter = (f: Filter): string => `${qlTags(f.exact ?? {})}["${f.key}"~"${f.pattern.ql}"${f.pattern.ci ? ',i' : ''}]`;
 
 /** QL de un bloque: un conjunto .cN de candidatos por paso y una unión con los filtros. */
 function buildQuery(steps: Step[]): string {
-  const sets = steps.map((s, i) => `(\n  ${s.candidates.join('\n  ')}\n)->.c${i + 1};`);
-  const out = steps.flatMap((s, i) => (s.filters.length ? s.filters.map((f) => `nwr.c${i + 1}${f};`) : [`nwr.c${i + 1};`]));
+  const sets = steps.map((s, i) => `(\n  ${s.candidates.map((c) => `nwr${qlTags(c)}(area.es);`).join('\n  ')}\n)->.c${i + 1};`);
+  const out = steps.flatMap((s, i) => (s.filters.length ? s.filters.map((f) => `nwr.c${i + 1}${qlFilter(f)};`) : [`nwr.c${i + 1};`]));
   return `[out:json][timeout:${QUERY_TIMEOUT_S}];
 area["ISO3166-1"="ES"][admin_level=2]->.es;
 ${sets.join('\n')}
@@ -120,18 +174,41 @@ out center tags;
 
 export const QUERIES: { label: string; query: string }[] = Object.entries(BLOCKS).map(([label, steps]) => ({ label, query: buildQuery(steps) }));
 
+const candMatches = (c: Cand, tags: Record<string, string>): boolean =>
+  Object.entries(c).every(([k, v]) => (v === true ? tags[k] !== undefined : tags[k] === v));
+const filterMatches = (f: Filter, tags: Record<string, string>): boolean =>
+  Object.entries(f.exact ?? {}).every(([k, v]) => tags[k] === v) && tags[f.key] !== undefined && f.pattern.js.test(tags[f.key] as string);
+
+/**
+ * ¿Lo pedirían hoy las consultas? selected: algún bloque lo trae. nameOnly: sólo lo trae
+ * por el nombre (ninguna etiqueta japonesa explícita: cuisine, sport, shop=anime…).
+ * Ignora el área (España) y el tipo de elemento.
+ */
+export function selectedBy(tags: Record<string, string>): { selected: boolean; nameOnly: boolean } {
+  let byNameOnly = false;
+  for (const steps of Object.values(BLOCKS)) {
+    for (const s of steps) {
+      if (!s.candidates.some((c) => candMatches(c, tags))) continue;
+      if (s.filters.length === 0) return { selected: true, nameOnly: false };
+      for (const f of s.filters) {
+        if (!filterMatches(f, tags)) continue;
+        if (f.key !== 'name') return { selected: true, nameOnly: false };
+        byNameOnly = true;
+      }
+    }
+  }
+  return { selected: byNameOnly, nameOnly: byNameOnly };
+}
+
 type Tags = Record<string, string>;
 const get = (tags: Tags, k: string): string => tags[k] ?? '';
 /** Valores de una etiqueta múltiple («judo;karate»). */
 const values = (v: string): string[] => v.toLowerCase().split(';').map((s) => s.trim()).filter(Boolean);
-const re = (src: string) => new RegExp(src, 'i');
 
-const RE_SHOP_NAME = re(SHOP_NAME);
-const RE_JP_NAME = re(JP_NAME);
-const RE_MANGA_NAME = /manga|anime|otaku/i;
-const RE_KARAOKE_JP = re(KARAOKE_JP);
+/** Karaoke japonés: palabras completas, o «カラオケ» en cualquier parte (sin espacios en japonés). */
+const isKaraokeJp = (name: string): boolean => P_KARAOKE.js.test(name) || /カラオケ/.test(name);
 /** Nombre de dojo o de club dedicado a un arte marcial japonés. */
-const RE_DOJO_NAME = re(`dojo|d[oō]j[oō]|budo|bushido|${MARTIAL_RE}|ju-?jitsu|jiu-?jitsu|shotokan|goju|wado|kyokushin|shito|\\b(?:ryu|kai|kan)\\b|${JP_NAME}`);
+const P_DOJO_NAME = words(['dojo', 'd[oō]j[oō]', 'budo', 'bushido', MARTIAL_RE, 'ju-?jitsu', 'jiu-?jitsu', 'shotokan', 'goju', 'wado', 'kyokushin', 'shito', 'ryu', 'kai', 'kan', ...JP_WORDS]);
 /** Jiu-jitsu brasileño: no es una disciplina japonesa. */
 const RE_BJJ = /brazil|brasil|bjj|gracie/i;
 /**
@@ -220,7 +297,7 @@ export function admit(tags: Tags): string | null {
     if (martial.every((s) => s === 'jujitsu' || s === 'ju_jitsu' || s === 'jujutsu') && RE_BJJ.test(name)) return 'jiu-jitsu brasileño';
     const isDojo = leisure === 'dojo' || amenity === 'dojo';
     const onlyMartial = sports.every((s) => MARTIAL.includes(s));
-    if (!isDojo && !onlyMartial && !RE_DOJO_NAME.test(name)) return 'polideportivo multideporte';
+    if (!isDojo && !onlyMartial && !P_DOJO_NAME.js.test(name)) return 'polideportivo multideporte';
   }
 
   // Dojos sin disciplina japonesa (leisure/amenity=dojo con sport=taekwondo, o BJJ): fuera.
@@ -231,7 +308,7 @@ export function admit(tags: Tags): string | null {
   }
 
   const isKaraokeBox = get(tags, 'amenity') === 'karaoke_box' || get(tags, 'leisure') === 'karaoke_box';
-  if (isKaraokeBox && !RE_KARAOKE_JP.test(name) && !/japanese/i.test(get(tags, 'cuisine'))) return 'karaoke sin temática japonesa';
+  if (isKaraokeBox && !isKaraokeJp(name) && !/japanese/i.test(get(tags, 'cuisine'))) return 'karaoke sin temática japonesa';
 
   const shop = get(tags, 'shop');
   if (['supermarket', 'convenience', 'oriental', 'japanese'].includes(shop) && !/asian|japanese/i.test(get(tags, 'origin'))) {
@@ -242,7 +319,7 @@ export function admit(tags: Tags): string | null {
 
 /**
  * Devuelve la subcategoría de NipoMapa para unas etiquetas OSM, o null si no encaja.
- * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261212210000_clasificador_diplomaticos.sql):
+ * ESPEJO de public.osm_category_slug() (última versión: supabase/migrations/20261214130000_clasificador_palabras_completas.sql):
  * cualquier cambio aquí debe hacerse también allí, en el mismo orden.
  */
 export function categoryFor(tags: Tags): string | null {
@@ -271,8 +348,8 @@ export function categoryFor(tags: Tags): string | null {
     return 'centros-culturales';
   // Tiendas y Ocio
   if (shop === 'anime' || shop === 'comics') return 'manga-anime';
-  if (['books', 'gift', 'stationery', 'art', 'craft'].includes(shop) && RE_MANGA_NAME.test(name)) return 'manga-anime';
-  if (shop === 'books') return /comic|manga/i.test(t('books')) ? 'manga-anime' : 'librerias';
+  if (['books', 'gift', 'stationery', 'art', 'craft'].includes(shop) && P_MANGA.js.test(name)) return 'manga-anime';
+  if (shop === 'books') return P_BOOKS.js.test(t('books')) ? 'manga-anime' : 'librerias';
   // shop=oriental|japanese (tienda de productos asiáticos/japoneses): con los supermercados.
   if (['supermarket', 'convenience', 'grocery', 'food', 'oriental', 'japanese'].includes(shop)) return 'supermercados-asiaticos';
   if (['pottery', 'stationery', 'craft', 'gift', 'art', 'houseware'].includes(shop)) return 'ceramica-papeleria';
@@ -281,13 +358,13 @@ export function categoryFor(tags: Tags): string | null {
   if (['restaurant', 'fast_food', 'cafe', 'ice_cream'].includes(amenity) || ['confectionery', 'pastry', 'bakery', 'tea'].includes(shop)) {
     // «Matcha y dulces»: cafeterías, tés, pastelerías y heladerías japonesas (una sola subcategoría).
     if (['confectionery', 'pastry', 'bakery', 'tea'].includes(shop) || ['cafe', 'ice_cream'].includes(amenity)) return 'cafeterias-matcha';
-    if (/ramen|udon|soba|noodle/.test(dish)) return 'ramen';
-    if (/sushi/.test(dish)) return 'sushi';
-    if (/izakaya|yakitori/.test(dish)) return 'izakayas';
+    if (P_RAMEN.js.test(dish)) return 'ramen';
+    if (P_SUSHI.js.test(dish)) return 'sushi';
+    if (P_IZAKAYA.js.test(dish)) return 'izakayas';
     return 'restaurantes-japoneses';
   }
   return null;
 }
 
 /** Para informes: ¿el nombre por sí solo delata relación con Japón? */
-export const hasJapaneseName = (name: string): boolean => RE_JP_NAME.test(name) || RE_SHOP_NAME.test(name);
+export const hasJapaneseName = (name: string): boolean => P_SHOP.js.test(name);
