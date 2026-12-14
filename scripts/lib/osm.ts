@@ -17,20 +17,28 @@ export interface OsmElement {
 }
 
 /**
- * Servidores Overpass. OVERPASS_URL (si existe) va primero. kumi.systems y private.coffee
- * van al final: el 12/12/2026 respondían «open64: No such file or directory» (BD rota).
- * Una respuesta así, o con un «remark» de error, nunca se da por buena ni se guarda en caché.
+ * Servidores Overpass. OVERPASS_URL (si existe) va primero. Fuera kumi.systems y
+ * private.coffee: del 12 al 14/12/2026 respondían «open64: 2 No such file or directory
+ * /opt/osm/db//osm3s_osm_base» (BD rota). Para volver a probar uno, OVERPASS_URL=<url>.
+ * Una respuesta con un «remark» de error nunca se da por buena ni se guarda en caché.
  */
 const OVERPASS_MIRRORS = [
   process.env['OVERPASS_URL'],
   'https://overpass-api.de/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
 ].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i);
 /** Vueltas completas por todos los servidores antes de rendirse. */
 const ROUNDS = 3;
+/** Plazo máximo de las conexiones del agente; cada petición lleva el suyo (requestTimeoutMs). */
 const REQUEST_TIMEOUT_MS = 6 * 60_000;
+/**
+ * Plazo de una petición: el [timeout:N] de la propia consulta más un margen para la cola
+ * y la descarga. Un bloque con [timeout:60] se abandona a los 2 min, no a los 6.
+ */
+export function requestTimeoutMs(query: string): number {
+  const seconds = Number(/\[timeout:(\d+)\]/.exec(query)?.[1] ?? 0);
+  return seconds > 0 ? Math.min((seconds + 60) * 1000, REQUEST_TIMEOUT_MS) : REQUEST_TIMEOUT_MS;
+}
 /** Pausa de cortesía entre consultas seguidas (evita el HTTP 429 de Overpass). */
 export const COURTESY_PAUSE_MS = 4_000;
 /**
@@ -62,6 +70,7 @@ const dead = new Set<string>();
  */
 export async function fetchOverpass(query: string): Promise<OsmElement[]> {
   const errors: string[] = [];
+  const timeoutMs = requestTimeoutMs(query);
   for (let round = 1; round <= ROUNDS; round++) {
     let retryAfterMs = 0;
     for (let k = 0; k < OVERPASS_MIRRORS.length; k++) {
@@ -75,7 +84,7 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
           method: 'POST',
           body: new URLSearchParams({ data: query }),
           headers: { 'User-Agent': 'NipoMapa-importer/0.2 (+https://nipomapa.es)' },
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
           dispatcher: overpassAgent,
         });
         const text = await res.text();

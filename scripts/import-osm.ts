@@ -4,6 +4,7 @@
  * Se ejecuta en Node (local o GitHub Actions), NUNCA en el Worker.
  *   npm run import:osm -- --dry-run        # sólo cuenta y lista; no escribe nada
  *   npm run import:osm -- --solo-nuevos    # lo que hace el cron mensual (sync-osm.yml)
+ *   npm run import:osm -- --dry-run --no-cache --bloques=15-20   # mide sólo esos bloques
  *   npm run import:osm                     # además refresca los datos de los ya importados
  * Credenciales: SUPABASE_URL (o PUBLIC_SUPABASE_URL) y SUPABASE_SERVICE_ROLE_KEY, del
  * entorno o de .env / .dev.vars. En --dry-run son opcionales: sin ellas sólo se cuenta lo
@@ -38,6 +39,24 @@ const ONLY_NEW = process.argv.includes('--solo-nuevos');
 const JSON_OUT = process.argv.find((a) => a.startsWith('--json='))?.slice('--json='.length);
 /** --no-cache: descarga todos los bloques aunque estén en .cache-osm/ de hoy. */
 const USE_CACHE = !process.argv.includes('--no-cache');
+/**
+ * --bloques=15-20 (o 15,17): sólo esos bloques, numerados como en la salida «[n/total]».
+ * Con --dry-run --no-cache sirve para medir cuánto tarda Overpass en cada uno.
+ */
+const ONLY_BLOCKS = parseBlocks(process.argv.find((a) => a.startsWith('--bloques='))?.slice('--bloques='.length));
+
+function parseBlocks(spec: string | undefined): Set<number> | null {
+  if (!spec) return null;
+  const out = new Set<number>();
+  for (const part of spec.split(',')) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
+    if (!m) throw new Error(`--bloques no válido: «${part}» (ejemplo: --bloques=15-20)`);
+    const from = Number(m[1]);
+    const to = Number(m[2] ?? m[1]);
+    for (let n = from; n <= to; n++) out.add(n);
+  }
+  return out;
+}
 const CACHE_DIR = '.cache-osm';
 
 /** Días que vale un bloque descargado (los datos de OSM cambian poco en una semana). */
@@ -375,6 +394,7 @@ async function main(): Promise<void> {
   const seen = new Map<string, OsmElement>();
   let downloaded = 0;
   for (const [i, { label, query }] of QUERIES.entries()) {
+    if (ONLY_BLOCKS && !ONLY_BLOCKS.has(i + 1)) continue;
     console.log(`\n[${i + 1}/${QUERIES.length}] ${label}`);
     const cached = cache.read(i, query);
     let found: OsmElement[];
@@ -383,9 +403,10 @@ async function main(): Promise<void> {
       console.log(`  ${found.length} elementos (caché del ${cached.day})`);
     } else {
       if (downloaded++ > 0) await new Promise((r) => setTimeout(r, COURTESY_PAUSE_MS));
+      const started = Date.now();
       found = await fetchOverpass(query);
       cache.write(i, query, found);
-      console.log(`  ${found.length} elementos`);
+      console.log(`  ${found.length} elementos en ${((Date.now() - started) / 1000).toFixed(1)} s`);
     }
     for (const el of found) seen.set(`${el.type}/${el.id}`, el);
   }

@@ -37,7 +37,25 @@ const each = (key: string, vals: string[], rest = '', where = '(area.es)'): stri
 const NORTH = '(area.es)(40,-10,44.5,4.6)';
 const SOUTH = '(area.es)(27.4,-18.5,40,4.6)';
 
-const BLOCKS: Record<string, string[]> = {
+/**
+ * Búsqueda por nombre en dos pasos. Una sentencia como
+ *   nwr["amenity"="community_centre"]["name"~"japon",i](area.es);
+ * tarda ~1 min aunque el valor sea raro: con un área o un bbox grandes, Overpass resuelve
+ * TODOS los filtros de etiqueta con su índice global, y para un regex sobre «name» eso es
+ * recorrer cada nombre distinto del planeta (Query_Statement::execute → collect_ids, modo
+ * ids_useful). Cinco o seis sentencias así superaban los 240 s (bloque 15, 14/12/2026).
+ * En dos pasos, el primero sólo usa valores exactos (índice) y el segundo mira el nombre
+ * únicamente en esos candidatos (filtro de conjunto, modo prefer_ranges): segundos.
+ */
+interface ByName {
+  candidates: string[];
+  name: string;
+}
+const byName = (candidates: string[], name: string): ByName => ({ candidates, name });
+/** Tiempo máximo (s) de los bloques en dos pasos: deberían tardar segundos, no minutos. */
+export const TWO_STEP_TIMEOUT_S = 60;
+
+const BLOCKS: Record<string, string[] | ByName> = {
   'Gastronomía': [
     ...each('amenity', ['restaurant', 'fast_food', 'cafe'], `["cuisine"~"japanese|sushi|ramen|udon|soba|takoyaki|izakaya|teppanyaki|yakitori|okonomiyaki|tonkatsu|matcha",i]`),
     ...each('amenity', ['restaurant', 'fast_food'], `["name"~"${DISH_NAME}",i]`),
@@ -91,37 +109,43 @@ const BLOCKS: Record<string, string[]> = {
     ...each('leisure', ['sports_centre'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
     ...each('club', ['sport'], `["sport"~"(^|;) *(${MARTIAL_RE}) *(;|$)"]`),
   ], // (filtro)
-  // Centros y cultura, jardines e instituciones: cada búsqueda por nombre va por mitades
-  // (norte/sur) o por tipo exacto; el bloque nacional único agotaba los 240 s.
   'Cultura: museos y galerías': each('tourism', ['museum', 'gallery'], `["name"~"${JP_NAME}|oriental",i]`),
-  'Cultura: centros y asociaciones (norte)': [
-    ...each('amenity', ['arts_centre', 'community_centre', 'cultural_centre'], `["name"~"${JP_NAME}",i]`, NORTH),
-    ...each('office', ['association', 'foundation', 'ngo'], `["name"~"${JP_NAME}",i]`, NORTH),
-  ],
-  'Cultura: centros y asociaciones (sur)': [
-    ...each('amenity', ['arts_centre', 'community_centre', 'cultural_centre'], `["name"~"${JP_NAME}",i]`, SOUTH),
-    ...each('office', ['association', 'foundation', 'ngo'], `["name"~"${JP_NAME}",i]`, SOUTH),
-  ],
-  // club=* (cualquier valor) es lo más pesado del bloque: va solo y por mitades.
-  'Cultura: clubes (norte)': [`nwr["club"]["name"~"${JP_NAME}",i]${NORTH};`],
-  'Cultura: clubes (sur)': [`nwr["club"]["name"~"${JP_NAME}",i]${SOUTH};`],
+  // Desde aquí, búsquedas por nombre en dos pasos (byName): ver la explicación en byName().
+  // Sustituyen a los bloques norte/sur de 603dc54, que agotaban el tiempo igualmente.
+  'Cultura: centros culturales': byName(each('amenity', ['arts_centre', 'community_centre', 'cultural_centre']), JP_NAME),
+  'Cultura: asociaciones y fundaciones': byName(each('office', ['association', 'foundation', 'ngo']), JP_NAME),
+  // club=* con cualquier valor (culture, sport, hobby…): la clave sola, sin regex, usa el índice.
+  'Cultura: clubes': byName(['nwr["club"](area.es);'], JP_NAME),
   'Jardines e instituciones': [
     ...each('garden:type', ['japanese']),
     ...each('garden:style', ['japanese']),
     ...each('country', ['JP'], '["office"="diplomatic"]'),
     ...each('diplomatic', ['embassy', 'consulate'], '["country"="JP"]'),
   ],
-  'Jardines y parques por nombre (norte)': each('leisure', ['garden', 'park'], `["name"~"${JP_NAME}",i]`, NORTH),
-  'Jardines y parques por nombre (sur)': each('leisure', ['garden', 'park'], `["name"~"${JP_NAME}",i]`, SOUTH),
+  'Jardines por nombre': byName(each('leisure', ['garden']), JP_NAME),
+  'Parques por nombre': byName(each('leisure', ['park']), JP_NAME),
 };
 
-export const QUERIES: { label: string; query: string }[] = Object.entries(BLOCKS).map(([label, lines]) => ({
+const HEADER = 'area["ISO3166-1"="ES"][admin_level=2]->.es;';
+
+export const QUERIES: { label: string; query: string }[] = Object.entries(BLOCKS).map(([label, block]) => ({
   label,
-  query: `[out:json][timeout:240];
-area["ISO3166-1"="ES"][admin_level=2]->.es;
+  // Bloques de una sola unión (1–14): este texto no debe cambiar, o se invalida su caché
+  // en .cache-osm/ (el nombre del archivo lleva el hash de la consulta).
+  query: Array.isArray(block)
+    ? `[out:json][timeout:240];
+${HEADER}
 (
-  ${lines.join('\n  ')}
+  ${block.join('\n  ')}
 );
+out center tags;
+`
+    : `[out:json][timeout:${TWO_STEP_TIMEOUT_S}];
+${HEADER}
+(
+  ${block.candidates.join('\n  ')}
+)->.cand;
+nwr.cand["name"~"${block.name}",i];
 out center tags;
 `,
 }));

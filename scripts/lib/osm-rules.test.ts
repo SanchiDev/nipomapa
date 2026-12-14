@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { admit, categoryFor } from './osm-rules.ts';
+import { QUERIES, admit, categoryFor } from './osm-rules.ts';
 
 test('categorías de las etiquetas nuevas', () => {
   assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'takoyaki', name: 'Tako' }), 'restaurantes-japoneses');
@@ -70,4 +70,15 @@ test('admit: fuera lo que OSM marca como cerrado', () => {
   assert.equal(admit({ ...r, opening_hours: 'Mo-Su 12:00-16:00; Tu off' }), null);
   // El cierre manda aunque no tenga nombre.
   assert.match(admit({ amenity: 'restaurant', 'disused:amenity': 'restaurant' }) ?? '', /cerrado/);
+});
+
+test('consultas: los bloques en dos pasos no usan regex sobre el índice', () => {
+  const twoStep = QUERIES.filter((q) => q.query.includes('->.cand;'));
+  assert.ok(twoStep.length >= 5);
+  for (const { label, query } of twoStep) {
+    const candidates = query.slice(query.indexOf('(\n'), query.indexOf('->.cand;'));
+    assert.doesNotMatch(candidates, /~/, `${label}: regex en el paso de candidatos`);
+    assert.match(query, /^\[out:json\]\[timeout:60\];/, label);
+    assert.match(query, /^nwr\.cand\["name"~".+",i\];$/m, label);
+  }
 });
