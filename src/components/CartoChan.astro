@@ -29,14 +29,14 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   <button
     type="button"
     id="carto-toggle"
-    class="carto-float nm-press-carto pointer-events-auto relative h-[96px] w-[96px] max-h-none max-w-none shrink-0 rounded-full focus-visible:outline-2 sm:h-[112px] sm:w-[112px]"
+    class="carto-float nm-press-carto pointer-events-auto relative select-none [-webkit-touch-callout:none] h-[96px] w-[96px] max-h-none max-w-none shrink-0 rounded-full focus-visible:outline-2 sm:h-[112px] sm:w-[112px]"
     aria-label="Carto-chan: otra frase"
     aria-expanded="false"
   >
     <span id="carto-spin" class="block size-full">
     <img id="carto-face" src="/carto-chan/web/neutral-192.webp?v=3" srcset={srcset('neutral')} sizes="(min-width: 640px) 112px, 96px"
-      alt="Carto-chan" width="128" height="128" decoding="async"
-      class="size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
+      alt="Carto-chan" width="128" height="128" decoding="async" draggable="false"
+      class="pointer-events-none select-none [-webkit-touch-callout:none] size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
     </span>
   </button>
   <div id="carto-bubble" hidden
@@ -749,6 +749,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       }
       render();
     };
+    // Sin menú nativo de imagen («Guardar imagen como…») al hacer clic derecho o mantener pulsado.
+    toggle?.addEventListener('contextmenu', (event) => event.preventDefault());
     toggle?.addEventListener('click', () => {
       muted = false;
       rotations = 0;
