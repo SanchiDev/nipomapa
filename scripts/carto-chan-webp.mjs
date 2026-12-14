@@ -8,6 +8,9 @@
  * las siluetas de todas, con un margen de 16 px del original. Así el personaje no
  * salta ni cambia de tamaño al pasar de una pose a otra (ni al ponerse las orejas).
  * Si se regeneran, sube el ?v= de CartoChan.astro para saltarse la caché.
+ *
+ * La pose de reposo (resting, sentada, la que pone al cerrar el bocadillo con la ×) usa el
+ * mismo recorte pero no entra en su cálculo: cabe dentro, y así añadirla no movía las demás.
  */
 import sharp from 'sharp';
 import { existsSync } from 'node:fs';
@@ -15,7 +18,11 @@ import { fileURLToPath } from 'node:url';
 
 const DIR = fileURLToPath(new URL('../public/carto-chan/', import.meta.url));
 const POSES = ['neutral', 'happy', 'pointing', 'thinking'];
-const NAMES = [...POSES, ...POSES.map((p) => `${p}_neko`)].filter((n) => existsSync(`${DIR}${n}.png`));
+const withNeko = (list) => [...list, ...list.map((p) => `${p}_neko`)].filter((n) => existsSync(`${DIR}${n}.png`));
+/** Poses que deciden el recorte común. */
+const NAMES = withNeko(POSES);
+/** Poses que se generan con ese recorte sin influir en él. */
+const EXTRA = withNeko(['resting']);
 const WIDTHS = [96, 192, 288, 384];
 /** Píxeles con alfa por debajo de esto cuentan como vacío (halos de antialias). */
 const ALPHA_MIN = 8;
@@ -49,7 +56,7 @@ const clamp = (v, max) => Math.max(0, Math.min(max - side, Math.round(v)));
 const crop = { left: clamp((x0 + x1) / 2 - side / 2, W), top: clamp(y0 - MARGIN, H), width: side, height: side };
 console.log(`Recorte común (${NAMES.length} poses):`, crop);
 
-for (const name of NAMES) {
+for (const name of [...NAMES, ...EXTRA]) {
   for (const w of WIDTHS) {
     await sharp(`${DIR}${name}.png`)
       .extract(crop)

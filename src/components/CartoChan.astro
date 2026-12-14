@@ -7,6 +7,8 @@
  *   neutral (reposo), happy, pointing y thinking. Frases en src/data/cartoChanMessages.ts.
  * - Modo neko: con una ficha de Manga y anime abierta usa las mismas poses con orejas de
  *   gato (<pose>_neko-<ancho>.webp). Lo decide src/lib/carto-chan.ts (evento carto:neko).
+ * - Reposo: cerrada con la ×, se sienta (resting / resting_neko). Al volver a hablar (toque,
+ *   aviso nuevo, easter egg, logo 図) recupera la pose de la frase.
  * - Nunca tapa los controles del mapa. Se cierra con la × sólo hasta recargar (el logo 図 la reabre).
  */
 import { NEAR_ME_BUTTON, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
@@ -350,10 +352,15 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   const WIDTHS = [96, 192, 288, 384] as const;
   /** Modo neko (orejas de gato): con una ficha de Manga y anime abierta. */
   let neko = false;
+  /** Sentada en reposo: cerrada con la × (sustituye a la pose hasta que vuelva a hablar). */
+  let resting = false;
+  /** Imagen que toca mostrar: la pose de la frase o, en reposo, la de estar sentada. */
+  type CartoFace = CartoPose | 'resting';
+  const facePose = (): CartoFace => (resting ? 'resting' : pose);
   /** Pose y modo que muestra ahora la imagen. */
-  let shown: { pose: CartoPose; neko: boolean } = { pose, neko };
-  const file = (p: CartoPose, n: boolean, w: number): string => `/carto-chan/web/${p}${n ? '_neko' : ''}-${w}.webp?v=3`;
-  const srcsetOf = (p: CartoPose, n: boolean): string => WIDTHS.map((w) => `${file(p, n, w)} ${w}w`).join(', ');
+  let shown: { pose: CartoFace; neko: boolean } = { pose, neko };
+  const file = (p: CartoFace, n: boolean, w: number): string => `/carto-chan/web/${p}${n ? '_neko' : ''}-${w}.webp?v=3`;
+  const srcsetOf = (p: CartoFace, n: boolean): string => WIDTHS.map((w) => `${file(p, n, w)} ${w}w`).join(', ');
   /** Ancho que elegirá el srcset en esta pantalla (el mismo que se precarga). */
   const pickWidth = (): number => {
     const need = (window.innerWidth >= 640 ? 112 : 96) * window.devicePixelRatio;
@@ -361,7 +368,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   };
   /** Precarga y descodifica una imagen (las ya cargadas resuelven al momento). */
   const loaded = new Map<string, Promise<void>>();
-  function preload(p: CartoPose, n: boolean): Promise<void> {
+  function preload(p: CartoFace, n: boolean): Promise<void> {
     const url = file(p, n, pickWidth());
     let ready = loaded.get(url);
     if (!ready) {
@@ -379,8 +386,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
    */
   let renderId = 0;
   function render(): void {
-    if (!face || (shown.pose === pose && shown.neko === neko)) return;
-    const target = { pose, neko };
+    const target = { pose: facePose(), neko };
+    if (!face || (shown.pose === target.pose && shown.neko === target.neko)) return;
     shown = target;
     const id = ++renderId;
     face.style.opacity = '0';
@@ -428,7 +435,13 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   /** Pone o quita las orejas de gato (precargando sus poses para que no parpadee). */
   function setNeko(on: boolean): void {
     neko = on;
-    if (on) for (const p of POSES) void preload(p, true);
+    if (on) for (const p of [...POSES, 'resting'] as const) void preload(p, true);
+    render();
+  }
+
+  /** Se sienta (cerrada con la ×) o se levanta para volver a hablar. */
+  function setResting(on: boolean): void {
+    resting = on;
     render();
   }
 
@@ -482,6 +495,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     // Cualquier frase nueva retira la lista de cercanos (la de cercanos la vuelve a poner).
     clearNearby();
     updateActions();
+    // Vuelve a hablar: se levanta (la pose de la frase la pone setPose/render justo abajo).
+    resting = false;
     // En plena racha de toques o girando, cambia la frase pero no la cara: el fundido de
     // la pose dejaría a Carto-chan casi invisible durante la vuelta.
     if (holdPose || spinning) pose = tip.pose;
@@ -588,6 +603,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     if (!root) return;
     // Precarga de las poses en la resolución que usará esta pantalla.
     for (const p of POSES) void preload(p, false);
+    // La de reposo, para que al cerrar con la × se siente sin parpadeo.
+    void preload('resting', false);
     // Si la ficha se abrió antes de que Carto-chan arrancara (p. ej. con ?sitio=), se pone al día.
     openSlug = cartoOpenSlug();
     setNeko(cartoNekoActive());
@@ -730,6 +747,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       clearNearby();
       setOpen(false);
       muted = true;
+      setResting(true);
     });
     // Cada toque: otra frase de la baraja (para cerrar, la ×). Easter egg: a los 5, 10 y
     // 15 toques seguidos (y cada 5 más) da una vuelta y suelta una frase graciosa.
