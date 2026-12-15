@@ -71,7 +71,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
         </div>
       </>
     )}
-    <button type="button" id="carto-close" class="nm-press absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-sumi text-xs text-paper" aria-label="Cerrar mensaje">×</button>
+    <button type="button" id="carto-close" class="carto-close nm-press absolute -top-2 -right-2 grid size-6 place-items-center rounded-full text-sm leading-none text-sumi/70 hover:text-sumi" aria-label="Cerrar mensaje"><span aria-hidden="true">×</span></button>
   </div>
 </div>
 
@@ -140,6 +140,22 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     -webkit-mask: linear-gradient(#000 0 0) left 0 bottom 12px / 1.5px 22px no-repeat, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) left 0 bottom 12px / 1.5px 22px no-repeat exclude, linear-gradient(#000 0 0);
+  }
+  /*
+   * × de cierre: el mismo cristal washi que los controles flotantes (papel
+   * translúcido + desenfoque + borde fino, claro y oscuro por tokens), en vez del
+   * círculo de tinta sólido que competía con Carto-chan. Se ve de 24 px, pero el
+   * ::before amplía la zona táctil a 40 × 40 px sin cambiar el dibujo.
+   */
+  .carto-close {
+    @apply washi-panel;
+    box-shadow: 0 1px 2px rgb(28 28 28 / 0.08);
+  }
+  .carto-close::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 9999px;
   }
   .carto-bubble::before,
   .carto-bubble::after {
