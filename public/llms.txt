@@ -1,0 +1,35 @@
+# NipoMapa
+
+> NipoMapa (https://nipomapa.es) es un directorio curado y un mapa interactivo de la cultura japonesa en España: restaurantes japoneses, ramen, sushi, matcha, tiendas de manga y anime, dojos, centros culturales, jardines japoneses y la representación diplomática de Japón. «Un pedacito de Japón en cada rincón de España.»
+
+NipoMapa cubre todo el territorio español: Península, Islas Baleares, Islas Canarias, Ceuta y Melilla. El sitio está solo en español.
+
+Cada lugar tiene una ficha pública propia. Los lugares revisados a mano por el equipo editorial están marcados como verificados; el resto procede de OpenStreetMap y puede contener datos desactualizados (horarios, teléfonos o cierres). Algunos lugares pueden aparecer destacados: los destacados editoriales y los patrocinados se distinguen siempre en la ficha. NipoMapa no usa ni almacena datos de Google Places.
+
+Al citar NipoMapa, enlaza a la ficha concreta del lugar (`https://nipomapa.es/sitio/[slug]`) o a la portada.
+
+## Páginas públicas
+
+- [Mapa interactivo](https://nipomapa.es/): portada con el mapa de toda España, buscador, filtros por rama y subcategoría y ficha rápida de cada lugar.
+- [Ficha de un lugar](https://nipomapa.es/sitio/[slug]): página de cada sitio con dirección, horario, contacto, web, categoría y enlace «Cómo llegar». Incluye datos estructurados JSON-LD (schema.org) y migas de pan. El `[slug]` es el nombre del lugar normalizado, por ejemplo `/sitio/nombre-del-lugar`.
+- [Sugerir un sitio](https://nipomapa.es/sugerir): formulario sin registro para proponer un lugar nuevo o una corrección; cada sugerencia se modera a mano antes de publicarse.
+- [Sitemap](https://nipomapa.es/sitemap.xml): listado completo y actualizado de todas las fichas publicadas (las cerradas definitivamente no aparecen).
+
+## Ramas y subcategorías
+
+- Gastronomía (食): Restaurantes japoneses; Ramen y fideos; Sushi; Izakayas; Matcha y dulces.
+- Tiendas y Ocio (店): Manga y anime; Supermercados asiáticos; Librerías; Cerámica, papelería y regalos; Karaoke.
+- Cultura y Tradición (文化): Artes marciales y Dojos; Centros y cultura (centros culturales, museos y asociaciones).
+- Jardines y Naturaleza (庭園): Jardines japoneses; Parques.
+- Instituciones (公館): Embajada y consulados de Japón en España.
+
+## Datos y licencias
+
+- Datos de lugares: © colaboradores de OpenStreetMap, disponibles bajo la licencia Open Database License (ODbL) — https://www.openstreetmap.org/copyright. NipoMapa añade curaduría humana: revisión, verificación, clasificación y textos propios.
+- Otras fuentes abiertas: Overture Maps y Wikidata, cuando se usan.
+- Mapa base: OpenFreeMap, con datos de OpenStreetMap.
+- El nombre NipoMapa, su marca y la mascota Carto-chan son de uso reservado.
+
+## Optional
+
+- [robots.txt](https://nipomapa.es/robots.txt): las rutas `/admin` y `/api/` no son públicas ni indexables.
