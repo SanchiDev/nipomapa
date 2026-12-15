@@ -112,6 +112,7 @@ Para usar la subida de fotos en local hace falta `npx wrangler login`, porque el
 SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:osm -- --dry-run   # revisar (sin claves: solo cuenta Overpass)
 SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:osm
 SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:referencias
+SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run import:municipios   # límites IGN: municipio de cada lugar
 ```
 
 **Usuario administrador:** créalo en Supabase (*Authentication → Users*) y asígnale el rol desde el editor SQL:
@@ -142,6 +143,7 @@ npm run deploy   # = npm run build && wrangler deploy
 | `npm run check` | Comprobación de tipos (`astro check`), debe quedar a 0 |
 | `npm run deploy` | Compila y despliega en Cloudflare Workers |
 | `npm run import:osm` | Importa y deduplica lugares desde OpenStreetMap (nuevos como pendientes) |
+| `npm run import:municipios` | Carga comunidades, provincias y municipios (IGN) en `regions` y asigna el municipio de cada lugar |
 | `npm run test:osm` | Pruebas de las reglas de importación y deduplicación |
 | `npm run import:referencias` | Da de alta los espacios culturales de referencia |
 
@@ -153,6 +155,7 @@ npm run deploy   # = npm run build && wrangler deploy
 | **Ilustraciones de Carto-chan** (`public/carto-chan/`) | © Álvaro (SanchiDev). **Todos los derechos reservados** (*All rights reserved*) |
 | **Marca NipoMapa** (nombre, lema, sello 図, favicons y `og-image.png`) | © Álvaro (SanchiDev). **Todos los derechos reservados** (*All rights reserved*) |
 | **Datos de lugares** | © colaboradores de OpenStreetMap, bajo [ODbL](https://www.openstreetmap.org/copyright) |
+| **Límites municipales** | © Instituto Geográfico Nacional (Equipamiento Geográfico de Referencia Nacional), [CC BY 4.0](https://www.ign.es), vía [es-atlas](https://github.com/martgnz/es-atlas) |
 
 La licencia MIT cubre **solo el código**. Las ilustraciones de Carto-chan y la marca NipoMapa no se pueden reutilizar, modificar ni redistribuir sin permiso por escrito: si haces un fork, sustitúyelas por las tuyas. Detalle en [`NOTICE`](NOTICE).
 

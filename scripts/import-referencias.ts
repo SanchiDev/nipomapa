@@ -272,7 +272,8 @@ async function main(): Promise<void> {
         attribution: osmId ? `NipoMapa · coordenadas ${ATTRIBUTION}` : 'NipoMapa',
         source_url: ref.website ?? (osmId ? `https://www.openstreetmap.org/${osmId}` : null),
         fields: Object.keys(fields),
-        raw: { osm: osmId, coords: ref.coords ?? null, fuente: ref.fuente, ...(el?.tags ?? {}) },
+        // addr:city curada: el mapa la usa como municipio si OSM no la trae (y aún no hay regions).
+        raw: { osm: osmId, coords: ref.coords ?? null, fuente: ref.fuente, 'addr:city': ref.ciudad, ...(el?.tags ?? {}) },
         last_seen_at: new Date().toISOString(),
       },
       { onConflict: 'source,external_id' },
