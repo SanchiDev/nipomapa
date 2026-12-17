@@ -16,17 +16,26 @@ const [published, drafts, verified, pending, pendingPlaces, ghosts] = (
     ghostFilter(db.from('places').select('id', head)),
   ])
 ).map((r) => r.count ?? 0) as [number, number, number, number, number, number];
+// Sin la migración 20261217210000 (place_quality) la tarjeta no aparece.
+// Mismo criterio que la lista: sólo publicados sin verificar (al verificar o archivar, salen).
+const webDead = await db
+  .from('place_quality')
+  .select('place_id,places!inner(status,is_verified)', head)
+  .eq('web_status', 'dead')
+  .eq('places.status', 'published')
+  .eq('places.is_verified', false);
 const stats = [
   { label: 'Publicados', value: published, href: '/admin/lugares?estado=published' },
   { label: 'Verificados', value: verified, href: '/admin/lugares?verificado=1' },
   { label: 'Lugares por revisar (OSM)', value: pendingPlaces, href: '/admin/pendientes' },
   { label: 'Borradores', value: drafts, href: '/admin/lugares?estado=draft' },
   { label: 'Sugerencias pendientes', value: pending, href: '/admin/sugerencias' },
-  { label: 'Posibles fantasmas (sin web, teléfono, horario ni calle)', value: ghosts, href: '/admin/lugares?calidad=fantasmas' },
+  { label: 'Posibles fantasmas (sin contacto, horario ni calle)', value: ghosts, href: '/admin/lugares?calidad=fantasmas' },
+  ...(webDead.error ? [] : [{ label: 'Web caída (comprobada dos veces)', value: webDead.count ?? 0, href: '/admin/lugares?calidad=web-caida' }]),
 ];
 ---
 <AdminLayout title="Panel">
-  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
     {stats.map((s) => (
       <a href={s.href} class="rounded-xl bg-paper p-4 shadow-sm hover:shadow">
         <p class="text-3xl font-semibold tabular-nums">{s.value.toLocaleString('es-ES')}</p>

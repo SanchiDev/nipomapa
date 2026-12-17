@@ -1,68 +1,183 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { loadCategories } from '../../../lib/categories';
-import { ghostFilter } from '../../../lib/admin-quality';
+import { ghostFilter, suspicion } from '../../../lib/admin-quality';
 import type { Place } from '../../../lib/types';
 
 export const prerender = false;
 
 const PAGE_SIZE = 50;
+/** Tope de filas que se leen para ordenar por sospecha en memoria (PostgREST da 1000 por página). */
+const MAX_REVIEW_ROWS = 5000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const db = Astro.locals.db!;
 const params = Astro.url.searchParams;
 const q = params.get('q')?.trim() ?? '';
 const estado = params.get('estado');
 const verificado = params.get('verificado') === '1';
-/** «Posibles fantasmas»: publicados sin verificar y sin web, teléfono, horario ni calle. */
-const fantasmas = params.get('calidad') === 'fantasmas';
+const calidadParam = params.get('calidad');
+/**
+ * Listas de revisión (ordenadas por sospecha, con Verificar/Archivar en cada fila):
+ *  - fantasmas: publicados sin verificar y sin web, teléfono, correo, redes, horario,
+ *    Wikidata ni calle (ghostFilter).
+ *  - web-caida: publicados sin verificar cuya web no resuelve o da 404/410
+ *    (place_quality, que rellena npm run auditar:calidad).
+ */
+const calidad = calidadParam === 'fantasmas' || calidadParam === 'web-caida' ? calidadParam : null;
 const page = Math.max(1, Number(params.get('pagina') ?? '1') || 1);
 
 let message: string | null = null;
-if (fantasmas && Astro.request.method === 'POST') {
+if (calidad && Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  const rowId = String(f.get('row') ?? '');
+  // Botón de una fila («verify:<id>») o acción sobre los marcados.
+  const [rowAction, rowId] = String(f.get('row') ?? '').split(':');
+  const action = rowAction || String(f.get('action') ?? '');
   const ids = (rowId ? [rowId] : f.getAll('id').map(String)).filter((id) => UUID.test(id)).slice(0, PAGE_SIZE);
-  if (ids.length > 0) {
-    // Archivar, no borrar: la fuente OSM sigue enlazada y el sitio no vuelve a entrar en
-    // la siguiente sincronización. Sólo si sigue cumpliendo el filtro (nadie lo ha
-    // verificado o completado entretanto).
-    const { data, error } = await ghostFilter(db.from('places').update({ status: 'archived' }).in('id', ids)).select('id');
+  // Archivar, no borrar: la fuente OSM sigue enlazada y el sitio no vuelve a entrar en la
+  // siguiente sincronización. Verificar: lo he comprobado y existe (sale de estas listas).
+  const patch = action === 'archive' ? { status: 'archived' } : action === 'verify' ? { is_verified: true } : null;
+  if (patch && ids.length > 0) {
+    const { data, error } = await db.from('places').update(patch).in('id', ids).eq('status', 'published').eq('is_verified', false).select('id');
     const n = data?.length ?? 0;
-    message = error ? `Error: ${error.message}` : `${n} ${n === 1 ? 'lugar archivado' : 'lugares archivados'}.`;
+    const verb = action === 'archive' ? 'archivado' : 'verificado';
+    message = error ? `Error: ${error.message}` : `${n} ${n === 1 ? `lugar ${verb}` : `lugares ${verb}s`}.`;
   } else {
     message = 'No has marcado ningún lugar.';
   }
 }
 
-type Row = Pick<Place, 'id' | 'slug' | 'name' | 'status' | 'operational_status' | 'is_verified' | 'featured_type' | 'updated_at' | 'primary_category_id'> & {
-  place_sources: { source: string; external_id: string; source_url: string | null }[];
+async function pages<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<{ rows: T[]; error: string | null }> {
+  const rows: T[] = [];
+  for (let from = 0; from < MAX_REVIEW_ROWS; from += 1000) {
+    const { data, error } = await fetchPage(from, from + 999);
+    if (error) return { rows, error: error.message };
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return { rows, error: null };
+}
+
+// --- Lista general -------------------------------------------------------------------
+type Row = Pick<Place, 'id' | 'slug' | 'name' | 'status' | 'operational_status' | 'is_verified' | 'featured_type' | 'updated_at'>;
+let rows: Row[] = [];
+let count = 0;
+let error: string | null = null;
+
+// --- Listas de revisión --------------------------------------------------------------
+type ReviewRow = Pick<Place, 'id' | 'slug' | 'name' | 'primary_category_id' | 'municipality_id' | 'website'> & {
+  municipality: { name: string } | null;
+  score: number;
+  reasons: string[];
+  osm?: { external_id: string; source_url: string | null };
+  catName?: string;
 };
-let query = db
-  .from('places')
-  .select('id,slug,name,status,operational_status,is_verified,featured_type,updated_at,primary_category_id,place_sources(source,external_id,source_url)', { count: 'exact' })
-  .order(fantasmas ? 'name' : 'updated_at', { ascending: fantasmas })
-  .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
-if (q) query = query.ilike('name', `%${q.replace(/[%_]/g, '')}%`);
-if (fantasmas) query = ghostFilter(query);
-else if (estado === 'draft' || estado === 'pending' || estado === 'published' || estado === 'archived') query = query.eq('status', estado);
-if (verificado && !fantasmas) query = query.eq('is_verified', true);
-const { data, count, error } = await query.overrideTypes<Row[], { merge: false }>();
-const rows = data ?? [];
-const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+let review: ReviewRow[] = [];
+/** Sin la migración 20261217210000 no hay avisos de web ni de OSM: la lista sigue funcionando. */
+let qualityMissing = false;
+
+if (!calidad) {
+  let query = db
+    .from('places')
+    .select('id,slug,name,status,operational_status,is_verified,featured_type,updated_at', { count: 'exact' })
+    .order('updated_at', { ascending: false })
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  if (q) query = query.ilike('name', `%${q.replace(/[%_]/g, '')}%`);
+  if (estado === 'draft' || estado === 'pending' || estado === 'published' || estado === 'archived') query = query.eq('status', estado);
+  if (verificado) query = query.eq('is_verified', true);
+  const res = await query.overrideTypes<Row[], { merge: false }>();
+  rows = res.data ?? [];
+  count = res.count ?? 0;
+  error = res.error?.message ?? null;
+} else {
+  const tree = await loadCategories(db);
+  type Quality = { place_id: string; web_status: string | null; web_url: string | null; web_detail: string | null; osm_missing_since: string | null };
+  const quality = await pages<Quality>((a, b) =>
+    db.from('place_quality').select('place_id,web_status,web_url,web_detail,osm_missing_since').or('web_status.eq.dead,osm_missing_since.not.is.null').order('place_id').range(a, b),
+  );
+  qualityMissing = quality.error !== null;
+  const qById = new Map(quality.rows.map((r) => [r.place_id, r]));
+
+  const cols = 'id,slug,name,primary_category_id,municipality_id,website,municipality:regions(name)';
+  type Base = Omit<ReviewRow, 'score' | 'reasons' | 'osm' | 'catName'>;
+  let base: { rows: Base[]; error: string | null };
+  if (calidad === 'fantasmas') {
+    base = await pages<Base>((a, b) => {
+      let query = ghostFilter(db.from('places').select(cols));
+      if (q) query = query.ilike('name', `%${q.replace(/[%_]/g, '')}%`);
+      return query.order('id').range(a, b).overrideTypes<Base[], { merge: false }>();
+    });
+  } else {
+    const deadIds = quality.rows.filter((r) => r.web_status === 'dead').map((r) => r.place_id);
+    const found: Base[] = [];
+    let err: string | null = null;
+    for (let i = 0; i < deadIds.length; i += 100) {
+      let query = db.from('places').select(cols).in('id', deadIds.slice(i, i + 100)).eq('status', 'published').eq('is_verified', false);
+      if (q) query = query.ilike('name', `%${q.replace(/[%_]/g, '')}%`);
+      const res = await query.overrideTypes<Base[], { merge: false }>();
+      if (res.error) err = res.error.message;
+      // Si la web ha cambiado desde la comprobación, el aviso ya no vale.
+      found.push(...(res.data ?? []).filter((p) => p.website !== null && p.website === qById.get(p.id)?.web_url));
+    }
+    base = { rows: found, error: err };
+  }
+  error = base.error;
+
+  // Sitios publicados por municipio: «municipio pequeño» = muy pocos en NipoMapa.
+  const perMunicipality = new Map<number, number>();
+  const published = await pages<{ municipality_id: number | null }>((a, b) =>
+    db.from('places').select('municipality_id').eq('status', 'published').not('municipality_id', 'is', null).order('id').range(a, b),
+  );
+  for (const p of published.rows) if (p.municipality_id !== null) perMunicipality.set(p.municipality_id, (perMunicipality.get(p.municipality_id) ?? 0) + 1);
+
+  const rootOf = (id: number) => {
+    const slug = tree.byId.get(id)?.slug;
+    return slug ? tree.rootSlugOf[slug] ?? null : null;
+  };
+  review = base.rows
+    .map((p) => {
+      const qr = qById.get(p.id);
+      const s = suspicion({
+        name: p.name,
+        rootSlug: rootOf(p.primary_category_id),
+        municipalityPlaces: p.municipality_id !== null ? perMunicipality.get(p.municipality_id) ?? 0 : null,
+        webDead: qr?.web_status === 'dead' && qr.web_url === p.website,
+        osmMissing: Boolean(qr?.osm_missing_since),
+      });
+      return { ...p, ...s };
+    })
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'es'));
+  count = review.length;
+  review = review.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Enlace al elemento OSM, sólo para la página visible.
+  if (review.length) {
+    const { data: sources } = await db
+      .from('place_sources')
+      .select('place_id,external_id,source_url')
+      .eq('source', 'osm')
+      .in('place_id', review.map((r) => r.id));
+    const byPlace = new Map(((sources ?? []) as { place_id: string; external_id: string; source_url: string | null }[]).map((s) => [s.place_id, s]));
+    for (const r of review) {
+      const src = byPlace.get(r.id);
+      if (src) r.osm = src;
+    }
+  }
+  for (const r of review) r.catName = tree.byId.get(r.primary_category_id)?.name_es ?? '—';
+}
+
+const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 const pageHref = (n: number) => {
   const u = new URL(Astro.url);
   u.searchParams.set('pagina', String(n));
   return u.pathname + u.search;
 };
-const tree = fantasmas ? await loadCategories(db) : null;
-const catName = (id: number) => tree?.byId.get(id)?.name_es ?? '—';
-const osmOf = (r: Row) => r.place_sources.find((s) => s.source === 'osm');
+const title = calidad === 'fantasmas' ? `Posibles fantasmas (${count.toLocaleString('es-ES')})` : calidad === 'web-caida' ? `Web caída (${count.toLocaleString('es-ES')})` : 'Lugares';
 ---
-<AdminLayout title={fantasmas ? `Posibles fantasmas (${(count ?? 0).toLocaleString('es-ES')})` : 'Lugares'}>
+<AdminLayout title={title}>
   <div class="mb-4 flex flex-wrap items-end gap-2">
     <form class="flex flex-wrap gap-2">
       <input name="q" value={q} placeholder="Buscar por nombre" class="rounded border border-sumi/20 bg-paper px-3 py-1.5 text-sm" />
-      <select name="estado" class="rounded border border-sumi/20 bg-paper px-2 py-1.5 text-sm" disabled={fantasmas}>
+      <select name="estado" class="rounded border border-sumi/20 bg-paper px-2 py-1.5 text-sm" disabled={calidad !== null}>
         <option value="">Todos</option>
         <option value="published" selected={estado === 'published'}>Publicados</option>
         <option value="pending" selected={estado === 'pending'}>Pendientes de revisión</option>
@@ -71,54 +186,77 @@ const osmOf = (r: Row) => r.place_sources.find((s) => s.source === 'osm');
       </select>
       <select name="calidad" class="rounded border border-sumi/20 bg-paper px-2 py-1.5 text-sm" aria-label="Calidad de los datos">
         <option value="">Cualquier calidad</option>
-        <option value="fantasmas" selected={fantasmas}>Posibles fantasmas</option>
+        <option value="fantasmas" selected={calidad === 'fantasmas'}>Posibles fantasmas</option>
+        <option value="web-caida" selected={calidad === 'web-caida'}>Web caída</option>
       </select>
       <button class="rounded bg-sumi px-3 py-1.5 text-sm text-paper">Filtrar</button>
     </form>
     <a href="/admin/lugares/nuevo" class="ml-auto rounded-full bg-sumi px-4 py-1.5 text-sm text-paper">Nuevo lugar</a>
   </div>
-  {fantasmas && (
+  {calidad === 'fantasmas' && (
     <p class="mb-4 max-w-3xl text-sm text-nezumi">
-      Publicados, sin verificar y sin web, teléfono, horario ni dirección de calle: los candidatos a nodo fantasma de OSM
-      (locales que ya no existen o mal situados). Compruébalos en el mapa de OSM y archiva los que no existan. Archivar los quita
-      del mapa y no vuelven a entrar en la siguiente sincronización.
+      Publicados, sin verificar y sin web, teléfono, correo, redes, horario, Wikidata ni dirección de calle: candidatos a nodo
+      fantasma de OSM. Arriba, los más sospechosos (borrados en OSM, y gastronomía o tiendas en municipios con muy pocos sitios
+      o con un nombre de una sola palabra). «Verificar» si existe; «Archivar» si no: sale del mapa y no vuelve a entrar en la
+      siguiente sincronización. Antes, <code>npm run auditar:calidad</code> completa los que OSM sí respalda.
+    </p>
+  )}
+  {calidad === 'web-caida' && (
+    <p class="mb-4 max-w-3xl text-sm text-nezumi">
+      Publicados sin verificar cuya web no resuelve o responde 404/410 en dos comprobaciones de <code>npm run auditar:calidad</code>.
+      Suele ser un local cerrado.
+    </p>
+  )}
+  {qualityMissing && (
+    <p class="mb-4 rounded bg-beni/10 p-2 text-sm text-beni">
+      Sin avisos de web ni de OSM: falta aplicar la migración 20261217210000_calidad_lugares.sql en Supabase.
     </p>
   )}
   {message && <p class="mb-4 rounded bg-matcha/10 p-2 text-sm text-matcha" role="status">{message}</p>}
-  {error && <p class="text-beni">{error.message}</p>}
-  {fantasmas ? (
-    rows.length === 0 ? (
-      <p class="text-nezumi">Ningún lugar publicado cumple el filtro. 🎌</p>
+  {error && <p class="text-beni">{error}</p>}
+  {calidad ? (
+    review.length === 0 ? (
+      <p class="text-nezumi">Ningún lugar cumple el filtro. 🎌</p>
     ) : (
       <form method="post">
         <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <label class="flex items-center gap-2"><input type="checkbox" id="todos" /> Marcar todos</label>
-          <button class="rounded-full border border-sumi/30 px-3 py-1">Archivar marcados</button>
+          <button name="action" value="verify" class="rounded-full border border-matcha px-3 py-1 text-matcha">Verificar marcados</button>
+          <button name="action" value="archive" class="rounded-full border border-sumi/30 px-3 py-1">Archivar marcados</button>
         </div>
         <table class="w-full overflow-hidden rounded-xl bg-paper text-sm shadow-sm">
           <thead class="bg-sumi/5 text-left">
-            <tr><th class="w-8 p-2"></th><th class="p-2">Nombre</th><th class="p-2">Subcategoría</th><th class="p-2">Fuente</th><th class="p-2"></th></tr>
+            <tr><th class="w-8 p-2"></th><th class="p-2">Nombre</th><th class="p-2">Subcategoría · municipio</th><th class="p-2">Fuente</th><th class="p-2"></th></tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
-              const osm = osmOf(r);
-              return (
-                <tr class="border-t border-sumi/5 align-top">
-                  <td class="p-2"><input type="checkbox" name="id" value={r.id} class="sel" aria-label={`Marcar ${r.name}`} /></td>
-                  <td class="p-2">
-                    <a class="text-ai underline" href={`/admin/lugares/${r.id}`}>{r.name}</a>
-                    <a class="ml-2 text-xs text-nezumi underline" href={`/sitio/${r.slug}`} target="_blank">ficha ↗</a>
-                  </td>
-                  <td class="p-2">{catName(r.primary_category_id)}</td>
-                  <td class="p-2 text-xs text-nezumi">
-                    {osm?.source_url ? <a class="underline" href={osm.source_url} target="_blank" rel="noopener">{osm.external_id} ↗</a> : osm ? osm.external_id : 'sin OSM'}
-                  </td>
-                  <td class="whitespace-nowrap p-2 text-right">
-                    <button name="row" value={r.id} class="rounded-full border border-sumi/30 px-3 py-1">Archivar</button>
-                  </td>
-                </tr>
-              );
-            })}
+            {review.map((r) => (
+              <tr class="border-t border-sumi/5 align-top">
+                <td class="p-2"><input type="checkbox" name="id" value={r.id} class="sel" aria-label={`Marcar ${r.name}`} /></td>
+                <td class="p-2">
+                  <a class="text-ai underline" href={`/admin/lugares/${r.id}`}>{r.name}</a>
+                  <a class="ml-2 text-xs text-nezumi underline" href={`/sitio/${r.slug}`} target="_blank">ficha ↗</a>
+                  {r.reasons.length > 0 && (
+                    <span class="mt-1 flex flex-wrap gap-1">
+                      {r.reasons.map((reason) => (
+                        <span class:list={['rounded-full px-2 py-0.5 text-xs', reason === 'Web caída' || reason === 'Borrado en OSM' ? 'bg-beni/15 text-beni' : 'bg-sumi/10 text-nezumi']}>{reason}</span>
+                      ))}
+                    </span>
+                  )}
+                  {calidad === 'web-caida' && r.website && <span class="mt-1 block break-all text-xs text-nezumi">{r.website}</span>}
+                </td>
+                <td class="p-2">
+                  {r.catName}
+                  {r.municipality && <span class="block text-xs text-nezumi">{r.municipality.name}</span>}
+                </td>
+                <td class="p-2 text-xs text-nezumi">
+                  {r.osm?.source_url ? <a class="underline" href={r.osm.source_url} target="_blank" rel="noopener">{r.osm.external_id} ↗</a> : r.osm ? r.osm.external_id : 'sin OSM'}
+                </td>
+                <td class="whitespace-nowrap p-2 text-right">
+                  <button name="row" value={`verify:${r.id}`} class="rounded-full border border-matcha px-3 py-1 text-matcha">Verificar</button>
+                  <button name="row" value={`archive:${r.id}`} class="rounded-full border border-sumi/30 px-3 py-1">Archivar</button>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </form>
@@ -140,8 +278,8 @@ const osmOf = (r: Row) => r.place_sources.find((s) => s.source === 'osm');
   )}
   <p class="mt-4 flex gap-3 text-sm">
     {page > 1 && <a class="underline" href={pageHref(page - 1)}>← Anterior</a>}
-    <span class="text-nezumi">Página {page} de {pages} · {(count ?? 0).toLocaleString('es-ES')} lugares</span>
-    {page < pages && <a class="underline" href={pageHref(page + 1)}>Siguiente →</a>}
+    <span class="text-nezumi">Página {page} de {totalPages} · {count.toLocaleString('es-ES')} lugares</span>
+    {page < totalPages && <a class="underline" href={pageHref(page + 1)}>Siguiente →</a>}
   </p>
 </AdminLayout>
 
