@@ -209,8 +209,8 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
     <footer class="mt-10 space-y-2 border-t border-sumi/10 pt-4 text-xs text-nezumi">
       {/* Un clic: /sugerir abre el formulario de corrección de este sitio (place_id ya puesto) y llega a /admin/sugerencias. */}
       <p>
-        ¿Ha cerrado o cambiado algún dato?
-        <a class="text-ai underline underline-offset-2 hover:text-sumi" href={`/sugerir?sitio=${encodeURIComponent(place.slug)}&tipo=edit_place`} rel="nofollow">Reportar cambio</a>
+        ¿Cerrado o datos incorrectos?
+        <a class="underline underline-offset-2 hover:text-sumi" href={`/sugerir?sitio=${encodeURIComponent(place.slug)}&tipo=edit_place`} rel="nofollow">Avisar</a>
       </p>
       {sources.length > 0 && (
         <p>Fuentes: {attributionText(sources).join(' · ')}{sources.some((s) => s.license === 'ODbL-1.0') && ' — disponible bajo la Open Database License'}.</p>

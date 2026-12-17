@@ -50,8 +50,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       {place ? (
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">¿Qué ocurre?</legend>
+          <label class="flex gap-2 text-sm"><input type="radio" name="kind" value="report_closed" checked={kind === 'report_closed'} /> Ha cerrado (para siempre o por una temporada)</label>
           <label class="flex gap-2 text-sm"><input type="radio" name="kind" value="edit_place" checked={kind !== 'report_closed'} /> Hay datos incorrectos o incompletos</label>
-          <label class="flex gap-2 text-sm"><input type="radio" name="kind" value="report_closed" checked={kind === 'report_closed'} /> Ha cerrado</label>
         </fieldset>
       ) : (
         <>
@@ -84,8 +84,9 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         </>
       )}
       <label class="block text-sm">
-        <span class="font-medium">{place ? 'Cuéntanos qué hay que cambiar *' : 'Por qué lo recomiendas'}</span>
-        <textarea name="message" rows="4" maxlength="2000" required={Boolean(place)} class="field"></textarea>
+        <span class="font-medium" id="message-label">{place ? (kind === 'report_closed' ? 'Detalles (opcional)' : 'Cuéntanos qué hay que cambiar *') : 'Por qué lo recomiendas'}</span>
+        <textarea name="message" id="message" rows="4" maxlength="2000" required={Boolean(place) && kind !== 'report_closed'} class="field"
+          placeholder={place ? 'Ej.: lo vi con la persiana bajada y un cartel de traspaso; el teléfono ha cambiado…' : undefined}></textarea>
       </label>
       <label class="block text-sm">
         <span class="font-medium">Tu email (opcional)</span>
@@ -100,6 +101,20 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
   </main>
   <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer slot="head"></script>
   {status === 'ok' && <CartoChan initial="suggest:thanks" />}
+  {place && (
+    <script>
+      // Avisar de un cierre no exige explicación; una corrección sí (hay que saber qué cambiar).
+      const message = document.getElementById('message') as HTMLTextAreaElement | null;
+      const label = document.getElementById('message-label');
+      const sync = (): void => {
+        const closed = (document.querySelector('input[name="kind"]:checked') as HTMLInputElement | null)?.value === 'report_closed';
+        if (message) message.required = !closed;
+        if (label) label.textContent = closed ? 'Detalles (opcional)' : 'Cuéntanos qué hay que cambiar *';
+      };
+      document.querySelectorAll('input[name="kind"]').forEach((r) => r.addEventListener('change', sync));
+      sync();
+    </script>
+  )}
 </BaseLayout>
 
 <style>

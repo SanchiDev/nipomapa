@@ -235,6 +235,12 @@ function content(place: QuickPlace): HTMLElement[] {
   const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'nm-press col-span-2 flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
   actions.append(full);
   body.append(actions);
+  // Pie discreto: abre /sugerir con este sitio ya elegido (cierre o corrección) → cola de /admin/sugerencias.
+  const report = el('p', 'pt-1 text-center text-xs text-nezumi', '¿Cerrado o datos incorrectos? ');
+  const reportLink = link(`/sugerir?sitio=${encodeURIComponent(place.slug)}&tipo=edit_place`, 'underline underline-offset-2 hover:text-sumi', 'Avisar');
+  reportLink.rel = 'nofollow';
+  report.append(reportLink);
+  body.append(report);
   return [header(place), body];
 }
 
