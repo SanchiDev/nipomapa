@@ -1,29 +1,32 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { ghostFilter } from '../../lib/admin-quality';
 
 export const prerender = false;
 
 const db = Astro.locals.db!;
 const head = { count: 'exact', head: true } as const;
-const [published, drafts, verified, pending, pendingPlaces] = (
+const [published, drafts, verified, pending, pendingPlaces, ghosts] = (
   await Promise.all([
     db.from('places').select('id', head).eq('status', 'published'),
     db.from('places').select('id', head).eq('status', 'draft'),
     db.from('places').select('id', head).eq('status', 'published').eq('is_verified', true),
     db.from('suggestions').select('id', head).eq('status', 'pending'),
     db.from('places').select('id', head).eq('status', 'pending'),
+    ghostFilter(db.from('places').select('id', head)),
   ])
-).map((r) => r.count ?? 0) as [number, number, number, number, number];
+).map((r) => r.count ?? 0) as [number, number, number, number, number, number];
 const stats = [
   { label: 'Publicados', value: published, href: '/admin/lugares?estado=published' },
   { label: 'Verificados', value: verified, href: '/admin/lugares?verificado=1' },
   { label: 'Lugares por revisar (OSM)', value: pendingPlaces, href: '/admin/pendientes' },
   { label: 'Borradores', value: drafts, href: '/admin/lugares?estado=draft' },
   { label: 'Sugerencias pendientes', value: pending, href: '/admin/sugerencias' },
+  { label: 'Posibles fantasmas (sin web, teléfono, horario ni calle)', value: ghosts, href: '/admin/lugares?calidad=fantasmas' },
 ];
 ---
 <AdminLayout title="Panel">
-  <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
     {stats.map((s) => (
       <a href={s.href} class="rounded-xl bg-paper p-4 shadow-sm hover:shadow">
         <p class="text-3xl font-semibold tabular-nums">{s.value.toLocaleString('es-ES')}</p>

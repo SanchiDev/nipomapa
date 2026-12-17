@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { P_JP, P_SHOP, P_DISH, P_MANGA, QUERIES, SWEETS, admit, categoryFor, hasJapaneseName, selectedBy, words } from './osm-rules.ts';
+import { BACKING_KEYS, P_JP, P_SHOP, P_DISH, P_MANGA, QUERIES, SWEETS, admit, categoryFor, hasBackingData, hasJapaneseName, lowConfidenceReason, selectedBy, words } from './osm-rules.ts';
 
 test('categorías de las etiquetas nuevas', () => {
   assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'takoyaki', name: 'Tako' }), 'restaurantes-japoneses');
@@ -56,7 +56,7 @@ test('karaoke y diplomáticos', () => {
 });
 
 test('admit: fuera lo que OSM marca como cerrado', () => {
-  const r = { amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Kyoto' };
+  const r = { amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Kyoto', 'addr:street': 'Calle Mayor' };
   assert.equal(admit(r), null);
   assert.match(admit({ ...r, 'disused:amenity': 'restaurant' }) ?? '', /disused:/);
   assert.match(admit({ ...r, 'abandoned:shop': 'anime' }) ?? '', /abandoned:/);
@@ -104,7 +104,7 @@ test('artes marciales: fuera escuelas chinas y coreanas', () => {
   assert.equal(admit({ sport: 'aikido', leisure: 'dojo', name: 'Aikido Taichikan' }), null);
   // Fuera de artes marciales la regla no se aplica.
   assert.equal(admit({ tourism: 'museum', name: 'Museo de Arte de China y Japón' }), null);
-  assert.equal(admit({ amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Chinatown' }), null);
+  assert.equal(admit({ amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Chinatown', phone: '+34 900 000 000' }), null);
 });
 
 test('nombres: sólo palabras completas (castella ≠ castellano)', () => {
@@ -144,4 +144,26 @@ test('nombres: lo japonés sigue entrando (plurales y signos incluidos)', () => 
   assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'japanese', name: 'Sobado Pasiego' }), 'restaurantes-japoneses');
   assert.equal(categoryFor({ amenity: 'restaurant', cuisine: 'japanese', name: 'Noodles Box' }), 'ramen');
   assert.equal(categoryFor({ shop: 'gift', name: 'Mangas y Más' }), 'manga-anime');
+});
+
+test('baja confianza: gastronomía con sólo nombre y cocina, fuera', () => {
+  const fantasma = { amenity: 'restaurant', cuisine: 'japanese', name: 'Sushi Talarn' };
+  assert.match(admit(fantasma) ?? '', /baja confianza/);
+  assert.match(admit({ amenity: 'restaurant', name: 'Ramen Kagura' }) ?? '', /baja confianza/);
+  assert.match(admit({ amenity: 'cafe', cuisine: 'japanese', name: 'Matcha Bar' }) ?? '', /baja confianza/);
+  assert.match(admit({ shop: 'pastry', name: 'Mochis Lola' }) ?? '', /baja confianza/);
+  // Ciudad o código postal sueltos no sitúan el local.
+  assert.match(admit({ ...fantasma, 'addr:city': 'Talarn', 'addr:postcode': '25630' }) ?? '', /baja confianza/);
+  // Un valor vacío tampoco respalda nada.
+  assert.match(admit({ ...fantasma, website: ' ' }) ?? '', /baja confianza/);
+  // Cualquier dato de respaldo basta.
+  for (const k of BACKING_KEYS) assert.equal(admit({ ...fantasma, [k]: 'x' }), null, k);
+  assert.equal(hasBackingData({ ...fantasma, 'contact:phone': '+34 973 000 000' }), true);
+  assert.equal(hasBackingData(fantasma), false);
+  // Fuera de gastronomía no se aplica: un dojo o un jardín sin web siguen entrando.
+  assert.equal(lowConfidenceReason({ leisure: 'dojo', name: 'Dojo Zen' }), null);
+  assert.equal(lowConfidenceReason({ leisure: 'garden', 'garden:type': 'japanese', name: 'Jardín' }), null);
+  assert.equal(admit({ shop: 'anime', name: 'Otaku Shop' }), null);
+  // El cierre y los demás descartes mandan sobre la baja confianza.
+  assert.match(admit({ ...fantasma, 'disused:amenity': 'restaurant' }) ?? '', /cerrado/);
 });

@@ -253,6 +253,57 @@ export function closureReason(tags: Tags): string | null {
   return null;
 }
 
+/**
+ * Subcategorías de gastronomía: donde más abundan los nodos «fantasma» (un restaurante
+ * cerrado hace años, o mal situado, que en OSM sólo conserva nombre y cuisine).
+ */
+const GASTRONOMY = new Set(['restaurantes-japoneses', 'ramen', 'sushi', 'izakayas', 'cafeterias-matcha']);
+/**
+ * Etiquetas que respaldan que el local existe y alguien lo ha comprobado: dirección de
+ * calle, contacto (web, teléfono, correo, redes), horario, enlace a Wikidata o fecha de
+ * comprobación. addr:city o addr:postcode sueltos no cuentan: no sitúan el local.
+ */
+export const BACKING_KEYS = [
+  'addr:street',
+  'addr:housenumber',
+  'addr:place',
+  'addr:full',
+  'website',
+  'contact:website',
+  'url',
+  'phone',
+  'contact:phone',
+  'contact:mobile',
+  'email',
+  'contact:email',
+  'facebook',
+  'contact:facebook',
+  'instagram',
+  'contact:instagram',
+  'opening_hours',
+  'wikidata',
+  'brand:wikidata',
+  'check_date',
+  'survey:date',
+] as const;
+
+/** ¿Trae algún dato de respaldo además del nombre y la cocina? */
+export const hasBackingData = (tags: Tags): boolean => BACKING_KEYS.some((k) => get(tags, k).trim() !== '');
+
+/**
+ * Baja confianza (17/12/2026, nodo fantasma de Talarn): un local de gastronomía que en
+ * OSM sólo trae nombre y cocina, sin dirección de calle, contacto ni horario, no se
+ * importa. Devuelve el motivo, o null si hay algún respaldo o no es gastronomía.
+ * Los ya importados que hoy caerían aquí no se archivan solos: salen en
+ * imported_now_rejected del informe, en npm run audit:sospechosos y en el filtro
+ * «Posibles fantasmas» de /admin/lugares.
+ */
+export function lowConfidenceReason(tags: Tags): string | null {
+  const category = categoryFor(tags);
+  if (!category || !GASTRONOMY.has(category) || hasBackingData(tags)) return null;
+  return 'baja confianza: sólo nombre y cocina, sin dirección ni contacto';
+}
+
 /** Tiene alguna etiqueta (además de sport) que ya lo hace japonés por sí misma. */
 function hasJapaneseSignal(tags: Tags): boolean {
   return /japanese/i.test(get(tags, 'cuisine')) || get(tags, 'garden:type') === 'japanese' || get(tags, 'garden:style') === 'japanese' || get(tags, 'shop') === 'anime';
@@ -275,7 +326,8 @@ function hasJapaneseSignal(tags: Tags): boolean {
  *
  * Criterio para tiendas genéricas que entran sólo por el nombre (supermercado o
  * konbini «Japón…»): fuera bazares y «todo a 100». El resto entra como pendiente y se
- * revisa en /admin/pendientes antes de publicarse.
+ * revisa en /admin/pendientes antes de publicarse. *
+ * Lo último: fuera la gastronomía sin ningún dato de respaldo (lowConfidenceReason()).
  */
 export function admit(tags: Tags): string | null {
   const closed = closureReason(tags);
@@ -314,7 +366,7 @@ export function admit(tags: Tags): string | null {
   if (['supermarket', 'convenience', 'oriental', 'japanese'].includes(shop) && !/asian|japanese/i.test(get(tags, 'origin'))) {
     if (RE_BAZAR.test(name)) return 'bazar con nombre «japonés»';
   }
-  return null;
+  return lowConfidenceReason(tags);
 }
 
 /**
