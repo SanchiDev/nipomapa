@@ -244,3 +244,27 @@ html.dark {
   }
   .maplibregl-ctrl-attrib a { color: var(--color-nezumi); }
 }
+
+/*
+ * Mapa incrustado de /explorar (ExploreView.astro): botones Península/Canarias y «Cerca de mí»
+ * como en la portada, cuyas reglas viven en el <style> de index.astro.
+ */
+#explore-map .maplibregl-ctrl-group.nm-region-jump button {
+  width: auto;
+  padding: 0 0.6rem;
+  font: 500 12px/29px var(--font-sans);
+  color: var(--color-sumi);
+}
+@media (max-width: 639px) {
+  #explore-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-geolocate {
+    width: 40px;
+    height: 40px;
+  }
+  #explore-map .maplibregl-ctrl-group.nm-region-jump button {
+    width: 100%;
+    height: auto;
+    padding: 0.5rem 0.875rem;
+    font-size: 14px;
+    line-height: 20px;
+  }
+}

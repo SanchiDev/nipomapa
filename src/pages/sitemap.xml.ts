@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { publicClient } from '../lib/supabase';
 import { cache } from '../lib/http';
+import { loadCategories } from '../lib/categories';
+import { MIN_PLACES, explorePath, loadProvinceCounts, type ProvinceCounts } from '../lib/explore';
 
 export const prerender = false;
 
@@ -23,8 +25,10 @@ function urlEntry(loc: string, lastmod?: string): string {
 }
 
 /**
- * Sitemap de https://nipomapa.es: portada, formulario de sugerencias y todas las fichas
- * publicadas. Las cerradas definitivamente se omiten (sus fichas llevan noindex).
+ * Sitemap de https://nipomapa.es: portada, formulario de sugerencias, /explorar con sus
+ * páginas de provincia y de provincia + categoría (sólo las que tienen al menos
+ * MIN_PLACES sitios, las mismas que responden 200) y todas las fichas publicadas.
+ * Las cerradas definitivamente se omiten (sus fichas llevan noindex).
  */
 export const GET: APIRoute = async ({ site }) => {
   const base = site ?? new URL('https://nipomapa.es');
@@ -48,10 +52,27 @@ export const GET: APIRoute = async ({ site }) => {
     if (data.length < PAGE) break;
   }
 
+  let explore: ProvinceCounts[] = [];
+  try {
+    explore = await loadProvinceCounts(db, await loadCategories(db));
+  } catch (err) {
+    // Sin /explorar este rato, pero el sitemap de las fichas sigue saliendo.
+    console.error('sitemap /explorar', err);
+  }
+  const exploreUrls = explore
+    .filter((p) => p.total >= MIN_PLACES)
+    .flatMap((p) => [
+      urlEntry(new URL(explorePath(p.province.slug), base).toString(), p.updatedAt ?? undefined),
+      ...[...p.byCategory.entries()]
+        .filter(([, n]) => n >= MIN_PLACES)
+        .map(([slug]) => urlEntry(new URL(explorePath(p.province.slug, slug), base).toString(), p.updatedAt ?? undefined)),
+    ]);
+
   const latest = rows.reduce<string | undefined>((max, r) => (!max || r.updated_at > max ? r.updated_at : max), undefined);
   const urls = [
     urlEntry(new URL('/', base).toString(), latest),
     urlEntry(new URL('/sugerir', base).toString()),
+    ...(exploreUrls.length ? [urlEntry(new URL('/explorar', base).toString(), latest), ...exploreUrls] : []),
     ...rows.map((r) => urlEntry(new URL(`/sitio/${r.slug}`, base).toString(), r.updated_at)),
   ];
 

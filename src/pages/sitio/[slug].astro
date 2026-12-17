@@ -10,6 +10,7 @@ import { lngLat } from '../../lib/geo';
 import { googleDirectionsUrl } from '../../lib/maps';
 import { buildPlaceShare, placeOgImageUrl } from '../../lib/og-place';
 import { cache } from '../../lib/http';
+import { MIN_PLACES, categoryIdsUnder, countProvincePlaces, explorePath } from '../../lib/explore';
 import { formatOpeningHours } from '../../lib/opening-hours';
 
 export const prerender = false;
@@ -77,6 +78,23 @@ const crumbs = [
 const hours = formatOpeningHours(place.opening_hours);
 // Vuelta al mapa sin historial (entrada desde Google, WhatsApp…): centra y abre este sitio.
 const mapHref = `/?sitio=${encodeURIComponent(place.slug)}`;
+
+// Vuelta a su provincia en /explorar: sólo a las páginas que existen (>= MIN_PLACES sitios).
+const exploreLinks: { href: string; label: string }[] = [];
+if (province && !closed) {
+  try {
+    const [inProvince, inCategory, inRoot] = await Promise.all([
+      countProvincePlaces(db, province.id),
+      countProvincePlaces(db, province.id, categoryIdsUnder(tree, category.slug)),
+      rootCategory.id !== category.id ? countProvincePlaces(db, province.id, categoryIdsUnder(tree, rootCategory.slug)) : Promise.resolve(0),
+    ]);
+    if (inProvince >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug), label: `Japón en ${province.name}` });
+    if (inCategory >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug, category.slug), label: `${category.name_es} en ${province.name}` });
+    else if (inRoot >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug, rootCategory.slug), label: `${rootCategory.name_es} en ${province.name}` });
+  } catch (err) {
+    console.error('[sitio] Enlaces a /explorar', err);
+  }
+}
 
 // Vista previa al compartir (WhatsApp, Telegram, X…): la tarjeta 図 del sitio, la misma que /?sitio=<slug>.
 const share = await buildPlaceShare({ place, category, root: rootCategory, municipality, province });
@@ -177,6 +195,15 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 
     {place.description_es && (
       <section class="prose mt-8 max-w-none whitespace-pre-line text-base leading-relaxed">{place.description_es}</section>
+    )}
+
+    {exploreLinks.length > 0 && (
+      <nav aria-label={`Más sitios en ${province?.name}`} class="mt-8 flex flex-wrap items-center gap-2 text-sm">
+        <span class="text-nezumi">Explora más:</span>
+        {exploreLinks.map((l) => (
+          <a class="nm-press rounded-full border border-sumi/15 px-3 py-1 hover:border-sumi/35 hover:text-shu" href={l.href}>{l.label} →</a>
+        ))}
+      </nav>
     )}
 
     <footer class="mt-10 space-y-2 border-t border-sumi/10 pt-4 text-xs text-nezumi">

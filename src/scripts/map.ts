@@ -72,6 +72,13 @@ export interface MapOptions {
   onBackgroundClick?: () => void;
   /** El mapa terminó de cargar (oculta avisos previos como «tarda en cargar»). */
   onReady?: () => void;
+  /** Encuadre inicial [[oeste, sur], [este, norte]] (páginas /explorar); por defecto, la Península. */
+  initialBounds?: [[number, number], [number, number]] | null;
+  /**
+   * Mapa incrustado en una página que se desplaza (/explorar): la rueda sólo hace zoom con
+   * Ctrl/⌘ y en móvil se arrastra con dos dedos, para no secuestrar el scroll de la página.
+   */
+  embedded?: boolean;
 }
 
 /** Error con un mensaje ya pensado para el usuario. */
@@ -244,7 +251,7 @@ export interface NearbyResult {
   combined: boolean;
 }
 
-export async function createMap({ container, categories, onSelect, initialFilter, places, onError, onReady, onBackgroundClick }: MapOptions) {
+export async function createMap({ container, categories, onSelect, initialFilter, places, onError, onReady, onBackgroundClick, initialBounds, embedded = false }: MapOptions) {
   if (!hasWebGL2()) {
     throw new MapLoadError(
       'Tu navegador no permite dibujar el mapa (WebGL2 no disponible o desactivado). Actualiza el navegador o prueba con otro.',
@@ -287,8 +294,18 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const map = new MapLibreMap({
     container,
     style: STYLE_URL,
-    bounds: PENINSULA_BOUNDS,
-    fitBoundsOptions: { padding: 24 },
+    bounds: initialBounds ?? PENINSULA_BOUNDS,
+    fitBoundsOptions: { padding: initialBounds ? 36 : 24, maxZoom: 13 },
+    cooperativeGestures: embedded,
+    ...(embedded
+      ? {
+          locale: {
+            'CooperativeGesturesHandler.WindowsHelpText': 'Usa Ctrl + rueda del ratón para acercar o alejar el mapa',
+            'CooperativeGesturesHandler.MacHelpText': 'Usa ⌘ + rueda o el gesto de pellizco para acercar o alejar el mapa',
+            'CooperativeGesturesHandler.MobileHelpText': 'Usa dos dedos para mover el mapa',
+          },
+        }
+      : {}),
     minZoom: 4, // provisional: updateMinZoom() lo ajusta tras el encuadre inicial
     attributionControl: false,
     maxPitch: 0,
@@ -463,7 +480,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const geolocate = new GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 14 } });
   const attribution = new AttributionControl({
     compact: true,
-    customAttribution: 'Lugares: © OpenStreetMap (ODbL) · Wikidata · NipoMapa',
+    // En el ⓘ del mapa, discreto: el índice de páginas por provincia y categoría.
+    customAttribution: 'Lugares: © OpenStreetMap (ODbL) · Wikidata · NipoMapa · <a href="/explorar">Explorar por provincias y categorías</a>',
   });
   if (MOBILE) {
     // Móvil (como Google Maps): sin +/− (se usa el pellizco) y el resto abajo a la derecha,

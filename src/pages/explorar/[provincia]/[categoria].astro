@@ -1,0 +1,21 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ExploreView from '../../../components/ExploreView.astro';
+import { publicClient } from '../../../lib/supabase';
+import { loadExplorePage } from '../../../lib/explore-page';
+import { cache } from '../../../lib/http';
+
+export const prerender = false;
+
+const site = Astro.site ?? new URL('https://nipomapa.es');
+const data = await loadExplorePage(publicClient(), site, Astro.params['provincia'] ?? '', Astro.params['categoria'] ?? '');
+// Provincia o categoría desconocidas, o menos de 3 sitios en la combinación: 404 (sin páginas pobres).
+if (!data) {
+  Astro.response.headers.set('Cache-Control', cache.public(600, 3600));
+  return new Response(null, { status: 404, statusText: 'No encontrado' });
+}
+Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
+---
+<BaseLayout title={data.title} description={data.description} canonicalPath={data.path} jsonLd={data.jsonLd}>
+  <ExploreView province={data.province} category={data.category} places={data.places} counts={data.counts} provinceTotal={data.provinceTotal} tree={data.tree} />
+</BaseLayout>

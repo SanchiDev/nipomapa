@@ -1,0 +1,131 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { publicClient } from '../../lib/supabase';
+import { loadCategories } from '../../lib/categories';
+import { MIN_PLACES, explorePath, loadProvinceCounts } from '../../lib/explore';
+import { breadcrumbJsonLd } from '../../lib/seo';
+import { cache } from '../../lib/http';
+
+export const prerender = false;
+
+const db = publicClient();
+const tree = await loadCategories(db);
+const provinces = await loadProvinceCounts(db, tree);
+const site = Astro.site ?? new URL('https://nipomapa.es');
+
+// Provincias con página (>= MIN_PLACES sitios), agrupadas por comunidad autónoma.
+const listed = provinces.filter((p) => p.total >= MIN_PLACES);
+const minor = provinces.filter((p) => p.total < MIN_PLACES).sort((a, b) => a.province.name.localeCompare(b.province.name, 'es'));
+const byCommunity = new Map<string, typeof listed>();
+for (const p of [...listed].sort((a, b) => a.province.name.localeCompare(b.province.name, 'es'))) {
+  const key = p.province.community ?? 'Otras';
+  byCommunity.set(key, [...(byCommunity.get(key) ?? []), p]);
+}
+const communities = [...byCommunity.entries()].sort(([a], [b]) => a.localeCompare(b, 'es'));
+
+// Categorías principales: total en España y las provincias con página para cada una.
+const totalPlaces = provinces.reduce((n, p) => n + p.total, 0);
+const branches = tree.roots
+  .map((root) => ({
+    root,
+    total: provinces.reduce((n, p) => n + (p.byCategory.get(root.slug) ?? 0), 0),
+    provinces: provinces
+      .filter((p) => (p.byCategory.get(root.slug) ?? 0) >= MIN_PLACES)
+      .sort((a, b) => (b.byCategory.get(root.slug) ?? 0) - (a.byCategory.get(root.slug) ?? 0) || a.province.name.localeCompare(b.province.name, 'es')),
+  }))
+  .filter((b) => b.total > 0);
+
+const title = 'Explorar NipoMapa por provincias y categorías';
+const description = `${totalPlaces} sitios relacionados con Japón en ${provinces.length} provincias de España: restaurantes, tiendas, cultura, jardines e instituciones, provincia a provincia.`;
+const jsonLd = [
+  breadcrumbJsonLd([
+    { name: 'NipoMapa', url: new URL('/', site).toString() },
+    { name: 'Explorar', url: new URL('/explorar', site).toString() },
+  ]),
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Provincias con sitios japoneses',
+    numberOfItems: listed.length,
+    itemListElement: listed.map((p, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      url: new URL(explorePath(p.province.slug), site).toString(),
+      name: p.province.name,
+    })),
+  },
+];
+
+Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
+---
+<BaseLayout title={title} description={description} canonicalPath="/explorar" jsonLd={jsonLd}>
+  <main class="mx-auto max-w-5xl px-4 py-6">
+    <nav aria-label="Migas de pan" class="mb-4 text-xs text-nezumi">
+      <ol class="flex flex-wrap gap-1">
+        <li><a class="hover:underline" href="/">NipoMapa</a> <span aria-hidden="true">›</span></li>
+        <li aria-current="page">Explorar</li>
+      </ol>
+    </nav>
+    <header class="mb-8">
+      <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">Explorar por provincias y categorías</h1>
+      <p class="mt-2 max-w-3xl text-sumi/80">
+        {totalPlaces} sitios relacionados con Japón en {provinces.length} provincias. Elige una provincia para verlos en el mapa y en un listado, o entra directamente en una categoría.
+      </p>
+      <p class="mt-3 text-sm"><a class="text-ai underline-offset-4 hover:underline" href="/">← Volver al mapa</a></p>
+    </header>
+
+    <section aria-labelledby="por-provincia">
+      <h2 id="por-provincia" class="font-display text-2xl font-bold">Provincias</h2>
+      <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+        {communities.map(([community, list]) => (
+          <section>
+            <h3 class="text-xs font-medium tracking-wide text-nezumi uppercase">{community}</h3>
+            <ul class="mt-2 space-y-2">
+              {list.map((p) => (
+                <li>
+                  <a class="font-medium hover:text-shu hover:underline underline-offset-4" href={explorePath(p.province.slug)}>{p.province.name}</a>
+                  <span class="text-sm text-nezumi"> · {p.total} sitios</span>
+                  <ul class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                    {tree.roots
+                      .filter((r) => (p.byCategory.get(r.slug) ?? 0) >= MIN_PLACES)
+                      .map((r) => (
+                        <li><a class="text-sumi/70 hover:text-sumi hover:underline" href={explorePath(p.province.slug, r.slug)}>{r.name_es} ({p.byCategory.get(r.slug)})</a></li>
+                      ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {minor.length > 0 && (
+        <p class="mt-6 text-xs text-nezumi">
+          Con menos de {MIN_PLACES} sitios, de momento solo en el mapa: {minor.map((p) => `${p.province.name} (${p.total})`).join(', ')}.
+          ¿Conoces alguno más? <a class="underline" href="/sugerir">Sugiérelo</a>.
+        </p>
+      )}
+    </section>
+
+    <section aria-labelledby="por-categoria" class="mt-12">
+      <h2 id="por-categoria" class="font-display text-2xl font-bold">Categorías</h2>
+      <div class="mt-4 grid gap-6 sm:grid-cols-2">
+        {branches.map(({ root, total, provinces: list }) => (
+          <section class="rounded-xl border border-sumi/10 p-4">
+            <h3 class="flex items-center gap-2 font-medium">
+              <span class="inline-block size-2.5 rounded-full" style={`background:${root.color ?? '#1c1c1c'}`} aria-hidden="true"></span>
+              <a class="hover:text-shu hover:underline underline-offset-4" href={`/?categoria=${root.slug}`}>{root.name_es}</a>
+              <span class="text-sm font-normal text-nezumi">· {total} en España</span>
+            </h3>
+            {list.length > 0 && (
+              <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                {list.map((p) => (
+                  <li><a class="text-sumi/75 hover:text-sumi hover:underline" href={explorePath(p.province.slug, root.slug)}>{p.province.name} ({p.byCategory.get(root.slug)})</a></li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
+    </section>
+  </main>
+</BaseLayout>

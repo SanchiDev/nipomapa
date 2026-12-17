@@ -1,0 +1,223 @@
+---
+/**
+ * Página /explorar/[provincia] y /explorar/[provincia]/[categoria]: el mapa interactivo
+ * de NipoMapa encuadrado en la provincia (y filtrado por la categoría) más un listado
+ * HTML renderizado en servidor, para que los buscadores lo indexen.
+ */
+import type { CategoryTree } from '../lib/categories';
+import type { Category } from '../lib/types';
+import type { MapCategory } from '../scripts/map';
+import { MIN_PLACES, describeCounts, explorePath, placesBounds, type ExplorePlace, type ProvinceRegion } from '../lib/explore';
+// CSS de MapLibre en el <head> (como en la portada): controles, atribución ⓘ y avisos de gestos.
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+interface Props {
+  province: ProvinceRegion;
+  /** null: toda la provincia. */
+  category: Category | null;
+  /** Ya filtrados por categoría y ordenados. */
+  places: ExplorePlace[];
+  /** Recuento de toda la provincia por slug de categoría (las ramas suman sus subcategorías). */
+  counts: Map<string, number>;
+  /** Total de la provincia (todas las categorías). */
+  provinceTotal: number;
+  tree: CategoryTree;
+}
+
+const { province, category, places, counts, provinceTotal, tree } = Astro.props;
+
+const mapCategories: MapCategory[] = tree.all.map((c) => {
+  const root = tree.bySlug.get(tree.rootSlugOf[c.slug] ?? c.slug);
+  return { slug: c.slug, name: c.name_es, color: c.color ?? root?.color ?? '#1c1c1c', root: root?.slug ?? c.slug };
+});
+const colorOf = (c: Category): string => c.color ?? tree.bySlug.get(tree.rootSlugOf[c.slug] ?? c.slug)?.color ?? '#1c1c1c';
+const currentRoot = category ? tree.bySlug.get(tree.rootSlugOf[category.slug] ?? category.slug) ?? category : null;
+
+// Ramas con su recuento y, debajo, las subcategorías que tienen página propia (>= MIN_PLACES).
+const branches = tree.roots
+  .map((root) => ({
+    root,
+    count: counts.get(root.slug) ?? 0,
+    subs: tree.all
+      .filter((c) => c.parent_id === root.id && (counts.get(c.slug) ?? 0) >= MIN_PLACES)
+      .map((c) => ({ category: c, count: counts.get(c.slug) ?? 0 })),
+  }))
+  .filter((b) => b.count > 0);
+
+const town = (p: ExplorePlace): string | null => p.municipality?.name ?? null;
+const categoryName = (p: ExplorePlace): string => tree.byId.get(p.primary_category_id)?.name_es ?? 'Sitio';
+const intro = category
+  ? `${places.length} sitios de ${category.name_es.toLowerCase()} relacionados con Japón en la provincia de ${province.name}, con su mapa y su ficha (dirección, horario y cómo llegar).`
+  : `${places.length} sitios relacionados con Japón en la provincia de ${province.name}: ${describeCounts(branches.map((b) => ({ name: b.root.name_es, count: b.count })))}.`;
+
+const config = {
+  categories: mapCategories,
+  filter: category?.slug ?? null,
+  bounds: placesBounds(places),
+};
+const json = JSON.stringify(config).replace(/</g, '\\u003c');
+---
+<main class="mx-auto max-w-5xl px-4 py-6">
+  <nav aria-label="Migas de pan" class="mb-4 text-xs text-nezumi">
+    <ol class="flex flex-wrap gap-1">
+      <li><a class="hover:underline" href="/">NipoMapa</a> <span aria-hidden="true">›</span></li>
+      <li><a class="hover:underline" href="/explorar">Explorar</a> <span aria-hidden="true">›</span></li>
+      {category ? (
+        <li><a class="hover:underline" href={explorePath(province.slug)}>{province.name}</a> <span aria-hidden="true">›</span></li>
+        <li aria-current="page">{category.name_es}</li>
+      ) : (
+        <li aria-current="page">{province.name}</li>
+      )}
+    </ol>
+  </nav>
+
+  <header class="mb-5">
+    <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">
+      {category ? <>{category.name_es} en {province.name}</> : <>Japón en {province.name}</>}
+    </h1>
+    <p class="mt-2 max-w-3xl text-base text-sumi/80">{intro}</p>
+  </header>
+
+  {/* Categorías de la provincia: enlaces sólo a las que tienen página (>= MIN_PLACES sitios). */}
+  <nav aria-label={`Categorías en ${province.name}`} class="mb-5 flex flex-wrap gap-2 text-sm">
+    <a href={explorePath(province.slug)} aria-current={category ? undefined : 'page'}
+      class:list={['nm-press inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5', category ? 'border-sumi/15 hover:border-sumi/35' : 'border-sumi bg-sumi text-shoji']}>
+      Todos <span class="text-xs opacity-70">{provinceTotal}</span>
+    </a>
+    {branches.map(({ root, count }) =>
+      count >= MIN_PLACES ? (
+        <a href={explorePath(province.slug, root.slug)} aria-current={category?.slug === root.slug ? 'page' : undefined}
+          class:list={['nm-press inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5', category?.slug === root.slug ? 'border-sumi bg-sumi text-shoji' : 'border-sumi/15 hover:border-sumi/35']}>
+          <span class="inline-block size-2 rounded-full" style={`background:${colorOf(root)}`} aria-hidden="true"></span>
+          {root.name_es} <span class="text-xs opacity-70">{count}</span>
+        </a>
+      ) : (
+        <span class="inline-flex items-center gap-1.5 rounded-md border border-dashed border-sumi/15 px-3 py-1.5 text-nezumi">
+          <span class="inline-block size-2 rounded-full opacity-60" style={`background:${colorOf(root)}`} aria-hidden="true"></span>
+          {root.name_es} <span class="text-xs">{count}</span>
+        </span>
+      ),
+    )}
+  </nav>
+  {currentRoot && branches.find((b) => b.root.id === currentRoot.id)?.subs.length ? (
+    <nav aria-label={`Subcategorías de ${currentRoot.name_es}`} class="-mt-2 mb-5 flex flex-wrap gap-1.5 text-xs">
+      {branches.find((b) => b.root.id === currentRoot.id)!.subs.map(({ category: sub, count }) => (
+        <a href={explorePath(province.slug, sub.slug)} aria-current={category?.slug === sub.slug ? 'page' : undefined}
+          class:list={['nm-press rounded-md border px-2.5 py-1', category?.slug === sub.slug ? 'border-sumi/70 bg-sumi/85 text-shoji' : 'border-sumi/15 text-sumi/80 hover:border-sumi/35']}>
+          {sub.name_es} <span class="opacity-70">{count}</span>
+        </a>
+      ))}
+    </nav>
+  ) : null}
+
+  {/* Mapa interactivo de NipoMapa, encuadrado en estos sitios. */}
+  <section aria-label={`Mapa de ${category ? `${category.name_es.toLowerCase()} en ` : ''}${province.name}`}
+    class="relative h-[min(60vh,560px)] min-h-[340px] overflow-hidden rounded-xl border border-sumi/10 bg-ai-soft/40">
+    <div id="explore-map" class="h-full w-full"></div>
+    <aside id="quick" data-selectable aria-live="polite" aria-label="Vista previa del sitio" aria-hidden="true" inert
+      class="pointer-events-none absolute inset-x-2 bottom-2 z-20 max-h-[calc(100%-1rem)] translate-y-[110%] overflow-y-auto overscroll-contain rounded-xl washi-panel washi-solid opacity-0 transition duration-300 ease-out data-[open]:pointer-events-auto data-[open]:translate-y-0 data-[open]:opacity-100 sm:inset-x-auto sm:top-3 sm:left-3 sm:bottom-auto sm:max-h-[calc(100%-1.5rem)] sm:w-80 sm:-translate-x-8 sm:translate-y-0 sm:data-[open]:translate-x-0">
+      <button type="button" id="quick-close" class="nm-press select-none absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-md border border-sumi/15 bg-shoji/90 text-xl text-sumi hover:text-shu" aria-label="Cerrar vista previa">×</button>
+      <div id="quick-body"></div>
+    </aside>
+    <p id="explore-map-error" role="alert" hidden class="absolute inset-x-4 top-1/3 z-20 mx-auto max-w-sm rounded-xl washi-panel washi-solid p-4 text-center text-sm"></p>
+    <noscript><p class="absolute inset-x-4 top-1/3 rounded bg-paper p-4 text-center text-sm shadow">El mapa necesita JavaScript; abajo tienes todos los sitios.</p></noscript>
+  </section>
+  <p class="mt-2 text-xs text-nezumi">
+    <a class="underline underline-offset-2 hover:text-sumi" href={category ? `/?categoria=${category.slug}` : '/'}>Abrir el mapa completo de NipoMapa</a>
+  </p>
+
+  <section class="mt-8" aria-labelledby="explore-list">
+    <h2 id="explore-list" class="font-display text-2xl font-bold">
+      {places.length} {places.length === 1 ? 'sitio' : 'sitios'}{category ? ` de ${category.name_es.toLowerCase()}` : ''} en {province.name}
+    </h2>
+    <ol class="mt-4 divide-y divide-sumi/10 border-y border-sumi/10">
+      {places.map((p) => (
+        <li class="py-4">
+          <article class="flex flex-col gap-1">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-nezumi">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block size-2 rounded-full" style={`background:${colorOf(tree.byId.get(p.primary_category_id) ?? tree.roots[0]!)}`} aria-hidden="true"></span>
+                {categoryName(p)}
+              </span>
+              {town(p) && <span>· {town(p)}</span>}
+              {p.featured_type === 'editorial' && <span class="rounded bg-kin/15 px-1.5 py-0.5 font-medium text-kin">Selección NipoMapa</span>}
+              {p.featured_type === 'sponsored' && <span class="rounded bg-kin/15 px-1.5 py-0.5 font-medium text-kin">Patrocinado</span>}
+              {p.is_verified && <span class="rounded bg-matcha/15 px-1.5 py-0.5 font-medium text-matcha">Verificado</span>}
+              {p.operational_status === 'temporarily_closed' && <span class="rounded bg-beni/10 px-1.5 py-0.5 font-medium text-beni">Cerrado temporalmente</span>}
+            </div>
+            <h3 class="font-display text-lg font-bold leading-snug">
+              <a class="hover:text-shu hover:underline underline-offset-4" href={`/sitio/${p.slug}`}>{p.name}</a>
+            </h3>
+            {p.summary_es && <p class="line-clamp-2 text-sm text-sumi/80">{p.summary_es}</p>}
+            <p class="text-xs">
+              <a class="text-ai underline-offset-2 hover:underline" href={`/?sitio=${encodeURIComponent(p.slug)}`} data-show-on-map={p.slug}>Ver en el mapa</a>
+            </p>
+          </article>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <p class="mt-8 text-sm">
+    <a class="text-ai underline-offset-4 hover:underline" href="/explorar">← Otras provincias y categorías</a>
+  </p>
+  <script type="application/json" id="explore-config" set:html={json} />
+</main>
+
+<script>
+  import type { MapCategory } from '../scripts/map';
+  import { loadPlaces } from '../scripts/places';
+  import { createQuickCard } from '../scripts/quick-card';
+
+  const config = JSON.parse(document.getElementById('explore-config')?.textContent ?? '{}') as {
+    categories: MapCategory[];
+    filter: string | null;
+    bounds: [[number, number], [number, number]] | null;
+  };
+  const container = document.getElementById('explore-map');
+  const errorBox = document.getElementById('explore-map-error');
+  const quickRoot = document.getElementById('quick');
+  const quickBody = document.getElementById('quick-body');
+  const quickClose = document.getElementById('quick-close') as HTMLButtonElement | null;
+  const quick = quickRoot && quickBody && quickClose ? createQuickCard({ root: quickRoot, body: quickBody, close: quickClose }) : null;
+
+  const showError = (message: string): void => {
+    if (!errorBox) return;
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+  };
+
+  if (container) {
+    const places = loadPlaces(config.categories);
+    places.catch(() => showError('No se pudieron cargar los sitios del mapa. El listado de abajo sigue disponible.'));
+    try {
+      const { createMap } = await import('../scripts/map');
+      const map = await createMap({
+        container,
+        categories: config.categories,
+        initialFilter: config.filter,
+        initialBounds: config.bounds,
+        embedded: true,
+        places,
+        onSelect: (slug, city, lngLat) => void quick?.open(slug, city, undefined, lngLat),
+        onBackgroundClick: () => quick?.close(),
+        onError: showError,
+      });
+      // «Ver en el mapa» de cada sitio del listado: sube al mapa y abre su ficha, sin salir de la página.
+      document.addEventListener('click', (e) => {
+        const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-show-on-map]');
+        if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const slug = link.dataset['showOnMap'] ?? '';
+        e.preventDefault();
+        container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        void places.then(() => {
+          const pick = map.jumpToPlace(slug);
+          void quick?.open(slug, pick?.props.m, undefined, pick?.lngLat);
+        });
+      });
+    } catch (err) {
+      console.error('[NipoMapa] No se pudo iniciar el mapa:', err);
+      showError(err instanceof Error && err.name === 'MapLoadError' ? err.message : 'No se pudo cargar el mapa. El listado de abajo sigue disponible.');
+    }
+  }
+</script>
