@@ -2,54 +2,87 @@
  * Auditoría de calidad de los lugares publicados sin verificar. Se ejecuta en el PC de
  * Álvaro (Overpass falla desde GitHub Actions), NUNCA en el Worker.
  *
- *   npm run auditar:calidad -- --dry-run      # consulta todo y lo cuenta; no escribe nada
- *   npm run auditar:calidad                   # completa datos y guarda los avisos
- *   npm run auditar:calidad -- --solo-osm     # sólo la parte de OSM
+ *   npm run auditar:calidad -- --dry-run      # consulta todo y enseña el reparto; no escribe nada
+ *   npm run auditar:calidad                   # completa datos y guarda la clasificación
+ *   npm run auditar:calidad -- --solo-osm     # sin comprobar webs (usa las ya guardadas)
  *   npm run auditar:calidad -- --solo-webs    # sólo la comprobación de webs
- *   --limite=N (primeros N lugares de cada parte, para probar) · --json=<ruta> (informe)
+ *   --limite=N (primeros N, para probar) · --json=<ruta> (informe completo)
+ *   --casos="Calonge Còmics,Talarn" (dónde cae cada uno; por defecto los casos conocidos)
  *
- * 1. OSM («Posibles fantasmas», mismo filtro que /admin: ghostFilter): vuelve a pedir a
- *    Overpass cada elemento OSM enlazado y completa los campos vacíos con sus etiquetas
- *    actuales, alternativas incluidas (contact:phone, contact:website, instagram,
- *    facebook, wikidata…). Si un nodo sigue sin calle, busca el edificio o centro
- *    comercial que lo contiene (is_in) y toma su dirección. Con eso sale del filtro solo.
- *    Además: si OSM ya lo marca cerrado pasa a permanently_closed, y si el elemento ya no
- *    existe en OSM se guarda como aviso «Borrado en OSM» (sube arriba en /admin).
- *    Nunca pisa un valor existente ni un campo de locked_fields.
- * 2. Webs (todos los publicados sin verificar con website): el dominio no resuelve
- *    (ENOTFOUND) o responde 404/410 → se repite al final de la pasada (al menos 60 s
- *    después) y, si vuelve a fallar, aviso «Web caída» en /admin. 403, 429, 5xx, plazos y
- *    errores de certificado no cuentan (suelen ser antibots o caídas pasajeras).
+ * NUNCA cierra ni archiva nada: sólo completa campos vacíos y clasifica. Decide una
+ * persona en /admin (Verificar / Archivar).
  *
- * Necesita la migración 20261217210000_calidad_lugares.sql (tabla place_quality).
- * Credenciales: SUPABASE_URL (o PUBLIC_SUPABASE_URL) y SUPABASE_SERVICE_ROLE_KEY, del
- * entorno o de .env / .dev.vars.
+ * 1. Webs (publicados sin verificar con website): el dominio no resuelve (ENOTFOUND) o da
+ *    404/410 → se repite al final (≥ 60 s después); si vuelve a fallar, «web caída».
+ * 2. Cola de revisión = posibles fantasmas (ghostFilter) + webs caídas. Para cada uno se
+ *    vuelve a pedir a Overpass su elemento OSM con metadatos (out meta):
+ *    - completa campos vacíos con etiquetas alternativas o con la dirección del edificio
+ *      o centro comercial que lo contiene; si con eso deja de ser fantasma, sale solo;
+ *    - señales: versión y fecha del último cambio, comercios a 75 y 150 m, cadena conocida
+ *      (brand=* o Name Suggestion Index), etiqueta específica (shop=comics…);
+ *    - si el elemento ya no existe, busca a 60 m otro con nombre equivalente (nodo
+ *      sustituido por el edificio, por ejemplo): sólo si no lo hay cuenta como borrado.
+ *    Con eso, classify() (scripts/lib/quality.ts) lo pone en «cierre-probable», «revisar»
+ *    o «respaldado», con las pruebas que se ven en /admin.
+ *
+ * Necesita las migraciones 20261217210000_calidad_lugares.sql y
+ * 20261217220000_calidad_clasificacion.sql (tabla place_quality) para escribir; en
+ * --dry-run no. Credenciales: SUPABASE_URL (o PUBLIC_SUPABASE_URL) y
+ * SUPABASE_SERVICE_ROLE_KEY, del entorno o de .env / .dev.vars.
  */
 import { lookup } from 'node:dns/promises';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Agent, fetch } from 'undici';
 import { COURTESY_PAUSE_MS, fetchOverpass, type OsmElement } from './lib/osm.ts';
 import { closureReason } from './lib/osm-rules.ts';
-import { describeWeb, enrichmentPatch, isDeadWeb, pickEnclosing, type PlaceFields, type WebCheck } from './lib/quality.ts';
-import { ghostFilter } from '../src/lib/admin-quality.ts';
+import { sameName } from './lib/dedupe.ts';
+import {
+  COMMERCE,
+  chainOf,
+  classify,
+  describeWeb,
+  enrichmentPatch,
+  explicitTagOf,
+  isCommerce,
+  isDeadWeb,
+  pickEnclosing,
+  type Classification,
+  type PlaceFields,
+  type ReviewGroup,
+  type WebCheck,
+} from './lib/quality.ts';
+import { ghostFilter, nameWords, SMALL_MUNICIPALITY_MAX } from '../src/lib/admin-quality.ts';
+import { lngLat } from '../src/lib/geo.ts';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const ONLY_OSM = process.argv.includes('--solo-osm');
 const ONLY_WEB = process.argv.includes('--solo-webs');
 const LIMIT = Number(process.argv.find((a) => a.startsWith('--limite='))?.slice('--limite='.length)) || Infinity;
 const JSON_OUT = process.argv.find((a) => a.startsWith('--json='))?.slice('--json='.length);
+const CASES = (process.argv.find((a) => a.startsWith('--casos='))?.slice('--casos='.length) ?? 'Calonge Còmics,Talarn,La Guarida del Otaku')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 const PAGE = 1000;
-/** Elementos por consulta a Overpass (etiquetas) y nodos por consulta is_in. */
+/** Elementos por consulta a Overpass: metadatos, y consultas con foreach (is_in, around). */
 const OSM_CHUNK = 200;
-const IS_IN_CHUNK = 40;
+const FOREACH_CHUNK = 40;
 /** Webs comprobadas a la vez, plazo de cada una y espera mínima antes de repetir. */
 const WEB_CONCURRENCY = 8;
 const WEB_TIMEOUT_MS = 15_000;
 const WEB_RECHECK_GAP_MS = 60_000;
+/** Radio para buscar el sustituto de un elemento OSM borrado. */
+const REPLACED_RADIUS_M = 60;
+
+const GASTRONOMY_ROOT = 'gastronomia';
+const CHAINS: ReadonlySet<string> = new Set(
+  (JSON.parse(readFileSync(new URL('./data/cadenas-nsi.json', import.meta.url), 'utf8')) as { nombres: string[] }).nombres,
+);
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 async function selectAll<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
@@ -65,172 +98,38 @@ interface QualityRow {
   place_id: string;
   web_url: string | null;
   web_status: string | null;
+  web_detail: string | null;
   web_dead_since: string | null;
   osm_missing_since: string | null;
 }
 
+interface Classified {
+  id: string;
+  name: string;
+  osm: string | null;
+  municipality: string | null;
+  group: ReviewGroup;
+  score: number;
+  evidence: string[];
+}
+
 interface Report {
   dry_run: boolean;
-  osm: {
+  web: { checked: number; dead: { id: string; name: string; url: string; detail: string }[]; recovered: number; unknown: Record<string, number> };
+  queue: {
     ghosts: number;
+    web_dead: number;
     without_osm: number;
-    elements: number;
-    enriched: { id: string; name: string; osm: string; fields: string[]; from_enclosing: boolean }[];
-    closed: { id: string; name: string; osm: string; reason: string }[];
-    missing: { id: string; name: string; osm: string }[];
-    with_brand_only: { id: string; name: string; osm: string; brand: string }[];
+    enriched: { id: string; name: string; osm: string; fields: string[]; from_enclosing: boolean; still_ghost: boolean }[];
+    replaced: { id: string; name: string; osm: string; by: string }[];
+    groups: Record<ReviewGroup | 'completado', number>;
+    items: Classified[];
     errors: string[];
   };
-  web: {
-    checked: number;
-    dead: { id: string; name: string; url: string; detail: string }[];
-    recovered: number;
-    unknown: Record<string, number>;
-  };
 }
 
 // ---------------------------------------------------------------------------------------
-// 1. OSM
-// ---------------------------------------------------------------------------------------
-
-type GhostRow = PlaceFields & { id: string; name: string; place_sources: { source: string; external_id: string }[] };
-
-const idsQl = (type: string, ids: number[]): string => (ids.length ? `${type}(id:${ids.join(',')});` : '');
-
-/** Etiquetas actuales de unos elementos («node/123»). Los que no vuelven, ya no existen. */
-async function fetchTags(externalIds: string[]): Promise<Map<string, Record<string, string>>> {
-  const out = new Map<string, Record<string, string>>();
-  for (let i = 0; i < externalIds.length; i += OSM_CHUNK) {
-    const chunk = externalIds.slice(i, i + OSM_CHUNK);
-    const by = (t: string) => chunk.filter((x) => x.startsWith(`${t}/`)).map((x) => Number(x.split('/')[1]));
-    const query = `[out:json][timeout:60];\n(\n  ${idsQl('node', by('node'))}\n  ${idsQl('way', by('way'))}\n  ${idsQl('rel', by('relation'))}\n);\nout tags;\n`;
-    console.log(`OSM: etiquetas ${i + 1}–${i + chunk.length} de ${externalIds.length}`);
-    const elements = await fetchOverpass(query);
-    for (const el of elements) out.set(`${el.type}/${el.id}`, el.tags ?? {});
-    await sleep(COURTESY_PAUSE_MS);
-  }
-  return out;
-}
-
-/**
- * Edificios, centros comerciales o locales con dirección que contienen cada nodo
- * (is_in sobre las áreas de Overpass). Salida de foreach: el nodo (out ids) seguido de
- * sus contenedores (ways/relations), así que cada nodo abre un grupo nuevo.
- */
-async function fetchEnclosing(nodeIds: number[]): Promise<Map<number, Record<string, string>[]>> {
-  const out = new Map<number, Record<string, string>[]>();
-  for (let i = 0; i < nodeIds.length; i += IS_IN_CHUNK) {
-    const chunk = nodeIds.slice(i, i + IS_IN_CHUNK);
-    const query = `[out:json][timeout:60];
-node(id:${chunk.join(',')});
-foreach->.p(
-  .p out ids;
-  .p is_in->.a;
-  (way(pivot.a)["addr:street"]; rel(pivot.a)["addr:street"]; way(pivot.a)["addr:place"];)->.e;
-  .e out tags;
-);
-`;
-    console.log(`OSM: edificios contenedores ${i + 1}–${i + chunk.length} de ${nodeIds.length}`);
-    const elements: OsmElement[] = await fetchOverpass(query);
-    let current: number | null = null;
-    for (const el of elements) {
-      if (el.type === 'node') {
-        current = el.id;
-        out.set(current, []);
-      } else if (current !== null && el.tags) {
-        out.get(current)?.push(el.tags);
-      }
-    }
-    await sleep(COURTESY_PAUSE_MS);
-  }
-  return out;
-}
-
-async function auditOsm(db: SupabaseClient, quality: Map<string, QualityRow>, report: Report): Promise<void> {
-  const ghosts = (
-    await selectAll<GhostRow>((a, b) =>
-      ghostFilter(
-        db
-          .from('places')
-          .select('id,name,address_street,address_postcode,phone,website,email,social,opening_hours,wikidata_qid,locked_fields,place_sources(source,external_id)'),
-      )
-        .order('id')
-        .range(a, b),
-    )
-  ).slice(0, LIMIT);
-  report.osm.ghosts = ghosts.length;
-  const osmOf = (g: GhostRow) => g.place_sources.filter((s) => s.source === 'osm' && /^(node|way|relation)\/\d+$/.test(s.external_id)).map((s) => s.external_id);
-  const withOsm = ghosts.filter((g) => osmOf(g).length > 0);
-  report.osm.without_osm = ghosts.length - withOsm.length;
-  console.log(`\nPosibles fantasmas: ${ghosts.length} (${withOsm.length} enlazados a OSM)`);
-
-  const allIds = [...new Set(withOsm.flatMap(osmOf))];
-  const tags = await fetchTags(allIds);
-  report.osm.elements = tags.size;
-
-  // Nodos que siguen sin calle propia: buscar el edificio que los contiene.
-  const needAddress = withOsm
-    .filter((g) => g.address_street === null && !(g.locked_fields ?? []).includes('address_street'))
-    .flatMap(osmOf)
-    .filter((x) => x.startsWith('node/') && tags.has(x) && !tags.get(x)?.['addr:street'] && !tags.get(x)?.['addr:place'])
-    .map((x) => Number(x.split('/')[1]));
-  let enclosing = new Map<number, Record<string, string>[]>();
-  try {
-    enclosing = await fetchEnclosing([...new Set(needAddress)]);
-  } catch (err) {
-    // Sin contenedores se sigue con lo demás: la dirección por edificio es un extra.
-    report.osm.errors.push(`is_in: ${err instanceof Error ? err.message : String(err)}`);
-    console.warn(`No se pudieron consultar los edificios contenedores: ${report.osm.errors.at(-1)}`);
-  }
-
-  const now = new Date().toISOString();
-  for (const g of withOsm) {
-    const ids = osmOf(g);
-    const present = ids.filter((x) => tags.has(x));
-    const q = quality.get(g.id);
-    if (present.length === 0) {
-      report.osm.missing.push({ id: g.id, name: g.name, osm: ids[0] as string });
-      if (!DRY_RUN) await upsertQuality(db, { place_id: g.id, osm_checked_at: now, osm_missing_since: q?.osm_missing_since ?? now });
-      continue;
-    }
-    const osmId = present[0] as string;
-    const t = tags.get(osmId) as Record<string, string>;
-
-    const closed = closureReason(t);
-    if (closed) {
-      report.osm.closed.push({ id: g.id, name: g.name, osm: osmId, reason: closed });
-      if (!DRY_RUN && !(g.locked_fields ?? []).includes('operational_status')) {
-        const { error } = await db.from('places').update({ operational_status: 'permanently_closed' }).eq('id', g.id);
-        if (error) report.osm.errors.push(`cerrar ${g.name}: ${error.message}`);
-      }
-    }
-
-    const nodeId = osmId.startsWith('node/') ? Number(osmId.split('/')[1]) : null;
-    const enc = nodeId !== null ? pickEnclosing(enclosing.get(nodeId) ?? []) : null;
-    const e = enrichmentPatch(g, t, enc);
-    if (e.fields.length > 0) {
-      report.osm.enriched.push({ id: g.id, name: g.name, osm: osmId, fields: e.fields, from_enclosing: e.addressFromEnclosing });
-      if (!DRY_RUN) {
-        const { error } = await db.from('places').update(e.patch).eq('id', g.id);
-        if (error) report.osm.errors.push(`completar ${g.name}: ${error.message}`);
-        await db.from('place_sources').update({ raw: t, last_seen_at: now }).eq('source', 'osm').eq('external_id', osmId);
-      }
-    } else if (e.brand) {
-      report.osm.with_brand_only.push({ id: g.id, name: g.name, osm: osmId, brand: e.brand });
-    }
-    if (!DRY_RUN) {
-      await upsertQuality(db, {
-        place_id: g.id,
-        osm_checked_at: now,
-        osm_missing_since: null,
-        ...(e.fields.length ? { osm_enriched_at: now, osm_enriched_fields: e.fields } : {}),
-      });
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------------------
-// 2. Webs
+// 1. Webs
 // ---------------------------------------------------------------------------------------
 
 const webAgent = new Agent({ connect: { timeout: 10_000, autoSelectFamily: true }, headersTimeout: WEB_TIMEOUT_MS, bodyTimeout: WEB_TIMEOUT_MS });
@@ -271,12 +170,15 @@ async function checkWeb(url: string): Promise<WebCheck> {
 
 async function pool<T>(items: T[], n: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
-    while (next < items.length) await fn(items[next++] as T);
-  }));
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (next < items.length) await fn(items[next++] as T);
+    }),
+  );
 }
 
-async function auditWebs(db: SupabaseClient, quality: Map<string, QualityRow>, report: Report): Promise<void> {
+/** Comprueba las webs y devuelve las caídas (id → detalle). */
+async function auditWebs(db: SupabaseClient, quality: Map<string, QualityRow>, report: Report): Promise<Map<string, string>> {
   type WebRow = { id: string; name: string; website: string };
   const rows = (
     await selectAll<WebRow>((a, b) => db.from('places').select('id,name,website').eq('status', 'published').eq('is_verified', false).not('website', 'is', null).order('id').range(a, b))
@@ -301,18 +203,23 @@ async function auditWebs(db: SupabaseClient, quality: Map<string, QualityRow>, r
     second.set(r.id, await checkWeb(r.website));
   });
 
+  const dead = new Map<string, string>();
   const now = new Date().toISOString();
   report.web.checked = rows.length;
   for (const r of rows) {
     const a = (first.get(r.id) as { check: WebCheck }).check;
     const b = second.get(r.id);
-    const dead = isDeadWeb(a) && b !== undefined && isDeadWeb(b);
+    const isDead = isDeadWeb(a) && b !== undefined && isDeadWeb(b);
     const result = b ?? a;
-    const status = dead ? 'dead' : result.kind === 'ok' ? 'ok' : 'unknown';
-    if (dead) report.web.dead.push({ id: r.id, name: r.name, url: r.website, detail: describeWeb(result) });
-    else if (status === 'unknown') report.web.unknown[describeWeb(result)] = (report.web.unknown[describeWeb(result)] ?? 0) + 1;
+    const status = isDead ? 'dead' : result.kind === 'ok' ? 'ok' : 'unknown';
+    if (isDead) {
+      dead.set(r.id, describeWeb(result));
+      report.web.dead.push({ id: r.id, name: r.name, url: r.website, detail: describeWeb(result) });
+    } else if (status === 'unknown') {
+      report.web.unknown[describeWeb(result)] = (report.web.unknown[describeWeb(result)] ?? 0) + 1;
+    }
     const q = quality.get(r.id);
-    if (!dead && q?.web_status === 'dead' && q.web_url === r.website) report.web.recovered++;
+    if (!isDead && q?.web_status === 'dead' && q.web_url === r.website) report.web.recovered++;
     if (!DRY_RUN) {
       await upsertQuality(db, {
         place_id: r.id,
@@ -320,7 +227,271 @@ async function auditWebs(db: SupabaseClient, quality: Map<string, QualityRow>, r
         web_status: status,
         web_detail: describeWeb(result),
         web_checked_at: now,
-        web_dead_since: dead ? (q?.web_status === 'dead' && q.web_url === r.website ? q.web_dead_since : now) : null,
+        web_dead_since: isDead ? (q?.web_status === 'dead' && q.web_url === r.website ? q.web_dead_since : now) : null,
+      });
+    }
+  }
+  return dead;
+}
+
+// ---------------------------------------------------------------------------------------
+// 2. Overpass
+// ---------------------------------------------------------------------------------------
+
+const idsQl = (type: string, ids: number[]): string => (ids.length ? `${type}(id:${ids.join(',')});` : '');
+const splitIds = (externalIds: string[]) => {
+  const by = (t: string) => externalIds.filter((x) => x.startsWith(`${t}/`)).map((x) => Number(x.split('/')[1]));
+  return `(\n  ${idsQl('node', by('node'))}\n  ${idsQl('way', by('way'))}\n  ${idsQl('rel', by('relation'))}\n)`;
+};
+
+interface OsmMeta {
+  tags: Record<string, string>;
+  version: number | null;
+  editedAt: Date | null;
+}
+
+/** Etiquetas y metadatos actuales (out meta). Los que no vuelven ya no existen. */
+async function fetchMeta(externalIds: string[]): Promise<Map<string, OsmMeta>> {
+  const out = new Map<string, OsmMeta>();
+  for (let i = 0; i < externalIds.length; i += OSM_CHUNK) {
+    const chunk = externalIds.slice(i, i + OSM_CHUNK);
+    console.log(`OSM: metadatos ${i + 1}–${i + chunk.length} de ${externalIds.length}`);
+    const elements = (await fetchOverpass(`[out:json][timeout:60];\n${splitIds(chunk)};\nout meta;\n`)) as (OsmElement & { version?: number; timestamp?: string })[];
+    for (const el of elements) {
+      out.set(`${el.type}/${el.id}`, { tags: el.tags ?? {}, version: el.version ?? null, editedAt: el.timestamp ? new Date(el.timestamp) : null });
+    }
+    await sleep(COURTESY_PAUSE_MS);
+  }
+  return out;
+}
+
+/**
+ * Consulta con foreach: para cada elemento, «.p out ids;» seguido de lo que produzca body.
+ * Devuelve, por elemento, la lista de lo que vino detrás (hasta el siguiente elemento).
+ * Los elementos de entrada se distinguen porque son los únicos sin etiquetas.
+ */
+async function foreachQuery(label: string, externalIds: string[], body: string): Promise<Map<string, OsmElement[]>> {
+  const out = new Map<string, OsmElement[]>();
+  for (let i = 0; i < externalIds.length; i += FOREACH_CHUNK) {
+    const chunk = externalIds.slice(i, i + FOREACH_CHUNK);
+    console.log(`OSM: ${label} ${i + 1}–${i + chunk.length} de ${externalIds.length}`);
+    const elements = await fetchOverpass(`[out:json][timeout:60];\n${splitIds(chunk)};\nforeach->.p(\n  .p out ids;\n${body}\n);\n`);
+    const wanted = new Set(chunk);
+    let current: string | null = null;
+    for (const el of elements) {
+      const key = `${el.type}/${el.id}`;
+      if (!el.tags && wanted.has(key)) {
+        current = key;
+        out.set(current, []);
+      } else if (current !== null) {
+        out.get(current)?.push(el);
+      }
+    }
+    await sleep(COURTESY_PAUSE_MS);
+  }
+  return out;
+}
+
+/** Edificios, centros comerciales o locales con dirección que contienen cada nodo (is_in). */
+const ENCLOSING_BODY = `  .p is_in->.a;
+  (way(pivot.a)["addr:street"]; rel(pivot.a)["addr:street"]; way(pivot.a)["addr:place"];)->.e;
+  .e out tags;`;
+
+/**
+ * Comercios a 75 y 150 m: dos «out count». Aquí sí vale un regex sobre amenity: el primer
+ * filtro es el radio (pocos elementos), no el índice global de etiquetas.
+ */
+const commerceBody = (): string => {
+  const stmts = (r: number) =>
+    Object.entries(COMMERCE)
+      .map(([k, v]) => (v === true ? `nwr(around.p:${r})["${k}"];` : `nwr(around.p:${r})["${k}"~"^(${v.join('|')})$"];`))
+      .join(' ');
+  return `  (${stmts(75)})->.c1;\n  .c1 out count;\n  (${stmts(150)})->.c2;\n  .c2 out count;`;
+};
+
+/** ¿Hay a 60 m otro elemento con nombre equivalente? (el borrado fue sustituido). */
+async function findReplacements(missing: { id: string; name: string; lon: number; lat: number }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < missing.length; i += FOREACH_CHUNK) {
+    const chunk = missing.slice(i, i + FOREACH_CHUNK);
+    console.log(`OSM: sustitutos de elementos borrados ${i + 1}–${i + chunk.length} de ${missing.length}`);
+    const body = chunk.map((m, k) => `make marca n="${k}"; out;\nnwr(around:${REPLACED_RADIUS_M},${m.lat},${m.lon})["name"];\nout tags;`).join('\n');
+    const elements = await fetchOverpass(`[out:json][timeout:60];\n${body}\n`);
+    let current: number | null = null;
+    for (const el of elements) {
+      if ((el.type as string) === 'marca') {
+        current = Number(el.tags?.['n']);
+        continue;
+      }
+      const m = current !== null ? chunk[current] : undefined;
+      const other = el.tags?.['name'];
+      if (m && !out.has(m.id) && other && sameName(m.name, other)) out.set(m.id, `${el.type}/${el.id}`);
+    }
+    await sleep(COURTESY_PAUSE_MS);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------
+// 3. Cola de revisión
+// ---------------------------------------------------------------------------------------
+
+type QueueRow = PlaceFields & {
+  id: string;
+  name: string;
+  location: string;
+  primary_category_id: number;
+  municipality_id: number | null;
+  municipality: { name: string } | null;
+  place_sources: { source: string; external_id: string }[];
+};
+const QUEUE_COLS =
+  'id,name,location,primary_category_id,municipality_id,municipality:regions(name),address_street,address_postcode,phone,website,email,social,opening_hours,wikidata_qid,locked_fields,place_sources(source,external_id)';
+
+const osmOf = (r: QueueRow): string[] =>
+  r.place_sources.filter((s) => s.source === 'osm' && /^(node|way|relation)\/\d+$/.test(s.external_id)).map((s) => s.external_id);
+
+/** ¿Sigue siendo fantasma tras completar? (mismo criterio que ghostFilter). */
+const stillGhost = (r: QueueRow, patch: Partial<PlaceFields>): boolean => {
+  const v = { ...r, ...patch };
+  return !v.website && !v.phone && !v.email && !v.opening_hours && !v.address_street && !v.wikidata_qid && Object.keys(v.social ?? {}).length === 0;
+};
+
+async function auditQueue(db: SupabaseClient, deadWebs: Map<string, string>, report: Report): Promise<void> {
+  // Categorías: rama de cada subcategoría.
+  const cats = await selectAll<{ id: number; slug: string; parent_id: number | null }>((a, b) => db.from('categories').select('id,slug,parent_id').order('id').range(a, b));
+  const catById = new Map(cats.map((c) => [c.id, c]));
+  const rootOf = (id: number): string | null => {
+    let c = catById.get(id);
+    while (c && c.parent_id !== null) c = catById.get(c.parent_id);
+    return c?.slug ?? null;
+  };
+  // Sitios publicados por municipio («municipio pequeño»).
+  const perMunicipality = new Map<number, number>();
+  const published = await selectAll<{ municipality_id: number | null }>((a, b) =>
+    db.from('places').select('municipality_id').eq('status', 'published').not('municipality_id', 'is', null).order('id').range(a, b),
+  );
+  for (const p of published) if (p.municipality_id !== null) perMunicipality.set(p.municipality_id, (perMunicipality.get(p.municipality_id) ?? 0) + 1);
+
+  const ghosts = (await selectAll<QueueRow>((a, b) => ghostFilter(db.from('places').select(QUEUE_COLS)).order('id').range(a, b).overrideTypes<QueueRow[], { merge: false }>())).slice(0, LIMIT);
+  const ghostIds = new Set(ghosts.map((g) => g.id));
+  const deadIds = [...deadWebs.keys()].filter((id) => !ghostIds.has(id));
+  const webDeadRows: QueueRow[] = [];
+  for (let i = 0; i < deadIds.length; i += 100) {
+    const { data, error } = await db.from('places').select(QUEUE_COLS).in('id', deadIds.slice(i, i + 100)).eq('status', 'published').eq('is_verified', false);
+    if (error) throw new Error(error.message);
+    webDeadRows.push(...((data ?? []) as unknown as QueueRow[]));
+  }
+  const queue = [...ghosts, ...webDeadRows];
+  report.queue.ghosts = ghosts.length;
+  report.queue.web_dead = webDeadRows.length;
+  console.log(`\nCola: ${ghosts.length} posibles fantasmas + ${webDeadRows.length} con la web caída`);
+
+  const allIds = [...new Set(queue.flatMap(osmOf))];
+  const meta = await fetchMeta(allIds);
+  const present = allIds.filter((x) => meta.has(x));
+
+  // Dirección del edificio contenedor, sólo para nodos sin calle propia.
+  const needAddress = queue
+    .filter((g) => g.address_street === null && !(g.locked_fields ?? []).includes('address_street'))
+    .flatMap(osmOf)
+    .filter((x) => x.startsWith('node/') && meta.has(x) && !meta.get(x)?.tags['addr:street'] && !meta.get(x)?.tags['addr:place']);
+  const enclosing = await foreachQuery('edificios contenedores', [...new Set(needAddress)], ENCLOSING_BODY).catch((err: unknown) => {
+    report.queue.errors.push(`is_in: ${errMsg(err)}`);
+    return new Map<string, OsmElement[]>();
+  });
+  const commerce = await foreachQuery('comercios alrededor', present, commerceBody()).catch((err: unknown) => {
+    report.queue.errors.push(`comercios alrededor: ${errMsg(err)}`);
+    return new Map<string, OsmElement[]>();
+  });
+
+  // Elementos borrados: ¿hay un sustituto con el mismo nombre al lado?
+  const missing = queue
+    .filter((r) => osmOf(r).length > 0 && !osmOf(r).some((x) => meta.has(x)))
+    .flatMap((r) => {
+      const ll = lngLat(r.location);
+      return ll ? [{ id: r.id, name: r.name, lon: ll[0], lat: ll[1] }] : [];
+    });
+  const replaced = await findReplacements(missing).catch((err: unknown) => {
+    report.queue.errors.push(`sustitutos: ${errMsg(err)}`);
+    return null;
+  });
+
+  const now = new Date();
+  for (const r of queue) {
+    const ids = osmOf(r);
+    const osmId = ids.find((x) => meta.has(x)) ?? null;
+    const m = osmId ? (meta.get(osmId) ?? null) : null;
+    const isGhost = ghostIds.has(r.id);
+    if (ids.length === 0) report.queue.without_osm++;
+
+    // Completar campos vacíos (sólo fantasmas: los de web caída ya tienen datos).
+    if (isGhost && m && osmId) {
+      const enc = pickEnclosing((enclosing.get(osmId) ?? []).flatMap((e) => (e.tags ? [e.tags] : [])));
+      const e = enrichmentPatch(r, m.tags, enc);
+      if (e.fields.length > 0) {
+        const still = stillGhost(r, e.patch);
+        report.queue.enriched.push({ id: r.id, name: r.name, osm: osmId, fields: e.fields, from_enclosing: e.addressFromEnclosing, still_ghost: still });
+        if (!DRY_RUN) {
+          const { error } = await db.from('places').update(e.patch).eq('id', r.id);
+          if (error) report.queue.errors.push(`completar ${r.name}: ${error.message}`);
+          await db.from('place_sources').update({ raw: m.tags, last_seen_at: now.toISOString() }).eq('source', 'osm').eq('external_id', osmId);
+          await upsertQuality(db, { place_id: r.id, osm_enriched_at: now.toISOString(), osm_enriched_fields: e.fields });
+        }
+        if (!still) {
+          report.queue.groups.completado++;
+          continue;
+        }
+      }
+    }
+
+    const replacedBy = !m && ids.length > 0 && replaced ? replaced.get(r.id) : undefined;
+    if (replacedBy) report.queue.replaced.push({ id: r.id, name: r.name, osm: ids[0] as string, by: replacedBy });
+    // Sin poder buscar sustitutos (fallo de Overpass) no se da por borrado: más vale revisar.
+    const osmMissing = !m && ids.length > 0 && replaced !== null && !replacedBy;
+    const counts = osmId ? (commerce.get(osmId) ?? null) : null;
+    const total = (k: number): number | null => {
+      const c = counts?.[k];
+      if (!c?.tags || !m) return null;
+      return Math.max(0, Number(c.tags['total'] ?? 0) - (isCommerce(m.tags) ? 1 : 0));
+    };
+    const munCount = r.municipality_id !== null ? (perMunicipality.get(r.municipality_id) ?? 0) : null;
+    const closed = m ? closureReason(m.tags) : null;
+    const c: Classification = classify(
+      {
+        osmMissing,
+        closedReason: closed,
+        webDead: deadWebs.has(r.id),
+        webDetail: deadWebs.get(r.id) ?? null,
+        version: m?.version ?? null,
+        editedAt: m?.editedAt ?? null,
+        commerce75: total(0),
+        commerce150: total(1),
+        chain: chainOf(r.name, m?.tags ?? {}, CHAINS),
+        explicitTag: m ? explicitTagOf(m.tags) : null,
+        smallMunicipality: munCount !== null && munCount <= SMALL_MUNICIPALITY_MAX,
+        gastronomy: rootOf(r.primary_category_id) === GASTRONOMY_ROOT,
+        oneWord: nameWords(r.name).length === 1,
+      },
+      now,
+    );
+    if (replacedBy) c.evidence.unshift(`Sustituido en OSM por ${replacedBy}`);
+    report.queue.groups[c.group]++;
+    report.queue.items.push({ id: r.id, name: r.name, osm: osmId ?? ids[0] ?? null, municipality: r.municipality?.name ?? null, ...c });
+    if (!DRY_RUN) {
+      await upsertQuality(db, {
+        place_id: r.id,
+        osm_checked_at: now.toISOString(),
+        osm_missing_since: osmMissing ? now.toISOString() : null,
+        osm_version: m?.version ?? null,
+        osm_edited_at: m?.editedAt?.toISOString() ?? null,
+        osm_closed_reason: closed,
+        commerce_75m: total(0),
+        commerce_150m: total(1),
+        review_group: c.group,
+        review_score: c.score,
+        review_evidence: c.evidence,
+        audited_at: now.toISOString(),
       });
     }
   }
@@ -333,27 +504,63 @@ async function upsertQuality(db: SupabaseClient, row: Record<string, unknown> & 
   if (error) throw new Error(`place_quality ${row.place_id}: ${error.message}`);
 }
 
+const GROUP_TITLES: Record<ReviewGroup, string> = {
+  'cierre-probable': 'Cierre probable (arriba en /admin; revisar y archivar a mano)',
+  revisar: 'Revisar con calma',
+  respaldado: 'Respaldados (salen de la cola; lista aparte en /admin)',
+};
+
+const matchesCase = (name: string, c: string): boolean => sameName(name, c) || name.toLowerCase().includes(c.toLowerCase());
+
 function printReport(r: Report): void {
-  const verb = r.dry_run ? 'se completarían' : 'completados';
-  const o = r.osm;
-  if (!ONLY_WEB) {
-    console.log(`\n## OSM\nPosibles fantasmas: ${o.ghosts} (${o.without_osm} sin OSM enlazado) · elementos aún en OSM: ${o.elements}`);
-    console.log(`Con datos que ${verb}: ${o.enriched.length} (dirección del edificio contenedor: ${o.enriched.filter((x) => x.from_enclosing).length})`);
-    for (const x of o.enriched.slice(0, 60)) console.log(`  ${x.name}  ${x.osm}  → ${x.fields.join(', ')}${x.from_enclosing ? ' (dirección del edificio)' : ''}`);
-    console.log(`Borrados de OSM (aviso en /admin): ${o.missing.length}`);
-    for (const x of o.missing.slice(0, 60)) console.log(`  ${x.name}  ${x.osm}`);
-    console.log(`Marcados como cerrados en OSM${r.dry_run ? '' : ' (pasados a permanently_closed)'}: ${o.closed.length}`);
-    for (const x of o.closed.slice(0, 40)) console.log(`  ${x.name}  ${x.osm}  (${x.reason})`);
-    if (o.with_brand_only.length) console.log(`Sólo con brand=* (no se guarda; revísalos): ${o.with_brand_only.map((x) => `${x.name} [${x.brand}]`).join(' · ')}`);
-    for (const e of o.errors) console.warn(`  ⚠ ${e}`);
-  }
   if (!ONLY_OSM) {
     console.log(`\n## Webs\nComprobadas: ${r.web.checked} · caídas (dos veces): ${r.web.dead.length} · recuperadas: ${r.web.recovered}`);
-    for (const x of r.web.dead) console.log(`  ${x.name}  ${x.url}  (${x.detail})`);
+    for (const x of r.web.dead.slice(0, 40)) console.log(`  ${x.name}  ${x.url}  (${x.detail})`);
     const unk = Object.entries(r.web.unknown).sort((a, b) => b[1] - a[1]);
     if (unk.length) console.log(`Dudosas (no se marcan): ${unk.map(([k, v]) => `${k} ${v}`).join(' · ')}`);
   }
-  if (r.dry_run) console.log('\nSimulación: no se ha escrito nada.');
+  if (ONLY_WEB) return;
+  const q = r.queue;
+  const g = q.groups;
+  console.log(`\n## Reparto de la cola (${q.ghosts} posibles fantasmas + ${q.web_dead} webs caídas; ${q.without_osm} sin OSM enlazado)`);
+  console.log(`  Completados con datos de OSM (dejan de ser fantasma): ${g.completado}`);
+  console.log(`  Cierre probable:   ${g['cierre-probable']}`);
+  console.log(`  Revisar con calma: ${g.revisar}`);
+  console.log(`  Respaldados:       ${g.respaldado}`);
+  console.log(`  → Cola en /admin:  ${g['cierre-probable'] + g.revisar}`);
+  if (q.replaced.length) console.log(`  (${q.replaced.length} borrados en OSM tenían sustituto con el mismo nombre a < ${REPLACED_RADIUS_M} m: no cuentan como borrados)`);
+
+  for (const grp of ['cierre-probable', 'revisar', 'respaldado'] as ReviewGroup[]) {
+    const items = q.items.filter((i) => i.group === grp).sort((a, b) => b.score - a.score);
+    console.log(`\n### ${GROUP_TITLES[grp]}: ${items.length}${items.length > 30 ? ' (primeros 30)' : ''}`);
+    for (const i of items.slice(0, 30)) console.log(`  [${i.score}] ${i.name}${i.municipality ? ` (${i.municipality})` : ''}  ${i.osm ?? 'sin OSM'}\n        ${i.evidence.join(' · ')}`);
+  }
+  // Cuántos sitios tienen cada señal.
+  const freq = new Map<string, number>();
+  for (const i of q.items) {
+    for (const e of i.evidence) {
+      const k = e.replace(/\d+ comercios/, 'N comercios').replace(/ (en|desde) \d{4}/, ' $1 AAAA').replace(/: [^:]*$/, '');
+      freq.set(k, (freq.get(k) ?? 0) + 1);
+    }
+  }
+  console.log('\n### Frecuencia de cada señal');
+  for (const [k, v] of [...freq].sort((a, b) => b[1] - a[1])) console.log(`  ${String(v).padStart(4)}  ${k}`);
+
+  console.log('\n### Casos conocidos');
+  for (const name of CASES) {
+    const hits = q.items.filter((i) => matchesCase(i.name, name));
+    const done = q.enriched.filter((i) => !i.still_ghost && matchesCase(i.name, name));
+    if (hits.length === 0 && done.length === 0) console.log(`  ${name}: no está en la cola (ya verificado, archivado o con datos)`);
+    for (const h of hits) console.log(`  ${name}: ${h.group} [${h.score}] · ${h.evidence.join(' · ')}`);
+    for (const d of done) console.log(`  ${name}: completado con ${d.fields.join(', ')} (sale de la cola)`);
+  }
+
+  if (q.enriched.length) {
+    console.log(`\n### Datos que ${r.dry_run ? 'se completarían' : 'se han completado'}: ${q.enriched.length}`);
+    for (const x of q.enriched.slice(0, 40)) console.log(`  ${x.name}  ${x.osm}  → ${x.fields.join(', ')}${x.from_enclosing ? ' (dirección del edificio)' : ''}`);
+  }
+  for (const e of q.errors) console.warn(`  ⚠ ${e}`);
+  if (r.dry_run) console.log('\nSimulación: no se ha escrito nada. El script nunca cierra ni archiva: eso se hace a mano en /admin.');
 }
 
 async function main(): Promise<void> {
@@ -364,26 +571,34 @@ async function main(): Promise<void> {
 
   let rows: QualityRow[] = [];
   try {
-    rows = await selectAll<QualityRow>((a, b) => db.from('place_quality').select('place_id,web_url,web_status,web_dead_since,osm_missing_since').order('place_id').range(a, b));
+    rows = await selectAll<QualityRow>((a, b) =>
+      db.from('place_quality').select('place_id,web_url,web_status,web_detail,web_dead_since,osm_missing_since').order('place_id').range(a, b),
+    );
+    if (!DRY_RUN && !ONLY_WEB) {
+      const { error } = await db.from('place_quality').select('review_group').limit(1);
+      if (error) throw new Error(error.message);
+    }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (!DRY_RUN) throw new Error(`Falta la tabla place_quality (${msg}). Aplica supabase/migrations/20261217210000_calidad_lugares.sql.`);
-    console.warn(`Aviso: sin tabla place_quality (${msg}). En la simulación sigo; para escribir, aplica 20261217210000_calidad_lugares.sql.`);
+    if (!DRY_RUN) throw new Error(`Falta la tabla place_quality o sus columnas (${errMsg(err)}). Aplica 20261217210000_calidad_lugares.sql y 20261217220000_calidad_clasificacion.sql.`);
+    console.warn(`Aviso: sin tabla place_quality (${errMsg(err)}). En la simulación sigo.`);
   }
   const quality = new Map(rows.map((r) => [r.place_id, r]));
 
   const report: Report = {
     dry_run: DRY_RUN,
-    osm: { ghosts: 0, without_osm: 0, elements: 0, enriched: [], closed: [], missing: [], with_brand_only: [], errors: [] },
     web: { checked: 0, dead: [], recovered: 0, unknown: {} },
+    queue: { ghosts: 0, web_dead: 0, without_osm: 0, enriched: [], replaced: [], groups: { 'cierre-probable': 0, revisar: 0, respaldado: 0, completado: 0 }, items: [], errors: [] },
   };
-  if (!ONLY_WEB) await auditOsm(db, quality, report);
-  if (!ONLY_OSM) await auditWebs(db, quality, report);
+  // Webs caídas: de esta pasada o, con --solo-osm, las guardadas.
+  const deadWebs = ONLY_OSM
+    ? new Map(rows.filter((r) => r.web_status === 'dead').map((r) => [r.place_id, r.web_detail ?? '']))
+    : await auditWebs(db, quality, report);
+  if (!ONLY_WEB) await auditQueue(db, deadWebs, report);
   printReport(report);
   if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(report, null, 2));
 }
 
 main().catch((err: unknown) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(errMsg(err));
   process.exit(1);
 });

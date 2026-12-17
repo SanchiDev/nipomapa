@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enrichmentPatch, isDeadWeb, pickEnclosing, socialUrl, type PlaceFields } from './quality.ts';
+import { chainOf, classify, enrichmentPatch, explicitTagOf, isCommerce, isDeadWeb, pickEnclosing, socialUrl, type PlaceFields, type Signals } from './quality.ts';
 import { nameWords, suspicion } from '../../src/lib/admin-quality.ts';
 
 const empty: PlaceFields = {
@@ -89,4 +89,80 @@ test('prioridad de posibles fantasmas', () => {
   assert.deepEqual(top.reasons, ['Municipio con pocos sitios', 'Nombre genérico']);
   // Borrado en OSM o web caída, siempre arriba.
   assert.ok(suspicion({ name: 'Casa Pepe Sushi', rootSlug: 'cultura', municipalityPlaces: null, osmMissing: true }).score > top.score);
+});
+
+const NOW = new Date('2026-12-17T00:00:00Z');
+const base: Signals = {
+  osmMissing: false,
+  closedReason: null,
+  webDead: false,
+  webDetail: null,
+  version: 2,
+  editedAt: new Date('2021-06-01T00:00:00Z'),
+  commerce75: 1,
+  commerce150: 2,
+  chain: null,
+  explicitTag: null,
+  smallMunicipality: false,
+  gastronomy: false,
+  oneWord: false,
+};
+const groupOf = (s: Partial<Signals>) => classify({ ...base, ...s }, NOW).group;
+
+test('clasificación: ninguna señal débil sola (ni todas juntas) marca cierre probable', () => {
+  // Calonge Còmics: tienda de cómics en un pueblo, versión 1, sin cambios en años, aislada.
+  const calonge = classify(
+    { ...base, version: 1, editedAt: new Date('2014-01-01T00:00:00Z'), commerce75: 0, commerce150: 0, smallMunicipality: true, oneWord: false, explicitTag: 'shop=comics' },
+    NOW,
+  );
+  assert.equal(calonge.group, 'revisar');
+  assert.ok(calonge.evidence.includes('Etiqueta específica: shop=comics'));
+  assert.equal(groupOf({ version: 1, editedAt: new Date('2010-01-01T00:00:00Z'), commerce150: 0, commerce75: 0, smallMunicipality: true, gastronomy: true, oneWord: true }), 'revisar');
+});
+
+test('clasificación: pruebas fuertes o dos señales independientes → cierre probable', () => {
+  assert.equal(groupOf({ osmMissing: true }), 'cierre-probable');
+  assert.equal(groupOf({ closedReason: 'cerrado en OSM (disused:*)' }), 'cierre-probable');
+  assert.equal(groupOf({ webDead: true, version: 1 }), 'cierre-probable');
+  assert.equal(groupOf({ webDead: true, editedAt: new Date('2017-01-01T00:00:00Z') }), 'cierre-probable');
+  assert.equal(groupOf({ webDead: true, commerce150: 0, commerce75: 0 }), 'cierre-probable');
+  // Web caída sola, o con respaldo: a revisar, nunca fuera ni cierre.
+  assert.equal(groupOf({ webDead: true }), 'revisar');
+  assert.equal(groupOf({ webDead: true, version: 1, commerce75: 5 }), 'revisar');
+  assert.equal(groupOf({ webDead: true, version: 1, chain: 'Sushi Shop' }), 'revisar');
+});
+
+test('clasificación: una señal de respaldo saca de la cola', () => {
+  assert.equal(groupOf({ commerce75: 3 }), 'respaldado');
+  assert.equal(groupOf({ editedAt: new Date('2025-03-01T00:00:00Z'), version: 1 }), 'respaldado');
+  assert.equal(groupOf({ chain: 'Sushi Shop', version: 1, editedAt: new Date('2012-01-01T00:00:00Z') }), 'respaldado');
+  assert.equal(groupOf({ commerce75: 2 }), 'revisar');
+  // Sin datos de OSM (consulta fallida): a revisar, nunca respaldado ni cierre.
+  assert.equal(groupOf({ version: null, editedAt: null, commerce75: null, commerce150: null }), 'revisar');
+  const r = classify({ ...base, commerce75: 4, version: 1 }, NOW);
+  assert.match(r.evidence[0] ?? '', /Calle comercial: 4 comercios/);
+});
+
+test('clasificación: orden dentro de «revisar»', () => {
+  const score = (s: Partial<Signals>) => classify({ ...base, ...s }, NOW).score;
+  const old = score({ version: 1, editedAt: new Date('2013-01-01T00:00:00Z'), commerce150: 0, commerce75: 0, smallMunicipality: true, gastronomy: true });
+  const mid = score({ editedAt: new Date('2019-01-01T00:00:00Z'), gastronomy: true });
+  const fresh = score({});
+  assert.ok(old > mid && mid > fresh);
+  assert.ok(score({ explicitTag: 'shop=comics' }) < fresh);
+  assert.ok(classify({ ...base, osmMissing: true }, NOW).score > old);
+});
+
+test('cadenas, etiquetas específicas y comercios', () => {
+  const chains = new Set(['sushi shop', 'wok to walk', 'udon']);
+  assert.equal(chainOf('Sushi Shop Gran Vía', {}, chains), 'sushi shop');
+  assert.equal(chainOf('UDON', {}, chains), 'UDON');
+  assert.equal(chainOf('Udon Valencia', {}, chains), null); // prefijo de < 5 letras: no basta
+  assert.equal(chainOf('Restaurante Hana', { brand: 'Hana Group' }, chains), 'Hana Group');
+  assert.equal(chainOf('Sushi Kyoto', {}, chains), null);
+  assert.equal(explicitTagOf({ shop: 'comics' }), 'shop=comics');
+  assert.equal(explicitTagOf({ amenity: 'restaurant', cuisine: 'sushi' }), null);
+  assert.equal(isCommerce({ shop: 'comics' }), true);
+  assert.equal(isCommerce({ amenity: 'restaurant' }), true);
+  assert.equal(isCommerce({ amenity: 'bench' }), false);
 });

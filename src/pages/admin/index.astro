@@ -1,37 +1,37 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { ghostFilter } from '../../lib/admin-quality';
+import { loadReviewQueue } from '../../lib/review-queue';
 
 export const prerender = false;
 
 const db = Astro.locals.db!;
 const head = { count: 'exact', head: true } as const;
-const [published, drafts, verified, pending, pendingPlaces, ghosts] = (
+const [published, drafts, verified, pending, pendingPlaces] = (
   await Promise.all([
     db.from('places').select('id', head).eq('status', 'published'),
     db.from('places').select('id', head).eq('status', 'draft'),
     db.from('places').select('id', head).eq('status', 'published').eq('is_verified', true),
     db.from('suggestions').select('id', head).eq('status', 'pending'),
     db.from('places').select('id', head).eq('status', 'pending'),
-    ghostFilter(db.from('places').select('id', head)),
   ])
-).map((r) => r.count ?? 0) as [number, number, number, number, number, number];
-// Sin la migración 20261217210000 (place_quality) la tarjeta no aparece.
-// Mismo criterio que la lista: sólo publicados sin verificar (al verificar o archivar, salen).
-const webDead = await db
-  .from('place_quality')
-  .select('place_id,places!inner(status,is_verified)', head)
-  .eq('web_status', 'dead')
-  .eq('places.status', 'published')
-  .eq('places.is_verified', false);
+).map((r) => r.count ?? 0) as [number, number, number, number, number];
+// Cola de revisión de calidad (src/lib/review-queue.ts): mismos números que la lista.
+const queue = await loadReviewQueue(db);
+const webDead = queue.items.filter((i) => i.webDead).length;
 const stats = [
   { label: 'Publicados', value: published, href: '/admin/lugares?estado=published' },
   { label: 'Verificados', value: verified, href: '/admin/lugares?verificado=1' },
   { label: 'Lugares por revisar (OSM)', value: pendingPlaces, href: '/admin/pendientes' },
   { label: 'Borradores', value: drafts, href: '/admin/lugares?estado=draft' },
   { label: 'Sugerencias pendientes', value: pending, href: '/admin/sugerencias' },
-  { label: 'Posibles fantasmas (sin contacto, horario ni calle)', value: ghosts, href: '/admin/lugares?calidad=fantasmas' },
-  ...(webDead.error ? [] : [{ label: 'Web caída (comprobada dos veces)', value: webDead.count ?? 0, href: '/admin/lugares?calidad=web-caida' }]),
+  { label: 'Cierre probable (revisar primero)', value: queue.counts['cierre-probable'], href: '/admin/lugares?calidad=fantasmas' },
+  {
+    label: 'Cola de revisión de calidad',
+    value: queue.counts['cierre-probable'] + queue.counts['revisar'] + queue.counts['sin-auditar'],
+    href: '/admin/lugares?calidad=fantasmas',
+  },
+  { label: 'Respaldados (fuera de la cola)', value: queue.counts['respaldado'], href: '/admin/lugares?calidad=respaldados' },
+  { label: 'Web caída (comprobada dos veces)', value: webDead, href: '/admin/lugares?calidad=web-caida' },
 ];
 ---
 <AdminLayout title="Panel">

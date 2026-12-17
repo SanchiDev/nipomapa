@@ -140,3 +140,153 @@ export function isDeadWeb(r: WebCheck): boolean {
 
 export const describeWeb = (r: WebCheck): string =>
   r.kind === 'ok' ? `HTTP ${r.status}` : r.kind === 'http' ? `HTTP ${r.status}` : r.kind === 'dns' ? `DNS ${r.code}` : r.code;
+
+// ---------------------------------------------------------------------------------------
+// Clasificación de la cola de revisión (17/12/2026)
+//
+// Prioridad: no archivar nunca un negocio abierto (Calonge Còmics). Por eso:
+//  - «cierre-probable» exige pruebas fuertes o dos señales independientes;
+//  - una sola señal de respaldo basta para sacar un sitio de la cola («respaldado»): el
+//    único coste de equivocarse ahí es que un fantasma tarde más en salir;
+//  - las señales débiles (antigüedad, aislamiento, municipio pequeño…) sólo ordenan.
+// El script nunca cierra ni archiva: sólo clasifica. Decide una persona en /admin.
+// ---------------------------------------------------------------------------------------
+
+export type ReviewGroup = 'cierre-probable' | 'revisar' | 'respaldado';
+
+export interface Signals {
+  /** El elemento OSM enlazado ya no existe. */
+  osmMissing: boolean;
+  /** OSM lo marca como cerrado (closureReason), o null. */
+  closedReason: string | null;
+  /** Web que no resuelve o da 404/410 en dos comprobaciones. */
+  webDead: boolean;
+  webDetail: string | null;
+  /** Versión y fecha del último cambio del elemento OSM (out meta), o null si no se sabe. */
+  version: number | null;
+  editedAt: Date | null;
+  /** Comercios y locales a 75 m y a 150 m (sin contar el propio), o null si no se sabe. */
+  commerce75: number | null;
+  commerce150: number | null;
+  /** Nombre de cadena conocida (brand=* o Name Suggestion Index), o null. */
+  chain: string | null;
+  /** Etiqueta específica que describe un negocio concreto (shop=comics, leisure=dojo…). */
+  explicitTag: string | null;
+  smallMunicipality: boolean;
+  gastronomy: boolean;
+  oneWord: boolean;
+}
+
+export interface Classification {
+  group: ReviewGroup;
+  /** Más alto = más arriba en su grupo. */
+  score: number;
+  /** Pruebas que se enseñan en /admin, de la más a la menos importante. */
+  evidence: string[];
+}
+
+/** Calle comercial: al menos estos comercios a 75 m. */
+export const COMMERCIAL_STREET_MIN = 3;
+/** Edición reciente: menos de estos años desde el último cambio en OSM. */
+export const RECENT_EDIT_YEARS = 3;
+/** Edición muy antigua: al menos estos años sin cambios. */
+export const OLD_EDIT_YEARS = 6;
+
+const YEAR_MS = 365.25 * 24 * 3600 * 1000;
+
+export function classify(s: Signals, now: Date = new Date()): Classification {
+  const age = s.editedAt ? (now.getTime() - s.editedAt.getTime()) / YEAR_MS : null;
+  const year = s.editedAt?.getUTCFullYear();
+
+  const backing: string[] = [];
+  if (s.commerce75 !== null && s.commerce75 >= COMMERCIAL_STREET_MIN) backing.push(`Calle comercial: ${s.commerce75} comercios a 75 m`);
+  if (age !== null && age < RECENT_EDIT_YEARS) backing.push(`Editado en OSM en ${year}`);
+  if (s.chain) backing.push(`Cadena conocida: ${s.chain}`);
+
+  const weak: string[] = [];
+  let score = 0;
+  if (s.webDead) {
+    score += 5;
+    weak.push(`Web caída (${s.webDetail ?? '404'})`);
+  }
+  if (s.version === 1) {
+    score += 3;
+    weak.push('Versión 1 en OSM (nunca retocado)');
+  }
+  if (age !== null && age >= OLD_EDIT_YEARS) {
+    score += age >= 10 ? 6 : 4;
+    weak.push(`Sin cambios en OSM desde ${year}`);
+  }
+  if (s.commerce150 === 0) {
+    score += 3;
+    weak.push('Aislado: ningún comercio a 150 m');
+  }
+  if (s.smallMunicipality) {
+    score += 2;
+    weak.push('Municipio con pocos sitios');
+  }
+  if (s.gastronomy) {
+    score += 2;
+    weak.push('Gastronomía');
+  }
+  if (s.oneWord) {
+    score += 1;
+    weak.push('Nombre de una palabra');
+  }
+  if (s.explicitTag) {
+    score -= 3;
+    weak.push(`Etiqueta específica: ${s.explicitTag}`);
+  }
+
+  // Pruebas fuertes: una persona ha borrado el elemento o lo ha marcado cerrado en OSM (y
+  // el sitio no tiene contacto propio o su web ha caído: segunda señal).
+  if (s.osmMissing) return { group: 'cierre-probable', score: 100 + score, evidence: ['Borrado en OSM', ...weak] };
+  if (s.closedReason) return { group: 'cierre-probable', score: 90 + score, evidence: [`Cerrado en OSM: ${s.closedReason}`, ...weak] };
+  // Web caída + otra señal independiente de abandono, y nada que lo respalde.
+  const abandoned = s.version === 1 || (age !== null && age >= OLD_EDIT_YEARS) || s.commerce150 === 0;
+  if (s.webDead && abandoned && backing.length === 0) return { group: 'cierre-probable', score: 50 + score, evidence: weak };
+  // Una web caída con respaldo es un caso mixto: a revisar, no fuera.
+  if (backing.length > 0 && !s.webDead) return { group: 'respaldado', score, evidence: [...backing, ...weak] };
+  return { group: 'revisar', score, evidence: [...weak, ...backing] };
+}
+
+/** Etiquetas que describen un negocio concreto, no un punto genérico. */
+export function explicitTagOf(tags: Tags): string | null {
+  const shop = tags['shop'];
+  if (shop && ['comics', 'anime', 'books', 'games', 'video_games', 'collector', 'model', 'pottery', 'tea', 'japanese'].includes(shop)) return `shop=${shop}`;
+  for (const k of ['leisure', 'amenity']) if (tags[k] === 'dojo') return `${k}=dojo`;
+  if (tags['garden:type'] === 'japanese') return 'garden:type=japanese';
+  return null;
+}
+
+const plainWords = (s: string): string => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
+
+/**
+ * Cadena conocida: brand=* en OSM, o nombre igual a una cadena del Name Suggestion Index
+ * (scripts/data/cadenas-nsi.json) o que empieza por ella («Sushi Shop Gran Vía»).
+ */
+export function chainOf(name: string, tags: Tags, chains: ReadonlySet<string>): string | null {
+  const brand = tags['brand']?.trim();
+  if (brand) return brand;
+  const n = plainWords(name);
+  if (!n) return null;
+  if (chains.has(n)) return name;
+  const words = n.split(' ');
+  for (let k = words.length - 1; k >= 1; k--) {
+    const prefix = words.slice(0, k).join(' ');
+    if (prefix.length >= 5 && chains.has(prefix)) return prefix;
+  }
+  return null;
+}
+
+/** Comercios y locales que cuentan para «calle comercial» (valores exactos para Overpass). */
+export const COMMERCE: Record<string, string[] | true> = {
+  shop: true,
+  office: true,
+  craft: true,
+  amenity: ['restaurant', 'cafe', 'bar', 'pub', 'fast_food', 'ice_cream', 'pharmacy', 'bank', 'dentist', 'clinic', 'post_office'],
+};
+
+/** ¿El propio elemento cuenta como comercio? (para no contarse a sí mismo). */
+export const isCommerce = (tags: Tags): boolean =>
+  Object.entries(COMMERCE).some(([k, v]) => tags[k] !== undefined && (v === true || v.includes(tags[k] as string)));
