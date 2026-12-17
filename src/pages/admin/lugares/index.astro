@@ -103,7 +103,7 @@ const titles = { fantasmas: 'Cola de revisión', 'web-caida': 'Web caída', resp
 const title = calidad ? `${titles[calidad]} (${count.toLocaleString('es-ES')})` : 'Lugares';
 /** Pruebas que apuntan a cierre, en rojo; las de respaldo, en verde. */
 const tone = (e: string): string =>
-  /^(Borrado en OSM|Cerrado en OSM|Web caída)/.test(e) ? 'bg-beni/15 text-beni' : /^(Calle comercial|Editado en OSM|Cadena conocida|Etiqueta específica|Sustituido)/.test(e) ? 'bg-matcha/15 text-matcha' : 'bg-sumi/10 text-nezumi';
+  /^(Borrado en OSM|Cerrado en OSM|Web caída)/.test(e) ? 'bg-beni/15 text-beni' : /^(Calle comercial|Editado en OSM|Cadena conocida|Etiqueta específica|Sustituido)/.test(e) && !e.includes('nodo viejo') ? 'bg-matcha/15 text-matcha' : 'bg-sumi/10 text-nezumi';
 ---
 <AdminLayout title={title}>
   <div class="mb-4 flex flex-wrap items-end gap-2">

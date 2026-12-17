@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chainOf, classify, enrichmentPatch, explicitTagOf, isCommerce, isDeadWeb, pickEnclosing, socialUrl, type PlaceFields, type Signals } from './quality.ts';
+import { chainOf, classify, enrichmentPatch, explicitTagOf, ignoredPlatform, isCommerce, isDeadWeb, rootOf, pickEnclosing, socialUrl, type PlaceFields, type Signals } from './quality.ts';
 import { nameWords, suspicion } from '../../src/lib/admin-quality.ts';
 
 const empty: PlaceFields = {
@@ -129,13 +129,22 @@ test('clasificación: pruebas fuertes o dos señales independientes → cierre p
   // Web caída sola, o con respaldo: a revisar, nunca fuera ni cierre.
   assert.equal(groupOf({ webDead: true }), 'revisar');
   assert.equal(groupOf({ webDead: true, version: 1, commerce75: 5 }), 'revisar');
-  assert.equal(groupOf({ webDead: true, version: 1, chain: 'Sushi Shop' }), 'revisar');
+  assert.equal(groupOf({ webDead: true, version: 2, chain: 'Sushi Shop' }), 'revisar');
+  // Dojo, asociación o tienda especializada con el dominio caducado: a revisar, no a cierre.
+  assert.equal(groupOf({ webDead: true, editedAt: new Date('2020-01-01T00:00:00Z'), explicitTag: 'amenity=dojo' }), 'revisar');
+  assert.match(classify({ ...base, closedReason: 'cerrado en OSM (disused:*)' }, NOW).evidence[0] ?? '', /^Cerrado en OSM \(disused:\*\)$/);
 });
 
 test('clasificación: una señal de respaldo saca de la cola', () => {
   assert.equal(groupOf({ commerce75: 3 }), 'respaldado');
-  assert.equal(groupOf({ editedAt: new Date('2025-03-01T00:00:00Z'), version: 1 }), 'respaldado');
-  assert.equal(groupOf({ chain: 'Sushi Shop', version: 1, editedAt: new Date('2012-01-01T00:00:00Z') }), 'respaldado');
+  assert.equal(groupOf({ editedAt: new Date('2025-03-01T00:00:00Z'), version: 3 }), 'respaldado');
+  // Crear no es confirmar: Ryokan Sushi (Talarn), nodo v1 creado en 2024, sigue en la cola.
+  const talarn = classify({ ...base, editedAt: new Date('2024-05-01T00:00:00Z'), version: 1, smallMunicipality: true, gastronomy: true }, NOW);
+  assert.equal(talarn.group, 'revisar');
+  assert.ok(talarn.evidence.includes('Creado en OSM en 2024, sin cambios después'));
+  // Cadena: respalda salvo en un nodo v1 viejo (las cadenas también cierran locales).
+  assert.equal(groupOf({ chain: 'Sushi Shop', version: 2, editedAt: new Date('2012-01-01T00:00:00Z') }), 'respaldado');
+  assert.equal(groupOf({ chain: 'Udon', version: 1, editedAt: new Date('2016-01-01T00:00:00Z') }), 'revisar');
   assert.equal(groupOf({ commerce75: 2 }), 'revisar');
   // Sin datos de OSM (consulta fallida): a revisar, nunca respaldado ni cierre.
   assert.equal(groupOf({ version: null, editedAt: null, commerce75: null, commerce150: null }), 'revisar');
@@ -165,4 +174,16 @@ test('cadenas, etiquetas específicas y comercios', () => {
   assert.equal(isCommerce({ shop: 'comics' }), true);
   assert.equal(isCommerce({ amenity: 'restaurant' }), true);
   assert.equal(isCommerce({ amenity: 'bench' }), false);
+});
+
+test('webs: plataformas apagadas y raíz del dominio', () => {
+  assert.match(ignoredPlatform('https://salut-restaurant.business.site/') ?? '', /Google Business/);
+  assert.match(ignoredPlatform('https://kiwami-japanese-restaurant.negocio.site/') ?? '', /Google Business/);
+  assert.equal(ignoredPlatform('https://www.gosushing.com/x'), null);
+  assert.equal(rootOf('https://www.gosushing.com/restaurantes/coslada-28083/'), 'https://www.gosushing.com/');
+  assert.equal(rootOf('http://www.zaragoza.es/ciudad?id=1'), 'http://www.zaragoza.es/');
+  assert.equal(rootOf('https://ramen-ensi.eatbu.com'), null);
+  assert.equal(rootOf('https://ramen-ensi.eatbu.com/'), null);
+  assert.equal(isDeadWeb({ kind: 'moved', status: 404 }), false);
+  assert.equal(isDeadWeb({ kind: 'ignored', reason: 'x' }), false);
 });

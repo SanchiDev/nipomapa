@@ -124,13 +124,19 @@ export function enrichmentPatch(place: PlaceFields, tags: Tags, enclosing: Tags 
 export type WebCheck =
   | { kind: 'ok'; status: number }
   | { kind: 'http'; status: number }
+  /** La página da 404/410 pero la raíz del dominio responde: la web sigue viva (URL movida). */
+  | { kind: 'moved'; status: number }
+  /** Plataforma que ya no sirve nada aunque el negocio siga (business.site de Google…). */
+  | { kind: 'ignored'; reason: string }
   | { kind: 'dns'; code: string }
   | { kind: 'network'; code: string };
 
 /**
  * ¿Cuenta como «web caída»? Sólo dos casos claros: el dominio no existe (ENOTFOUND /
- * ENODATA) o el servidor responde 404 o 410. Un 403, un 429 o un 5xx suelen ser
- * antibots o caídas temporales; un fallo de red o de certificado, también dudoso.
+ * ENODATA) o la RAÍZ del dominio responde 404 o 410 (checkWeb() comprueba la raíz cuando
+ * falla una página interior: las cadenas cambian sus URLs de locales sin cerrar). Un 403,
+ * un 429 o un 5xx suelen ser antibots o caídas temporales; un fallo de red o de
+ * certificado, también dudoso.
  */
 export function isDeadWeb(r: WebCheck): boolean {
   if (r.kind === 'dns') return r.code === 'ENOTFOUND' || r.code === 'ENODATA';
@@ -139,7 +145,41 @@ export function isDeadWeb(r: WebCheck): boolean {
 }
 
 export const describeWeb = (r: WebCheck): string =>
-  r.kind === 'ok' ? `HTTP ${r.status}` : r.kind === 'http' ? `HTTP ${r.status}` : r.kind === 'dns' ? `DNS ${r.code}` : r.code;
+  r.kind === 'ok' || r.kind === 'http'
+    ? `HTTP ${r.status}`
+    : r.kind === 'moved'
+      ? `página ${r.status}, dominio activo`
+      : r.kind === 'ignored'
+        ? r.reason
+        : r.kind === 'dns'
+          ? `DNS ${r.code}`
+          : r.code;
+
+/**
+ * Plataformas de webs que se apagaron enteras: un 404 allí no dice nada del negocio.
+ * Google cerró los sitios de Business Profile (*.business.site, *.negocio.site) en 2024.
+ */
+export function ignoredPlatform(url: string): string | null {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (/(^|\.)(business\.site|negocio\.site)$/.test(host)) return 'web de Google Business (cerrada por Google)';
+  return null;
+}
+
+/** URL de la raíz del dominio, o null si ya es la raíz. */
+export function rootOf(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if ((u.pathname === '/' || u.pathname === '') && !u.search) return null;
+    return `${u.protocol}//${u.host}/`;
+  } catch {
+    return null;
+  }
+}
 
 // ---------------------------------------------------------------------------------------
 // Clasificación de la cola de revisión (17/12/2026)
@@ -198,10 +238,21 @@ export function classify(s: Signals, now: Date = new Date()): Classification {
   const age = s.editedAt ? (now.getTime() - s.editedAt.getTime()) / YEAR_MS : null;
   const year = s.editedAt?.getUTCFullYear();
 
+  const old = age !== null && age >= OLD_EDIT_YEARS;
   const backing: string[] = [];
+  const notes: string[] = [];
   if (s.commerce75 !== null && s.commerce75 >= COMMERCIAL_STREET_MIN) backing.push(`Calle comercial: ${s.commerce75} comercios a 75 m`);
-  if (age !== null && age < RECENT_EDIT_YEARS) backing.push(`Editado en OSM en ${year}`);
-  if (s.chain) backing.push(`Cadena conocida: ${s.chain}`);
+  // Crear no es confirmar (el nodo fantasma de Talarn se creó en 2024, versión 1): sólo
+  // respalda una edición posterior a la creación (versión ≥ 2) reciente.
+  if (age !== null && age < RECENT_EDIT_YEARS) {
+    if (s.version !== null && s.version >= 2) backing.push(`Editado en OSM en ${year}`);
+    else notes.push(`Creado en OSM en ${year}, sin cambios después`);
+  }
+  // Las cadenas también cierran locales: una cadena en un nodo v1 viejo no respalda nada.
+  if (s.chain) {
+    if (s.version === 1 && old) notes.push(`Cadena conocida: ${s.chain} (nodo viejo sin tocar)`);
+    else backing.push(`Cadena conocida: ${s.chain}`);
+  }
 
   const weak: string[] = [];
   let score = 0;
@@ -213,7 +264,7 @@ export function classify(s: Signals, now: Date = new Date()): Classification {
     score += 3;
     weak.push('Versión 1 en OSM (nunca retocado)');
   }
-  if (age !== null && age >= OLD_EDIT_YEARS) {
+  if (old) {
     score += age >= 10 ? 6 : 4;
     weak.push(`Sin cambios en OSM desde ${year}`);
   }
@@ -241,13 +292,14 @@ export function classify(s: Signals, now: Date = new Date()): Classification {
   // Pruebas fuertes: una persona ha borrado el elemento o lo ha marcado cerrado en OSM (y
   // el sitio no tiene contacto propio o su web ha caído: segunda señal).
   if (s.osmMissing) return { group: 'cierre-probable', score: 100 + score, evidence: ['Borrado en OSM', ...weak] };
-  if (s.closedReason) return { group: 'cierre-probable', score: 90 + score, evidence: [`Cerrado en OSM: ${s.closedReason}`, ...weak] };
-  // Web caída + otra señal independiente de abandono, y nada que lo respalde.
-  const abandoned = s.version === 1 || (age !== null && age >= OLD_EDIT_YEARS) || s.commerce150 === 0;
-  if (s.webDead && abandoned && backing.length === 0) return { group: 'cierre-probable', score: 50 + score, evidence: weak };
+  if (s.closedReason) return { group: 'cierre-probable', score: 90 + score, evidence: [s.closedReason.replace(/^cerrado en OSM/, 'Cerrado en OSM'), ...weak] };
+  // Web caída + otra señal independiente de abandono, y nada que lo respalde. Un dojo, una
+  // asociación o una tienda especializada dejan caducar el dominio sin cerrar: a revisar.
+  const abandoned = s.version === 1 || old || s.commerce150 === 0;
+  if (s.webDead && abandoned && backing.length === 0 && !s.explicitTag) return { group: 'cierre-probable', score: 50 + score, evidence: [...weak, ...notes] };
   // Una web caída con respaldo es un caso mixto: a revisar, no fuera.
-  if (backing.length > 0 && !s.webDead) return { group: 'respaldado', score, evidence: [...backing, ...weak] };
-  return { group: 'revisar', score, evidence: [...weak, ...backing] };
+  if (backing.length > 0 && !s.webDead) return { group: 'respaldado', score, evidence: [...backing, ...weak, ...notes] };
+  return { group: 'revisar', score, evidence: [...weak, ...backing, ...notes] };
 }
 
 /** Etiquetas que describen un negocio concreto, no un punto genérico. */

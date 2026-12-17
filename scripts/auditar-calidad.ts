@@ -7,6 +7,7 @@
  *   npm run auditar:calidad -- --solo-osm     # sin comprobar webs (usa las ya guardadas)
  *   npm run auditar:calidad -- --solo-webs    # sólo la comprobación de webs
  *   --limite=N (primeros N, para probar) · --json=<ruta> (informe completo)
+ *   --no-cache (ignora .cache-osm/calidad-*.json, las respuestas de Overpass de las últimas 24 h)
  *   --casos="Calonge Còmics,Talarn" (dónde cae cada uno; por defecto los casos conocidos)
  *
  * NUNCA cierra ni archiva nada: sólo completa campos vacíos y clasifica. Decide una
@@ -31,7 +32,9 @@
  * SUPABASE_SERVICE_ROLE_KEY, del entorno o de .env / .dev.vars.
  */
 import { lookup } from 'node:dns/promises';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Agent, fetch } from 'undici';
 import { COURTESY_PAUSE_MS, fetchOverpass, type OsmElement } from './lib/osm.ts';
@@ -44,9 +47,11 @@ import {
   describeWeb,
   enrichmentPatch,
   explicitTagOf,
+  ignoredPlatform,
   isCommerce,
   isDeadWeb,
   pickEnclosing,
+  rootOf,
   type Classification,
   type PlaceFields,
   type ReviewGroup,
@@ -66,9 +71,21 @@ const CASES = (process.argv.find((a) => a.startsWith('--casos='))?.slice('--caso
   .filter(Boolean);
 
 const PAGE = 1000;
-/** Elementos por consulta a Overpass: metadatos, y consultas con foreach (is_in, around). */
-const OSM_CHUNK = 200;
-const FOREACH_CHUNK = 40;
+/**
+ * Elementos por consulta a Overpass. Con 40 por consulta, is_in y around daban 502/504
+ * en overpass-api.de y maps.mail.ru (17/12/2026): lotes pequeños y pausas más largas.
+ */
+const OSM_CHUNK = 100;
+const FOREACH_CHUNK = 10;
+/** Pausa entre consultas con foreach (más pesadas que las de metadatos). */
+const FOREACH_PAUSE_MS = 8_000;
+/**
+ * Caché de respuestas de Overpass en .cache-osm/calidad-<hash>.json, válida 24 h: si un
+ * lote falla, al relanzar sólo se piden los que faltan. --no-cache la ignora.
+ */
+const USE_CACHE = !process.argv.includes('--no-cache');
+const CACHE_DIR = '.cache-osm';
+const CACHE_MS = 24 * 3600 * 1000;
 /** Webs comprobadas a la vez, plazo de cada una y espera mínima antes de repetir. */
 const WEB_CONCURRENCY = 8;
 const WEB_TIMEOUT_MS = 15_000;
@@ -82,6 +99,44 @@ const CHAINS: ReadonlySet<string> = new Set(
 );
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Overpass con caché por consulta. Devuelve null si falla (el lote queda sin datos). */
+let overpassFailures = 0;
+let overpassCalls = 0;
+async function overpassCached(query: string, pauseMs: number): Promise<OsmElement[] | null> {
+  overpassCalls++;
+  const file = join(CACHE_DIR, `calidad-${createHash('sha1').update(query).digest('hex').slice(0, 16)}.json`);
+  if (USE_CACHE) {
+    try {
+      if (Date.now() - statSync(file).mtimeMs < CACHE_MS) return JSON.parse(readFileSync(file, 'utf8')) as OsmElement[];
+    } catch {
+      // sin caché
+    }
+  }
+  try {
+    const elements = await fetchOverpass(query);
+    mkdirSync(CACHE_DIR, { recursive: true });
+    writeFileSync(file, JSON.stringify(elements));
+    await sleep(pauseMs);
+    return elements;
+  } catch (err) {
+    overpassFailures++;
+    console.warn(`  Lote sin datos (${errMsg(err).split('\n')[0]}); se sigue con el resto`);
+    await sleep(pauseMs * 2);
+    return null;
+  }
+}
+
+/** Borra cachés de más de un día. */
+function pruneCache(): void {
+  try {
+    for (const f of readdirSync(CACHE_DIR)) {
+      if (f.startsWith('calidad-') && Date.now() - statSync(join(CACHE_DIR, f)).mtimeMs > CACHE_MS) rmSync(join(CACHE_DIR, f), { force: true });
+    }
+  } catch {
+    // no hay carpeta
+  }
+}
 const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 async function selectAll<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
@@ -140,12 +195,33 @@ const BROWSER_HEADERS = {
 };
 
 const errCode = (err: unknown): string => {
-  const e = err as { code?: string; name?: string; cause?: { code?: string; name?: string } };
-  return e?.cause?.code ?? e?.code ?? e?.cause?.name ?? e?.name ?? 'error';
+  const e = err as { code?: unknown; name?: string; cause?: { code?: unknown; name?: string } };
+  // AbortSignal.timeout lanza un DOMException «TimeoutError» con code numérico (23).
+  if (e?.name === 'TimeoutError' || e?.cause?.name === 'TimeoutError') return 'TIMEOUT';
+  for (const c of [e?.cause?.code, e?.code]) if (typeof c === 'string') return c;
+  return e?.cause?.name ?? e?.name ?? 'error';
 };
 
-/** GET (muchas webs responden mal a HEAD), siguiendo redirecciones, sin leer el cuerpo. */
+async function get(url: string): Promise<WebCheck> {
+  try {
+    const res = await fetch(url, { method: 'GET', redirect: 'follow', headers: BROWSER_HEADERS, signal: AbortSignal.timeout(WEB_TIMEOUT_MS), dispatcher: webAgent });
+    await res.body?.cancel().catch(() => undefined);
+    return res.status < 400 ? { kind: 'ok', status: res.status } : { kind: 'http', status: res.status };
+  } catch (err) {
+    // Una redirección a un dominio que ya no existe también es «no resuelve».
+    const code = errCode(err);
+    return code === 'ENOTFOUND' ? { kind: 'dns', code } : { kind: 'network', code };
+  }
+}
+
+/**
+ * GET (muchas webs responden mal a HEAD), siguiendo redirecciones, sin leer el cuerpo.
+ * Si una página interior da 404/410, se prueba la raíz del dominio: si responde, la web
+ * sigue viva (las cadenas cambian las URLs de sus locales) y no cuenta como caída.
+ */
 async function checkWeb(url: string): Promise<WebCheck> {
+  const ignored = ignoredPlatform(url);
+  if (ignored) return { kind: 'ignored', reason: ignored };
   let host: string;
   try {
     host = new URL(url).hostname;
@@ -157,15 +233,13 @@ async function checkWeb(url: string): Promise<WebCheck> {
   } catch (err) {
     return { kind: 'dns', code: errCode(err) };
   }
-  try {
-    const res = await fetch(url, { method: 'GET', redirect: 'follow', headers: BROWSER_HEADERS, signal: AbortSignal.timeout(WEB_TIMEOUT_MS), dispatcher: webAgent });
-    await res.body?.cancel().catch(() => undefined);
-    return res.status < 400 ? { kind: 'ok', status: res.status } : { kind: 'http', status: res.status };
-  } catch (err) {
-    // Una redirección a un dominio que ya no existe también es «no resuelve».
-    const code = errCode(err);
-    return code === 'ENOTFOUND' ? { kind: 'dns', code } : { kind: 'network', code };
+  const page = await get(url);
+  const root = rootOf(url);
+  if (page.kind === 'http' && (page.status === 404 || page.status === 410) && root) {
+    const r = await get(root);
+    if (r.kind === 'ok' || (r.kind === 'http' && r.status !== 404 && r.status !== 410)) return { kind: 'moved', status: page.status };
   }
+  return page;
 }
 
 async function pool<T>(items: T[], n: number, fn: (item: T) => Promise<void>): Promise<void> {
@@ -211,7 +285,7 @@ async function auditWebs(db: SupabaseClient, quality: Map<string, QualityRow>, r
     const b = second.get(r.id);
     const isDead = isDeadWeb(a) && b !== undefined && isDeadWeb(b);
     const result = b ?? a;
-    const status = isDead ? 'dead' : result.kind === 'ok' ? 'ok' : 'unknown';
+    const status = isDead ? 'dead' : result.kind === 'ok' || result.kind === 'moved' ? 'ok' : 'unknown';
     if (isDead) {
       dead.set(r.id, describeWeb(result));
       report.web.dead.push({ id: r.id, name: r.name, url: r.website, detail: describeWeb(result) });
@@ -250,19 +324,27 @@ interface OsmMeta {
   editedAt: Date | null;
 }
 
-/** Etiquetas y metadatos actuales (out meta). Los que no vuelven ya no existen. */
-async function fetchMeta(externalIds: string[]): Promise<Map<string, OsmMeta>> {
-  const out = new Map<string, OsmMeta>();
+/**
+ * Etiquetas y metadatos actuales (out meta). queried: los que se consultaron con éxito.
+ * Sólo un elemento consultado que no vuelve puede darse por borrado: si su lote falló,
+ * no se sabe nada de él.
+ */
+async function fetchMeta(externalIds: string[]): Promise<{ meta: Map<string, OsmMeta>; queried: Set<string> }> {
+  const meta = new Map<string, OsmMeta>();
+  const queried = new Set<string>();
   for (let i = 0; i < externalIds.length; i += OSM_CHUNK) {
     const chunk = externalIds.slice(i, i + OSM_CHUNK);
     console.log(`OSM: metadatos ${i + 1}–${i + chunk.length} de ${externalIds.length}`);
-    const elements = (await fetchOverpass(`[out:json][timeout:60];\n${splitIds(chunk)};\nout meta;\n`)) as (OsmElement & { version?: number; timestamp?: string })[];
+    const elements = (await overpassCached(`[out:json][timeout:60];\n${splitIds(chunk)};\nout meta;\n`, COURTESY_PAUSE_MS)) as
+      | (OsmElement & { version?: number; timestamp?: string })[]
+      | null;
+    if (!elements) continue;
+    for (const x of chunk) queried.add(x);
     for (const el of elements) {
-      out.set(`${el.type}/${el.id}`, { tags: el.tags ?? {}, version: el.version ?? null, editedAt: el.timestamp ? new Date(el.timestamp) : null });
+      meta.set(`${el.type}/${el.id}`, { tags: el.tags ?? {}, version: el.version ?? null, editedAt: el.timestamp ? new Date(el.timestamp) : null });
     }
-    await sleep(COURTESY_PAUSE_MS);
   }
-  return out;
+  return { meta, queried };
 }
 
 /**
@@ -275,7 +357,8 @@ async function foreachQuery(label: string, externalIds: string[], body: string):
   for (let i = 0; i < externalIds.length; i += FOREACH_CHUNK) {
     const chunk = externalIds.slice(i, i + FOREACH_CHUNK);
     console.log(`OSM: ${label} ${i + 1}–${i + chunk.length} de ${externalIds.length}`);
-    const elements = await fetchOverpass(`[out:json][timeout:60];\n${splitIds(chunk)};\nforeach->.p(\n  .p out ids;\n${body}\n);\n`);
+    const elements = await overpassCached(`[out:json][timeout:60];\n${splitIds(chunk)};\nforeach->.p(\n  .p out ids;\n${body}\n);\n`, FOREACH_PAUSE_MS);
+    if (!elements) continue; // sin datos para este lote: sus señales quedan «sin saber»
     const wanted = new Set(chunk);
     let current: string | null = null;
     for (const el of elements) {
@@ -287,7 +370,6 @@ async function foreachQuery(label: string, externalIds: string[], body: string):
         out.get(current)?.push(el);
       }
     }
-    await sleep(COURTESY_PAUSE_MS);
   }
   return out;
 }
@@ -309,14 +391,20 @@ const commerceBody = (): string => {
   return `  (${stmts(75)})->.c1;\n  .c1 out count;\n  (${stmts(150)})->.c2;\n  .c2 out count;`;
 };
 
-/** ¿Hay a 60 m otro elemento con nombre equivalente? (el borrado fue sustituido). */
-async function findReplacements(missing: { id: string; name: string; lon: number; lat: number }[]): Promise<Map<string, string>> {
+/**
+ * ¿Hay a 60 m otro elemento con nombre equivalente? (el borrado fue sustituido).
+ * checked: los que se pudieron comprobar; sin comprobar, no se dan por borrados.
+ */
+async function findReplacements(missing: { id: string; name: string; lon: number; lat: number }[]): Promise<{ replaced: Map<string, string>; checked: Set<string> }> {
   const out = new Map<string, string>();
+  const checked = new Set<string>();
   for (let i = 0; i < missing.length; i += FOREACH_CHUNK) {
     const chunk = missing.slice(i, i + FOREACH_CHUNK);
     console.log(`OSM: sustitutos de elementos borrados ${i + 1}–${i + chunk.length} de ${missing.length}`);
     const body = chunk.map((m, k) => `make marca n="${k}"; out;\nnwr(around:${REPLACED_RADIUS_M},${m.lat},${m.lon})["name"];\nout tags;`).join('\n');
-    const elements = await fetchOverpass(`[out:json][timeout:60];\n${body}\n`);
+    const elements = await overpassCached(`[out:json][timeout:60];\n${body}\n`, FOREACH_PAUSE_MS);
+    if (!elements) continue;
+    for (const m of chunk) checked.add(m.id);
     let current: number | null = null;
     for (const el of elements) {
       if ((el.type as string) === 'marca') {
@@ -327,9 +415,8 @@ async function findReplacements(missing: { id: string; name: string; lon: number
       const other = el.tags?.['name'];
       if (m && !out.has(m.id) && other && sameName(m.name, other)) out.set(m.id, `${el.type}/${el.id}`);
     }
-    await sleep(COURTESY_PAUSE_MS);
   }
-  return out;
+  return { replaced: out, checked };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -388,7 +475,7 @@ async function auditQueue(db: SupabaseClient, deadWebs: Map<string, string>, rep
   console.log(`\nCola: ${ghosts.length} posibles fantasmas + ${webDeadRows.length} con la web caída`);
 
   const allIds = [...new Set(queue.flatMap(osmOf))];
-  const meta = await fetchMeta(allIds);
+  const { meta, queried } = await fetchMeta(allIds);
   const present = allIds.filter((x) => meta.has(x));
 
   // Dirección del edificio contenedor, sólo para nodos sin calle propia.
@@ -396,26 +483,17 @@ async function auditQueue(db: SupabaseClient, deadWebs: Map<string, string>, rep
     .filter((g) => g.address_street === null && !(g.locked_fields ?? []).includes('address_street'))
     .flatMap(osmOf)
     .filter((x) => x.startsWith('node/') && meta.has(x) && !meta.get(x)?.tags['addr:street'] && !meta.get(x)?.tags['addr:place']);
-  const enclosing = await foreachQuery('edificios contenedores', [...new Set(needAddress)], ENCLOSING_BODY).catch((err: unknown) => {
-    report.queue.errors.push(`is_in: ${errMsg(err)}`);
-    return new Map<string, OsmElement[]>();
-  });
-  const commerce = await foreachQuery('comercios alrededor', present, commerceBody()).catch((err: unknown) => {
-    report.queue.errors.push(`comercios alrededor: ${errMsg(err)}`);
-    return new Map<string, OsmElement[]>();
-  });
+  const enclosing = await foreachQuery('edificios contenedores', [...new Set(needAddress)], ENCLOSING_BODY);
+  const commerce = await foreachQuery('comercios alrededor', present, commerceBody());
 
   // Elementos borrados: ¿hay un sustituto con el mismo nombre al lado?
   const missing = queue
-    .filter((r) => osmOf(r).length > 0 && !osmOf(r).some((x) => meta.has(x)))
+    .filter((r) => osmOf(r).length > 0 && osmOf(r).every((x) => queried.has(x) && !meta.has(x)))
     .flatMap((r) => {
       const ll = lngLat(r.location);
       return ll ? [{ id: r.id, name: r.name, lon: ll[0], lat: ll[1] }] : [];
     });
-  const replaced = await findReplacements(missing).catch((err: unknown) => {
-    report.queue.errors.push(`sustitutos: ${errMsg(err)}`);
-    return null;
-  });
+  const { replaced, checked } = await findReplacements(missing);
 
   const now = new Date();
   for (const r of queue) {
@@ -445,10 +523,11 @@ async function auditQueue(db: SupabaseClient, deadWebs: Map<string, string>, rep
       }
     }
 
-    const replacedBy = !m && ids.length > 0 && replaced ? replaced.get(r.id) : undefined;
+    const replacedBy = !m ? replaced.get(r.id) : undefined;
     if (replacedBy) report.queue.replaced.push({ id: r.id, name: r.name, osm: ids[0] as string, by: replacedBy });
-    // Sin poder buscar sustitutos (fallo de Overpass) no se da por borrado: más vale revisar.
-    const osmMissing = !m && ids.length > 0 && replaced !== null && !replacedBy;
+    // Borrado sólo si se consultó, no volvió y no hay sustituto comprobado. Si algún lote
+    // falló, no se sabe: más vale revisar que dar por cerrado.
+    const osmMissing = !m && checked.has(r.id) && !replacedBy;
     const counts = osmId ? (commerce.get(osmId) ?? null) : null;
     const total = (k: number): number | null => {
       const c = counts?.[k];
@@ -510,7 +589,8 @@ const GROUP_TITLES: Record<ReviewGroup, string> = {
   respaldado: 'Respaldados (salen de la cola; lista aparte en /admin)',
 };
 
-const matchesCase = (name: string, c: string): boolean => sameName(name, c) || name.toLowerCase().includes(c.toLowerCase());
+const matchesCase = (name: string, c: string, municipality?: string | null): boolean =>
+  sameName(name, c) || name.toLowerCase().includes(c.toLowerCase()) || (municipality ? sameName(municipality, c) : false);
 
 function printReport(r: Report): void {
   if (!ONLY_OSM) {
@@ -548,10 +628,10 @@ function printReport(r: Report): void {
 
   console.log('\n### Casos conocidos');
   for (const name of CASES) {
-    const hits = q.items.filter((i) => matchesCase(i.name, name));
+    const hits = q.items.filter((i) => matchesCase(i.name, name, i.municipality));
     const done = q.enriched.filter((i) => !i.still_ghost && matchesCase(i.name, name));
     if (hits.length === 0 && done.length === 0) console.log(`  ${name}: no está en la cola (ya verificado, archivado o con datos)`);
-    for (const h of hits) console.log(`  ${name}: ${h.group} [${h.score}] · ${h.evidence.join(' · ')}`);
+    for (const h of hits) console.log(`  ${name}: ${h.name}${h.municipality ? ` (${h.municipality})` : ''} → ${h.group} [${h.score}] · ${h.evidence.join(' · ')}`);
     for (const d of done) console.log(`  ${name}: completado con ${d.fields.join(', ')} (sale de la cola)`);
   }
 
@@ -560,6 +640,12 @@ function printReport(r: Report): void {
     for (const x of q.enriched.slice(0, 40)) console.log(`  ${x.name}  ${x.osm}  → ${x.fields.join(', ')}${x.from_enclosing ? ' (dirección del edificio)' : ''}`);
   }
   for (const e of q.errors) console.warn(`  ⚠ ${e}`);
+  if (overpassFailures > 0) {
+    console.warn(
+      `\n⚠ ${overpassFailures} de ${overpassCalls} consultas a Overpass fallaron: esos sitios quedan sin esas señales (nunca como borrados ni respaldados por ellas).` +
+        `\n  Vuelve a lanzar el mismo comando: lo ya descargado está en ${CACHE_DIR}/ (24 h) y sólo se piden los lotes que faltan.`,
+    );
+  }
   if (r.dry_run) console.log('\nSimulación: no se ha escrito nada. El script nunca cierra ni archiva: eso se hace a mano en /admin.');
 }
 
@@ -568,6 +654,7 @@ async function main(): Promise<void> {
   const key = process.env['SUPABASE_SERVICE_ROLE_KEY'];
   if (!url || !key) throw new Error('Faltan SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY (en el entorno, .env o .dev.vars)');
   const db = createClient(url, key, { auth: { persistSession: false } });
+  pruneCache();
 
   let rows: QualityRow[] = [];
   try {
