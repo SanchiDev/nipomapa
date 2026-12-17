@@ -21,6 +21,8 @@ ES · Qué cubre cada licencia
      (ODbL) 1.0. https://www.openstreetmap.org/copyright
    - Identificadores de Wikidata: CC0.
    - Cartografía base: OpenFreeMap y OpenMapTiles.
+   - Fuentes de las tarjetas para compartir (src/lib/og-fonts.ts): Noto Serif y
+     Noto Sans (Google), SIL Open Font License 1.1. https://openfontlicense.org
 
 EN · Summary
 ============

@@ -14,12 +14,14 @@ interface Props {
   /** URL absoluta de la imagen para compartir (1200×630). Por defecto, /og-image.png. */
   ogImage?: string | undefined;
   ogImageAlt?: string | undefined;
+  /** Tipo y tamaño de ogImage, si se conocen (WhatsApp y X pintan antes la tarjeta grande). */
+  ogImageMeta?: { type: string; width: number; height: number } | undefined;
   jsonLd?: Record<string, unknown>[];
   /** Pantalla completa (mapa) sin cabecera/pie fijos. */
   fullBleed?: boolean;
 }
 
-const { title, description, canonicalPath, noindex = false, ogImage, ogImageAlt, jsonLd = [], fullBleed = false } = Astro.props;
+const { title, description, canonicalPath, noindex = false, ogImage, ogImageAlt, ogImageMeta, jsonLd = [], fullBleed = false } = Astro.props;
 const site = Astro.site ?? new URL('https://nipomapa.es');
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, site).toString();
 // La portada ya empieza por «NipoMapa» (con el lema); el resto de páginas lo llevan al final.
@@ -27,6 +29,7 @@ const fullTitle = title.startsWith('NipoMapa') ? title : `${title} · NipoMapa`;
 // Tarjeta por defecto (sello 図 + Carto-chan); ?v= renueva la caché de WhatsApp/Facebook al cambiarla.
 const defaultOg = !ogImage;
 const image = ogImage ?? new URL('/og-image.png?v=2', site).toString();
+const imageMeta = defaultOg ? { type: 'image/png', width: 1200, height: 630 } : ogImageMeta;
 const imageAlt = ogImageAlt ?? `NipoMapa: ${TAGLINE} Sello 図 y Carto-chan señalando un mapa.`;
 // Evita romper el <script> si algún texto contiene "</script>".
 const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g, '\\u003c');
@@ -57,9 +60,9 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={image} />
     {image.startsWith('https:') && <meta property="og:image:secure_url" content={image} />}
-    {defaultOg && <meta property="og:image:type" content="image/png" />}
-    {defaultOg && <meta property="og:image:width" content="1200" />}
-    {defaultOg && <meta property="og:image:height" content="630" />}
+    {imageMeta && <meta property="og:image:type" content={imageMeta.type} />}
+    {imageMeta && <meta property="og:image:width" content={String(imageMeta.width)} />}
+    {imageMeta && <meta property="og:image:height" content={String(imageMeta.height)} />}
     <meta property="og:image:alt" content={imageAlt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />

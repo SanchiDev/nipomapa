@@ -10,11 +10,20 @@ declare module 'cloudflare:workers' {
   }
   /** Subconjunto de R2Bucket que usa NipoMapa. */
   export interface ImagesBucket {
+    get(key: string): Promise<{ body: ReadableStream; httpEtag: string } | null>;
     put(key: string, value: ArrayBuffer | Uint8Array | ReadableStream, options?: R2PutOptions): Promise<unknown>;
     delete(key: string | string[]): Promise<void>;
   }
+  /** Mantiene vivo el Worker hasta que termine `promise` (tras enviar la respuesta). */
+  export function waitUntil(promise: Promise<unknown>): void;
   export const env: {
     /** Bucket R2 «nipomapa-images». */
     IMAGES?: ImagesBucket;
   };
+}
+
+/** Módulo WebAssembly ya compilado (import 'x.wasm?module', resvg para las tarjetas OG). */
+declare module '*.wasm?module' {
+  const module: WebAssembly.Module;
+  export default module;
 }

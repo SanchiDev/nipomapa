@@ -7,13 +7,15 @@ import { publicClient } from '../lib/supabase';
 import { loadCategories } from '../lib/categories';
 import { TAGLINE, websiteJsonLd } from '../lib/seo';
 import { cache } from '../lib/http';
+import { loadPlaceShare, placeOgImageUrl, type PlaceShare } from '../lib/og-place';
 import type { MapCategory } from '../scripts/map';
 // CSS de MapLibre en el <head> de la página (no sólo al cargar el JS del mapa).
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 export const prerender = false;
 
-const tree = await loadCategories(publicClient());
+const db = publicClient();
+const tree = await loadCategories(db);
 const mapCategories: MapCategory[] = tree.all.map((c) => {
   const root = tree.bySlug.get(tree.rootSlugOf[c.slug] ?? c.slug);
   return { slug: c.slug, name: c.name_es, color: c.color ?? root?.color ?? '#1c1c1c', root: root?.slug ?? c.slug };
@@ -26,11 +28,26 @@ const subsOf = (rootId: number) => tree.all.filter((c) => c.parent_id === rootId
 
 Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
+
+// Enlace compartido a un sitio (/?sitio=<slug>): título, descripción y tarjeta de ese sitio
+// para la vista previa de WhatsApp, Telegram, X… La página es la misma (el mapa abre su ficha).
+const sharedSlug = Astro.url.searchParams.get('sitio');
+let shared: PlaceShare | null = null;
+if (sharedSlug) {
+  try {
+    shared = await loadPlaceShare(db, sharedSlug, tree);
+  } catch (err) {
+    console.error('[NipoMapa] Metadatos del sitio compartido:', err);
+  }
+}
 ---
 <BaseLayout
-  title={`NipoMapa · ${TAGLINE}`}
-  description={`${TAGLINE} Mapa de restaurantes japoneses, ramen, matcha, tiendas de manga y anime, dojos, jardines y consulados.`}
-  canonicalPath="/"
+  title={shared ? shared.title : `NipoMapa · ${TAGLINE}`}
+  description={shared ? shared.description : `${TAGLINE} Mapa de restaurantes japoneses, ramen, matcha, tiendas de manga y anime, dojos, jardines y consulados.`}
+  canonicalPath={shared ? `/sitio/${shared.slug}` : '/'}
+  ogImage={shared ? placeOgImageUrl(site, shared) : undefined}
+  ogImageAlt={shared?.imageAlt}
+  ogImageMeta={shared ? { type: 'image/png', width: 1200, height: 630 } : undefined}
   jsonLd={[websiteJsonLd(site)]}
   fullBleed
 >
@@ -433,11 +450,14 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   filters?.addEventListener('click', (e) => {
     const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-cat]');
     if (!button) return;
-    // Cambiar de categoría cierra la ficha rápida del sitio anterior.
-    quick?.close();
     const slug = button.dataset['cat'] || null;
     // Volver a pulsar la rama activa la deselecciona: vuelve a «Todos» y cierra las subcategorías.
     const next = slug && button.getAttribute('aria-pressed') === 'true' ? null : slug;
+    // Sin cambio real de filtro (p. ej. «Todos» con «Todos» ya activo): no se toca nada,
+    // ni la ficha abierta ni el bocadillo de Carto-chan.
+    if (next === currentFilter) return;
+    // Cambiar de categoría cierra la ficha rápida del sitio anterior.
+    quick?.close();
     // Carto-chan comenta la rama elegida (antes de filtrar: si queda vacía, manda map:empty).
     if (next) cartoCategory(next);
     else cartoAllCategories();
@@ -447,12 +467,14 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
   subfilters?.addEventListener('click', (e) => {
     const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-sub]');
     if (!button) return;
-    quick?.close();
     const root = chips().find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset['cat'] || null;
     // "Todas" = toda la rama; una subcategoría filtra puntos y clusters a esa categoría exacta.
     // Volver a pulsar la subcategoría activa la deselecciona: vuelve a toda la rama («Todas»).
     const sub = button.dataset['sub'] || null;
     const next = sub && button.getAttribute('aria-pressed') === 'true' ? root : (sub ?? root);
+    // «Todas» con toda la rama ya activa: sin cambio, Carto-chan conserva su mensaje.
+    if (next === currentFilter) return;
+    quick?.close();
     // Frase de la subcategoría elegida; con «Todas» (o al deseleccionarla), la de la rama.
     if (next) cartoCategory(next);
     select(next);
@@ -753,6 +775,13 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       const q = document.getElementById('q') as HTMLInputElement | null;
+      // Ya en el estado inicial (sin ficha abierta, sin búsqueda y en «Todos»): sólo se
+      // reencuadra España. Carto-chan no cambia de frase por pulsar el logo una y otra vez.
+      const atHome = !q?.value && currentFilter === null && !quickRoot?.hasAttribute('data-open');
+      if (atHome) {
+        map.resetView();
+        return;
+      }
       if (q?.value) {
         q.value = '';
         q.dispatchEvent(new Event('input'));
@@ -764,7 +793,8 @@ const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
       quick?.close();
       select(null); // chip «Todos», oculta subcategorías y limpia ?categoria
       map.resetView();
-      cartoGreet(); // reabre el bocadillo (aunque se cerrara con la ×) con un saludo nuevo
+      // Había algo que limpiar: un único saludo al volver al inicio (reabre el bocadillo aunque se cerrara con la ×).
+      cartoGreet();
     });
 
     // --- «¡Sorpréndeme!» de Carto-chan: vuelve a «Todos» y elige entre todos los sitios de España ---

@@ -6,6 +6,7 @@
 import type { QuickPlace } from '../lib/types';
 import { cartoForgetPlace, cartoPlaceCategory, cartoPlaceOpened, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
 import { placeBannerSvg } from '../lib/place-banner';
+import { googleDirectionsUrl } from '../lib/maps';
 import { enableSwipeDismiss } from './swipe-dismiss';
 
 interface QuickCardElements {
@@ -41,6 +42,107 @@ function link(href: string, className: string, text: string, external = false): 
   return a;
 }
 
+/** Botón secundario de la ficha (borde fino sobre el papel). */
+const SECONDARY =
+  'nm-press flex items-center justify-center gap-1.5 rounded-md border border-sumi/20 py-2 text-center text-sm hover:border-sumi/40 hover:bg-sumi/5';
+
+/** Iconos lineales fijos (sin texto variable): seguros para innerHTML. */
+const SHARE_ICON =
+  '<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
+const CHECK_ICON =
+  '<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+/**
+ * Pide (sin descargarla: HEAD) la tarjeta Open Graph del sitio, una vez por visita, para
+ * que el servidor la genere y la guarde antes de que WhatsApp, Telegram o X la busquen.
+ */
+const warmedOg = new Set<string>();
+function warmOgCard(slug: string): void {
+  if (warmedOg.has(slug)) return;
+  warmedOg.add(slug);
+  void fetch(`/og/sitio/${encodeURIComponent(slug)}.png`, { method: 'HEAD', redirect: 'manual' }).catch(() => undefined);
+}
+
+/** Móvil o tableta táctil: allí se usa la hoja de compartir del sistema (Web Share API). */
+const TOUCH = window.matchMedia('(pointer: coarse)');
+
+/** Enlace directo al sitio en el mapa: /?sitio=<slug> (abre esta misma ficha). */
+function placeShareUrl(slug: string): string {
+  return new URL(`/?sitio=${encodeURIComponent(slug)}`, location.origin).toString();
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Sin permiso o contexto no seguro: el método clásico con un campo oculto.
+    const area = el('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.append(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+}
+
+/**
+ * «Compartir»: en móvil abre la hoja de compartir del sistema (WhatsApp, Telegram…);
+ * en escritorio copia el enlace y lo confirma en el propio botón («Enlace copiado»).
+ * También prepara la tarjeta Open Graph del sitio (warmOgCard) por si aún no existía.
+ */
+function shareButton(place: QuickPlace): HTMLButtonElement {
+  const button = el('button', `${SECONDARY} px-2`);
+  button.type = 'button';
+  button.title = 'Compartir enlace a este sitio';
+  // Aviso para lectores de pantalla (el cambio de texto del botón no siempre se anuncia).
+  const status = el('span', 'sr-only');
+  status.setAttribute('role', 'status');
+  const paint = (icon: string, label: string): void => {
+    button.innerHTML = icon;
+    button.append(el('span', '', label), status);
+  };
+  paint(SHARE_ICON, 'Compartir');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  button.addEventListener('click', async () => {
+    const url = placeShareUrl(place.slug);
+    warmOgCard(place.slug);
+    if (TOUCH.matches && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${place.name} · NipoMapa`,
+          text: place.city ? `${place.name} (${place.city}) en NipoMapa` : `${place.name} en NipoMapa`,
+          url,
+        });
+        return;
+      } catch (err) {
+        // Cancelado por el usuario: nada más. Cualquier otro fallo: se copia el enlace.
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyText(url);
+    clearTimeout(timer);
+    paint(ok ? CHECK_ICON : SHARE_ICON, ok ? 'Enlace copiado' : 'No se pudo copiar');
+    button.classList.toggle('text-matcha', ok);
+    status.textContent = ok ? 'Enlace copiado al portapapeles' : 'No se pudo copiar el enlace';
+    timer = setTimeout(() => {
+      button.classList.remove('text-matcha');
+      status.textContent = '';
+      paint(SHARE_ICON, 'Compartir');
+    }, 2000);
+  });
+  return button;
+}
+
 /** Cabecera ilustrada (SVG wagara + motivo de la categoría) cuando no hay foto. */
 function banner(place: QuickPlace): HTMLElement {
   const wrap = el('div', 'h-full w-full');
@@ -54,20 +156,6 @@ function banner(place: QuickPlace): HTMLElement {
     uid: `q-${place.slug}`,
   });
   return wrap;
-}
-
-/**
- * URL universal de Google Maps (abre la app en móvil). Busca "nombre + dirección/ciudad"
- * para que aparezca la ficha del local; sin dirección ni ciudad, usa las coordenadas.
- * Sólo es un enlace: no se consulta ni se guarda nada de Google.
- */
-function googleMapsUrl(place: QuickPlace): string | null {
-  const where = [place.address, place.city && !place.address?.includes(place.city) ? place.city : null].filter(Boolean);
-  let query: string;
-  if (where.length) query = [place.name, ...where].join(' ');
-  else if (place.lat !== null && place.lng !== null) query = `${place.lat},${place.lng}`;
-  else return null;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 function header(place: QuickPlace): HTMLElement {
@@ -131,17 +219,20 @@ function content(place: QuickPlace): HTMLElement[] {
   if (place.instagram) social.append(link(place.instagram, 'text-ai underline underline-offset-2', 'Instagram', true));
   if (social.childElementCount) body.append(social);
 
+  // Acciones: «Cómo llegar» y «Compartir» (secundarias) arriba; «Ver ficha completa» debajo, a todo el ancho.
   const actions = el('div', 'grid grid-cols-2 gap-2 pt-2');
-  const maps = googleMapsUrl(place);
+  const maps = googleDirectionsUrl(place);
   if (maps) {
-    const a = link(maps, 'nm-press flex items-center justify-center rounded-md border border-sumi/20 px-3 py-2 text-center text-sm hover:border-sumi/40 hover:bg-sumi/5', 'Cómo llegar ↗', true);
+    const a = link(maps, `${SECONDARY} px-3`, 'Cómo llegar ↗', true);
     a.rel = 'noopener noreferrer nofollow';
     a.setAttribute('aria-label', 'Cómo llegar en Google Maps (se abre en una pestaña nueva)');
     a.title = 'Abrir en Google Maps';
     actions.append(a);
   }
-  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'nm-press flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
-  if (actions.childElementCount === 0) full.classList.add('col-span-2');
+  const share = shareButton(place);
+  if (!maps) share.classList.add('col-span-2');
+  actions.append(share);
+  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'nm-press col-span-2 flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
   actions.append(full);
   body.append(actions);
   return [header(place), body];
@@ -157,6 +248,10 @@ function skeleton(): HTMLElement[] {
 export function createQuickCard({ root, body, close, handle, onToggle, categoryOf, followers }: QuickCardElements) {
   let controller: AbortController | null = null;
   const cache = new Map<string, QuickPlace>();
+  /** Sitio mostrado ahora en la ficha (null con la ficha cerrada). */
+  let openSlug: string | null = null;
+  /** La última carga de openSlug falló: volver a pulsarlo debe reintentar. */
+  let loadFailed = false;
 
   const syncSheetHeight = () => {
     const open = root.hasAttribute('data-open');
@@ -179,6 +274,8 @@ export function createQuickCard({ root, body, close, handle, onToggle, categoryO
     root.setAttribute('aria-hidden', 'true');
     root.setAttribute('inert', '');
     syncSheetHeight();
+    openSlug = null;
+    loadFailed = false;
     // Que Carto-chan no se quede comentando un sitio que ya no está a la vista.
     if (wasOpen) {
       cartoForgetPlace();
@@ -196,6 +293,16 @@ export function createQuickCard({ root, body, close, handle, onToggle, categoryO
     present?: (place: QuickPlace) => void,
     lngLatHint?: [number, number],
   ): Promise<void> {
+    // Mismo sitio ya abierto (otro clic en su pin, en el buscador o en «¿Qué más hay cerca?»):
+    // la ficha ya lo muestra o lo está cargando. No se repinta ni se relanza la reacción de
+    // Carto-chan; su mensaje sólo cambia al abrir un sitio distinto o tras cerrar la ficha.
+    if (slug === openSlug && root.hasAttribute('data-open') && !loadFailed) return;
+    openSlug = slug;
+    loadFailed = false;
+    // Si la ficha sigue abierta un momento, se prepara su tarjeta para compartir (?sitio=… ya está en la URL).
+    setTimeout(() => {
+      if (openSlug === slug) warmOgCard(slug);
+    }, 1500);
     controller?.abort();
     controller = new AbortController();
     const cached = cache.get(slug);
@@ -219,6 +326,7 @@ export function createQuickCard({ root, body, close, handle, onToggle, categoryO
         cache.set(slug, place);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        loadFailed = true;
         cartoPlaceCategory(slug, null);
         body.replaceChildren(el('p', 'p-6 text-sm text-beni', 'No se pudo cargar este sitio. Inténtalo de nuevo.'));
         return;

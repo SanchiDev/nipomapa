@@ -7,6 +7,8 @@ import { attributionText, breadcrumbJsonLd, placeJsonLd } from '../../lib/seo';
 import { imageUrl } from '../../lib/media';
 import { placeBannerSvg } from '../../lib/place-banner';
 import { lngLat } from '../../lib/geo';
+import { googleDirectionsUrl } from '../../lib/maps';
+import { buildPlaceShare, placeOgImageUrl } from '../../lib/og-place';
 import { cache } from '../../lib/http';
 import { formatOpeningHours } from '../../lib/opening-hours';
 
@@ -51,6 +53,14 @@ const site = Astro.site ?? new URL('https://nipomapa.es');
 const url = new URL(`/sitio/${place.slug}`, site).toString();
 const coverUrl = cover ? imageUrl(cover.r2_key, { width: 1200 }) : undefined;
 const coords = lngLat(place.location);
+// «Cómo llegar»: ruta en Google Maps (app en móvil, web en escritorio), en pestaña nueva.
+const directionsUrl = googleDirectionsUrl({
+  name: place.name,
+  address: [place.address_street, place.address_postcode].filter(Boolean).join(' ') || null,
+  city: municipality?.name ?? null,
+  lat: coords?.[1] ?? null,
+  lng: coords?.[0] ?? null,
+});
 const closed = place.operational_status === 'permanently_closed';
 const where = municipality?.name ?? province?.name ?? 'España';
 const title = `${place.name} · ${category.name_es} en ${where}`;
@@ -68,6 +78,9 @@ const hours = formatOpeningHours(place.opening_hours);
 // Vuelta al mapa sin historial (entrada desde Google, WhatsApp…): centra y abre este sitio.
 const mapHref = `/?sitio=${encodeURIComponent(place.slug)}`;
 
+// Vista previa al compartir (WhatsApp, Telegram, X…): la tarjeta 図 del sitio, la misma que /?sitio=<slug>.
+const share = await buildPlaceShare({ place, category, root: rootCategory, municipality, province });
+
 Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 ---
 <BaseLayout
@@ -75,8 +88,9 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
   description={description}
   canonicalPath={`/sitio/${place.slug}`}
   noindex={closed}
-  ogImage={coverUrl}
-  ogImageAlt={cover ? cover.alt_es || place.name : undefined}
+  ogImage={placeOgImageUrl(site, share)}
+  ogImageAlt={share.imageAlt}
+  ogImageMeta={{ type: 'image/png', width: 1200, height: 630 }}
   jsonLd={[placeJsonLd({ place, category, parent, municipality, url, image: coverUrl }), breadcrumbJsonLd(crumbs)]}
 >
   <main data-selectable class="mx-auto max-w-3xl px-4 py-6">
@@ -154,7 +168,9 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       {coords && (
         <div class="space-y-2 text-sm">
           <a class="nm-press block rounded-full bg-sumi px-4 py-2 text-center text-paper" href={`/?categoria=${category.slug}&sitio=${encodeURIComponent(place.slug)}`}>Ver en el mapa</a>
-          <a class="nm-press block rounded-full border border-sumi/20 px-4 py-2 text-center" href={`https://www.openstreetmap.org/directions?to=${coords[1]},${coords[0]}`} rel="noopener">Cómo llegar</a>
+          {directionsUrl && (
+            <a class="nm-press block rounded-full border border-sumi/20 px-4 py-2 text-center" href={directionsUrl} target="_blank" rel="noopener noreferrer nofollow" title="Abrir en Google Maps" aria-label="Cómo llegar en Google Maps (se abre en una pestaña nueva)">Cómo llegar ↗</a>
+          )}
         </div>
       )}
     </section>

@@ -147,7 +147,7 @@ function wagara(kind: Wagara, id: string): string {
           return edges + spokes;
         })
         .join('');
-      return `<pattern id="${id}" width="40" height="${r1(2 * h)}" patternUnits="userSpaceOnUse"><path ${stroke} stroke-width="0.9" d="${d}"/></pattern>`;
+      return `<pattern id="${id}" width="40" height="${r1(2 * h)}" patternUnits="userSpaceOnUse"><path fill="none" stroke="${W}" stroke-width="0.9" d="${d}"/></pattern>`;
     }
     case 'shippo':
       return `<pattern id="${id}" width="40" height="40" patternUnits="userSpaceOnUse"><g ${stroke}>${[
