@@ -156,20 +156,6 @@ export async function loadProvincePlaces(db: SupabaseClient, provinceId: number)
   );
 }
 
-/** Cuántos sitios cuentan para una provincia (y, si se da, una categoría con sus descendientes). */
-export async function countProvincePlaces(db: SupabaseClient, provinceId: number, categoryIds?: Set<number>): Promise<number> {
-  let query = db
-    .from('places')
-    .select('id,municipality:regions!municipality_id!inner(parent_id)', { count: 'exact', head: true })
-    .eq('status', 'published')
-    .neq('operational_status', 'permanently_closed')
-    .eq('municipality.parent_id', provinceId);
-  if (categoryIds) query = query.in('primary_category_id', [...categoryIds]);
-  const { count, error } = await query;
-  if (error) throw new Error(error.message);
-  return count ?? 0;
-}
-
 const collator = new Intl.Collator('es', { sensitivity: 'base' });
 
 /** Destacados primero, luego verificados, luego el resto; dentro de cada grupo, por nombre. */

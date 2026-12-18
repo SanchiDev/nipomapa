@@ -6,6 +6,7 @@ import { lngLat, toEwkt } from '../../../lib/geo';
 import { slugify } from '../../../lib/slug';
 import { imageUrl } from '../../../lib/media';
 import { LICENSES } from '../../../lib/upload';
+import { purgePlaces } from '../../../lib/edge-cache';
 import type { FeaturedType, Place, PlaceOperational, PublishStatus } from '../../../lib/types';
 
 export const prerender = false;
@@ -117,6 +118,8 @@ if (Astro.request.method === 'POST') {
       if (fromSuggestion) {
         await db.from('suggestions').update({ status: 'accepted', place_id: placeId, reviewed_by: user.id, reviewed_at: new Date().toISOString() }).eq('id', fromSuggestion);
       }
+      // La ficha pública (y su ficha rápida) se regeneran en la próxima visita.
+      await purgePlaces(Astro.cache, [placeId]);
       return Astro.redirect(`/admin/lugares/${placeId}?guardado=1`, 303);
     }
   }

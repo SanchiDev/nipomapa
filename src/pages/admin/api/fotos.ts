@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { LICENSES, MAX_IMAGE_BYTES, imageKey, sniffImage } from '../../../lib/upload';
+import { purgePlaces } from '../../../lib/edge-cache';
 
 export const prerender = false;
 
@@ -15,13 +16,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Sólo editores/admin: el middleware de /admin ya exige sesión y rol, y la
  * escritura en `media`/`place_media`/`places` pasa por RLS con su sesión.
  */
-export const POST: APIRoute = async ({ request, locals, redirect }) => {
+export const POST: APIRoute = async ({ request, locals, redirect, cache }) => {
   const db = locals.db!;
   const user = locals.user!;
   const f = await request.formData();
   const placeId = String(f.get('place_id') ?? '');
   if (!UUID.test(placeId)) return new Response('Lugar no válido', { status: 400 });
-  const back = (estado: string) => redirect(`/admin/lugares/${placeId}?foto=${estado}#fotos`, 303);
+  // Cualquier cambio de fotos cambia la ficha pública: se purga al volver (también si falló, por si llegó a medias).
+  const back = async (estado: string) => {
+    await purgePlaces(cache, [placeId]);
+    return redirect(`/admin/lugares/${placeId}?foto=${estado}#fotos`, 303);
+  };
 
   const bucket = env.IMAGES;
   if (!bucket) return back('sin-r2');

@@ -3,6 +3,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { loadReviewQueue, type QueueItem } from '../../../lib/review-queue';
 import { archiveUrl, evidenceTone, googleMapsUrl, osmMapUrl } from '../../../lib/review-links';
 import type { Place } from '../../../lib/types';
+import { purgePlaces } from '../../../lib/edge-cache';
 
 export const prerender = false;
 
@@ -49,6 +50,7 @@ if (tab && Astro.request.method === 'POST') {
   if (patch && ids.length > 0) {
     const { data, error } = await db.from('places').update(patch).in('id', ids).eq('status', 'published').eq('is_verified', false).select('id');
     message = error ? `Error: ${error.message}` : `Hecho: ${data?.length ?? 0} ${DONE[action]}.`;
+    await purgePlaces(Astro.cache, (data ?? []).map((r: { id: string }) => r.id));
   } else {
     message = 'No has marcado ningún lugar.';
   }

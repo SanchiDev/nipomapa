@@ -227,6 +227,15 @@ html.dark .search-solid {
   background: color-mix(in oklab, var(--color-shoji) 85%, transparent);
   color: var(--color-nezumi);
 }
+/* Móvil: desplegada, la atribución («… · Explorar por provincias y categorías») no pasa por
+   debajo de Carto-chan (96 px desde 6 px a la izquierda): deja libre ese hueco y parte en dos
+   líneas si hace falta. */
+@media (max-width: 639px) {
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    box-sizing: border-box;
+    max-width: calc(100vw - 7.5rem);
+  }
+}
 
 /* Cabeceras ilustradas (place-banner.ts): un punto más apagadas de noche para no deslumbrar. */
 html.dark {

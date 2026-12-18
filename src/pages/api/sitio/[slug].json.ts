@@ -5,6 +5,7 @@ import { loadCategories } from '../../../lib/categories';
 import { lngLat } from '../../../lib/geo';
 import { imageUrl } from '../../../lib/media';
 import { cache, json } from '../../../lib/http';
+import { NOT_FOUND_CACHE, placeTag } from '../../../lib/edge-cache';
 import type { QuickPlace } from '../../../lib/types';
 
 export const prerender = false;
@@ -18,12 +19,17 @@ function instagramUrl(value: string | undefined): string | null {
   return /^[a-z0-9._]{1,30}$/i.test(handle) ? `https://www.instagram.com/${handle}/` : null;
 }
 
-export const GET: APIRoute = async ({ params }) => {
+export const GET: APIRoute = async ({ params, cache: edge }) => {
   const slug = params['slug'];
   if (!slug) return json({ error: 'not_found' }, { status: 404 });
   const db = publicClient();
   const place = await getPlaceBySlug(db, slug);
-  if (!place) return json({ error: 'not_found' }, { status: 404, cacheControl: cache.public(60, 600) });
+  if (!place) {
+    edge.set(NOT_FOUND_CACHE);
+    return json({ error: 'not_found' }, { status: 404, cacheControl: cache.public(60, 600) });
+  }
+  // Ficha rápida del mapa: misma etiqueta que /sitio, se purga al editar el sitio.
+  edge.set({ tags: [placeTag(place.id)] });
 
   const [tree, municipality, cover] = await Promise.all([
     loadCategories(db),

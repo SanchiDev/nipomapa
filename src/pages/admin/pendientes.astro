@@ -8,6 +8,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { loadCategories } from '../../lib/categories';
 import { lngLat } from '../../lib/geo';
 import type { Place } from '../../lib/types';
+import { purgePlaces } from '../../lib/edge-cache';
 
 export const prerender = false;
 
@@ -32,6 +33,7 @@ if (Astro.request.method === 'POST') {
   if (status && ids.length > 0) {
     const { data, error } = await db.from('places').update({ status }).in('id', ids).eq('status', 'pending').select('id');
     const n = data?.length ?? 0;
+    await purgePlaces(Astro.cache, (data ?? []).map((r: { id: string }) => r.id));
     message = error ? `Error: ${error.message}` : `${n} ${n === 1 ? 'lugar' : 'lugares'} ${status === 'published' ? 'publicado' : 'descartado'}${n === 1 ? '' : 's'}.`;
   } else {
     message = 'No has marcado ningún lugar.';

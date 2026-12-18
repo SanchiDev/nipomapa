@@ -3,10 +3,16 @@ import { sessionClient } from './lib/supabase';
 
 const PUBLIC_ADMIN_PATHS = new Set(['/admin/login']);
 
-/** Protege /admin: exige sesión de Supabase y rol editor/admin. */
+/** Protege /admin: exige sesión de Supabase y rol editor/admin. Fuera de /admin, no deja cachear errores. */
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  if (!pathname.startsWith('/admin')) return next();
+  if (!pathname.startsWith('/admin')) {
+    const response = await next();
+    // Un error (Supabase caído, un fallo puntual…) nunca se queda horas en la caché de
+    // Cloudflare: sin cache.set(false), las routeRules de astro.config.mjs lo cachearían igual.
+    if (response.status >= 500) context.cache.set(false);
+    return response;
+  }
 
   const db = sessionClient(context.request, context.cookies);
   context.locals.db = db;

@@ -1,7 +1,11 @@
 // @ts-check
 import { defineConfig, envField } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
+import { cacheCloudflare } from '@astrojs/cloudflare/cache';
 import tailwindcss from '@tailwindcss/vite';
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
 
 // Astro 7 + Cloudflare Workers (static assets). "Híbrido" = output 'static'
 // por defecto y `export const prerender = false` en las páginas dinámicas.
@@ -12,6 +16,23 @@ export default defineConfig({
   // No usamos Astro.session (la sesión de /admin es la cookie de Supabase): sin esto el
   // adaptador añade un binding KV «SESSION» que wrangler aprovisionaría en cada deploy.
   session: false,
+  // Caché de Cloudflare delante del Worker (Workers Cache): Google y las visitas repetidas no
+  // llegan a Supabase. Sólo se cachea lo que tiene regla aquí (o cache.set en la página): el
+  // resto sale con «no-store» (/admin, /sugerir, /api/sugerencias…). Las fichas se purgan al
+  // editarlas en /admin (src/lib/edge-cache.ts); /explorar, portada y mapa se ponen al día solos.
+  // Cada despliegue empieza con la caché vacía (la versión del Worker forma parte de la clave).
+  cache: { provider: cacheCloudflare() },
+  routeRules: {
+    '/': { maxAge: 6 * HOUR, swr: DAY },
+    '/api/map.geojson': { maxAge: 6 * HOUR, swr: DAY },
+    '/api/sitio/[slug].json': { maxAge: 12 * HOUR, swr: DAY },
+    '/sitio/[slug]': { maxAge: 12 * HOUR, swr: DAY },
+    '/explorar': { maxAge: 6 * HOUR, swr: DAY },
+    '/explorar/[provincia]': { maxAge: 6 * HOUR, swr: DAY },
+    '/explorar/[provincia]/[categoria]': { maxAge: 6 * HOUR, swr: DAY },
+    '/sitemap.xml': { maxAge: 6 * HOUR, swr: DAY },
+    '/og/sitio/[slug].png': { maxAge: 2 * DAY, swr: 7 * DAY },
+  },
   adapter: cloudflare({
     // Las imágenes viven en R2 y se transforman con /cdn-cgi/image en el front.
     imageService: 'passthrough',

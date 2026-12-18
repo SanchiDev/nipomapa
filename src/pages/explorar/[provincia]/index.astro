@@ -4,6 +4,7 @@ import ExploreView from '../../../components/ExploreView.astro';
 import { publicClient } from '../../../lib/supabase';
 import { loadExplorePage } from '../../../lib/explore-page';
 import { cache } from '../../../lib/http';
+import { NOT_FOUND_CACHE } from '../../../lib/edge-cache';
 
 export const prerender = false;
 
@@ -11,6 +12,7 @@ const site = Astro.site ?? new URL('https://nipomapa.es');
 const data = await loadExplorePage(publicClient(), site, Astro.params['provincia'] ?? '', null);
 // Provincia desconocida o con menos de 3 sitios: 404 (sin páginas pobres).
 if (!data) {
+  Astro.cache.set(NOT_FOUND_CACHE);
   Astro.response.headers.set('Cache-Control', cache.public(600, 3600));
   return new Response(null, { status: 404, statusText: 'No encontrado' });
 }

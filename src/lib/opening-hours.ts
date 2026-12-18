@@ -217,3 +217,58 @@ export function schemaOpeningHours(raw: string | null | undefined): string[] | u
   }
   return out.length ? out : undefined;
 }
+
+/** Resumen semanal para redactar el texto de la ficha (place-text.ts). */
+export interface WeeklyHours {
+  /** 24/7. */
+  always: boolean;
+  /** Abierto cada día, de lunes (0) a domingo (6). */
+  openDays: boolean[];
+  /** Algún tramo cubre el mediodía (13:00–15:30). */
+  lunch: boolean;
+  /** Algún tramo cubre la noche (20:30–22:00). */
+  dinner: boolean;
+  /** Algún tramo pasa de la medianoche. */
+  late: boolean;
+  /** Algún tramo empieza a las 10:00 o antes. */
+  morning: boolean;
+}
+
+/**
+ * Lo esencial del horario OSM («abre todos los días salvo los lunes, a mediodía y por la
+ * noche»). Sólo con horarios sin meses, comentarios ni días sin hora: ante la duda, null
+ * y el texto no habla del horario (nunca se inventa).
+ */
+export function weeklyHours(raw: string | null | undefined): WeeklyHours | null {
+  const parsed = parse(raw);
+  if (!parsed) return null;
+  if (parsed === 'always') return { always: true, openDays: Array(7).fill(true), lunch: true, dinner: true, late: true, morning: true };
+  const week: { from: number; to: number | null }[][] = Array.from({ length: 7 }, () => []);
+  const daysOf = (items: [Day, Day][]): number[] =>
+    (items.length ? items : ([['Mo', 'Su']] as [Day, Day][])).flatMap(([a, b]) => {
+      const days: number[] = [];
+      for (let d = DAYS.indexOf(a); ; d = (d + 1) % 7) {
+        days.push(d);
+        if (d === DAYS.indexOf(b)) return days;
+      }
+    });
+  for (const rule of parsed) {
+    if (rule.months || rule.comment) return null;
+    // «PH off», «PH 10:00-14:00»: los festivos no cambian el resumen semanal.
+    if (!rule.dayItems.length && rule.holidays.length) continue;
+    if (!rule.closed && !rule.ranges) return null; // «Mo-Fr open»: sin horas no se puede resumir
+    // Como en OSM, una regla posterior sustituye a las anteriores en sus días.
+    for (const d of daysOf(rule.dayItems)) week[d] = rule.closed ? [] : [...(rule.ranges ?? [])];
+  }
+  const spans = week.flat();
+  if (!spans.length) return null;
+  const overlaps = (a: number, b: number) => spans.some(({ from, to }) => from < b && (to ?? from + 180) > a);
+  return {
+    always: false,
+    openDays: week.map((s) => s.length > 0),
+    lunch: overlaps(13 * 60, 15 * 60 + 30),
+    dinner: overlaps(20 * 60 + 30, 22 * 60),
+    late: spans.some(({ to }) => to !== null && to > 1440),
+    morning: spans.some(({ from }) => from <= 10 * 60),
+  };
+}
