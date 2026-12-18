@@ -496,11 +496,25 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     toggle?.setAttribute('aria-label', on ? 'Carto-chan: ver su mensaje' : 'Carto-chan: otra frase');
   }
   const canFold = (): boolean => narrow.matches && !!openSlug && !muted && nearbyItems.length === 0 && !!bubble && !bubble.hidden;
-  function scheduleMini(): void {
+  /** Borde inferior de lo que se ve de la barra de arriba (buscador y filas visibles). */
+  function barBottom(): number {
+    let bottom = 0;
+    for (const el of document.getElementById('topbar')?.children ?? []) {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      if (r.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05) bottom = Math.max(bottom, r.bottom);
+    }
+    return bottom;
+  }
+  /**
+   * Programa el pliegue. `asked`: el usuario acaba de tocarla para leer la frase; entonces
+   * nunca se vuelve a plegar al instante por falta de sitio (el bocadillo, por encima de la
+   * barra, puede taparla un momento), solo pasados MINI_AFTER_MS.
+   */
+  function scheduleMini(asked = false): void {
     window.clearTimeout(miniTimer);
     if (!canFold() || !root) return;
-    const bar = document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0;
-    if (root.getBoundingClientRect().top < bar) {
+    if (!asked && root.getBoundingClientRect().top < barBottom()) {
       setMini(true);
       return;
     }
@@ -552,7 +566,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     if (muted) return;
     // Frase nueva: se despliega (si estaba en modo mini) y vuelve a contar para plegarse.
     setMini(false);
-    requestAnimationFrame(scheduleMini);
+    requestAnimationFrame(() => scheduleMini());
     if (easterEggTip && tip !== easterEggTip) releaseEasterEgg();
     current = tip;
     aboutPlace = place;
@@ -772,7 +786,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       if (nearbyItems.some((i) => i.slug === openSlug)) markActive(openSlug);
       else clearNearby();
       updateActions();
-      requestAnimationFrame(scheduleMini);
+      requestAnimationFrame(() => scheduleMini());
     });
     // Respuesta de la página: lista de hasta 3 cercanos con su frase.
     document.addEventListener('carto:nearby-list', (e) => {
@@ -848,11 +862,31 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       }
       render();
     };
+    /** Despliega la frase que tenía plegada, a petición del usuario. */
+    const unfold = (): void => {
+      setMini(false);
+      requestAnimationFrame(() => scheduleMini(true));
+    };
+    // En móvil el toque se atiende ya al apoyar el dedo: si el clic no llegara (el botón
+    // crece de 56 a 96 px bajo el dedo, gestos del navegador…), igualmente se despliega.
+    let expandedOnPress = false;
+    let pressTimer: number | undefined;
+    toggle?.addEventListener('pointerdown', () => {
+      if (!root?.hasAttribute('data-mini')) return;
+      unfold();
+      expandedOnPress = true;
+      window.clearTimeout(pressTimer);
+      pressTimer = window.setTimeout(() => (expandedOnPress = false), 800);
+    });
     toggle?.addEventListener('click', () => {
-      // Plegada (móvil con ficha): el toque solo despliega la frase que tenía.
+      // Plegada (móvil con ficha): ya la desplegó el pointerdown (abajo); este clic no
+      // cambia de frase. Por si el navegador no manda pointerdown, también despliega aquí.
+      if (expandedOnPress) {
+        expandedOnPress = false;
+        return;
+      }
       if (root?.hasAttribute('data-mini')) {
-        setMini(false);
-        requestAnimationFrame(scheduleMini);
+        unfold();
         return;
       }
       muted = false;
