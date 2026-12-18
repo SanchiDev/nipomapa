@@ -122,6 +122,19 @@ const SLOW_LOAD_MS = 15000;
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 /** Encuadre inicial: Península y Baleares. */
 const PENINSULA_BOUNDS: LngLatBoundsLike = [[-9.6, 35.8], [4.5, 43.9]];
+/**
+ * En pantallas apaisadas (escritorio) el encuadre manda por la altura y sobra ancho: con
+ * la caja centrada en Baleares quedaba mucho Mediterráneo a la derecha y Galicia pegada
+ * a la izquierda. Misma caja desplazada al oeste para que la Península quede centrada;
+ * Menorca sigue a la vista porque en apaisado se ve bastante más ancho que la caja.
+ */
+const PENINSULA_WIDE_BOUNDS: LngLatBoundsLike = [[-10.3, 35.8], [3.8, 43.9]];
+/** Proporción ancho/alto a partir de la cual se usa PENINSULA_WIDE_BOUNDS. */
+const WIDE_ASPECT = 1.6;
+/** Encuadre de la Península para el tamaño actual del mapa. */
+function peninsulaBounds(el: HTMLElement): LngLatBoundsLike {
+  return el.clientHeight > 0 && el.clientWidth / el.clientHeight >= WIDE_ASPECT ? PENINSULA_WIDE_BOUNDS : PENINSULA_BOUNDS;
+}
 /** Islas Canarias. */
 const CANARIAS_BOUNDS: LngLatBoundsLike = [[-18.25, 27.6], [-13.35, 29.45]];
 /**
@@ -238,9 +251,9 @@ class RegionJumpControl implements IControl {
   onAdd(map: MapLibreMap): HTMLElement {
     const container = document.createElement('div');
     container.className = 'maplibregl-ctrl maplibregl-ctrl-group nm-region-jump';
-    const regions: [string, LngLatBoundsLike][] = [
-      ['Península', PENINSULA_BOUNDS],
-      ['Canarias', CANARIAS_BOUNDS],
+    const regions: [string, () => LngLatBoundsLike][] = [
+      ['Península', () => peninsulaBounds(map.getContainer())],
+      ['Canarias', () => CANARIAS_BOUNDS],
     ];
     for (const [label, bounds] of regions) {
       const button = document.createElement('button');
@@ -248,7 +261,7 @@ class RegionJumpControl implements IControl {
       button.textContent = label;
       button.title = `Ir a ${label}`;
       button.setAttribute('aria-label', `Centrar el mapa en ${label}`);
-      button.addEventListener('click', () => map.fitBounds(bounds, { padding: 32, duration: 900 }));
+      button.addEventListener('click', () => map.fitBounds(bounds(), { padding: 32, duration: 900 }));
       container.append(button);
     }
     this.container = container;
@@ -318,7 +331,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
   const map = new MapLibreMap({
     container,
     style: STYLE_URL,
-    bounds: initialBounds ?? PENINSULA_BOUNDS,
+    bounds: initialBounds ?? peninsulaBounds(container),
     fitBoundsOptions: { padding: initialBounds ? 36 : 24, maxZoom: 13 },
     cooperativeGestures: embedded,
     ...(embedded
@@ -435,7 +448,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
   let isReturning = false;
   let enJapon = false;
   const startReturn = (home: BoxName): void => {
-    const camera = map.cameraForBounds(home === 'canarias' ? CANARIAS_BOUNDS : PENINSULA_BOUNDS, { padding: 24 });
+    const camera = map.cameraForBounds(home === 'canarias' ? CANARIAS_BOUNDS : peninsulaBounds(container), { padding: 24 });
     if (!camera) return;
     isReturning = true;
     map.flyTo({ ...camera, duration: RETURN_MS, essential: true }, { nmReturn: true });
@@ -1047,7 +1060,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     },
     /** Vuelve al encuadre inicial de la Península (logo de la barra superior). */
     resetView(): void {
-      map.fitBounds(PENINSULA_BOUNDS, { padding: 24, duration: 900 });
+      map.fitBounds(peninsulaBounds(container), { padding: 24, duration: 900 });
     },
     /** Vuela a un local elegido en el buscador (mismo vuelo que las zonas). */
     focusResult(lngLat: [number, number]): void {
