@@ -152,6 +152,11 @@ if (sharedSlug) {
         <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip nm-press">
           Todos
         </button>
+        {/* «Guardados»: sólo si la persona ha guardado algo en este navegador (ver script). */}
+        <button type="button" id="saved-chip" hidden aria-pressed="false" class="chip nm-press" title="Tus sitios guardados (sólo en este navegador)">
+          <svg class="size-3.5 shrink-0 text-shu" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/></svg>
+          Guardados <span id="saved-count" class="tabular-nums opacity-70"></span>
+        </button>
         {/* Ocultas hasta saber que tienen al menos 1 lugar publicado (ver script). */}
         {tree.roots.map((root) => (
           <button type="button" data-cat={root.slug} hidden aria-pressed={initialRoot === root.slug ? 'true' : 'false'} class="chip nm-press">
@@ -322,6 +327,7 @@ if (sharedSlug) {
     type CartoNearbyItem,
   } from '../lib/carto-chan';
   import { loadPlaces } from '../scripts/places';
+  import { onSavedChange, savedPlaces } from '../scripts/saved';
   import { keepBottomControlsClear } from '../scripts/mobile-controls';
   import {
     NEAR_ME_DENIED,
@@ -485,15 +491,58 @@ if (sharedSlug) {
     history.replaceState(null, '', url);
   }
 
+  // --- «Guardados»: píldora que deja en el mapa sólo los sitios guardados en este navegador ---
+  const savedChip = document.getElementById('saved-chip') as HTMLButtonElement | null;
+  const savedCount = document.getElementById('saved-count');
+  let savedActive = false;
+
+  function paintSavedChip(): void {
+    const n = savedPlaces().length;
+    if (savedCount) savedCount.textContent = n ? `(${n})` : '';
+    // Activa no se esconde aunque quede vacía (se ve que no queda nada y se sale con «Todos»).
+    if (savedChip) savedChip.hidden = n === 0 && !savedActive;
+  }
+
+  function setSavedMode(on: boolean, { fit = true } = {}): void {
+    savedActive = on;
+    savedChip?.setAttribute('aria-pressed', String(on));
+    paintSavedChip();
+    if (on) {
+      for (const b of chips()) b.setAttribute('aria-pressed', 'false');
+      updateSubfilters(null, null);
+      quick?.close();
+      const shown = mapApi?.setSaved(savedPlaces().map((p) => p.slug), { fit }) ?? 0;
+      cartoRecover();
+      if (shown === 0) cartoSay('map:saved-empty');
+    } else {
+      mapApi?.setSaved(null);
+      // Vuelve la categoría que había (o «Todos»).
+      const root = currentFilter ? (rootOfSlug.get(currentFilter) ?? currentFilter) : null;
+      for (const b of chips()) b.setAttribute('aria-pressed', String((b.dataset['cat'] || null) === root));
+      updateSubfilters(root, currentFilter);
+    }
+  }
+
+  savedChip?.addEventListener('click', () => setSavedMode(!savedActive));
+  paintSavedChip();
+  onSavedChange(() => {
+    paintSavedChip();
+    // Quitar uno desde la ficha con la píldora activa: el mapa se pone al día sin moverse.
+    if (savedActive) mapApi?.setSaved(savedPlaces().map((p) => p.slug), { fit: false });
+  });
+
   filters?.addEventListener('click', (e) => {
     const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-cat]');
     if (!button) return;
     const slug = button.dataset['cat'] || null;
     // Volver a pulsar la rama activa la deselecciona: vuelve a «Todos» y cierra las subcategorías.
     const next = slug && button.getAttribute('aria-pressed') === 'true' ? null : slug;
+    // Con «Guardados» activa, cualquier categoría (también «Todos») vuelve al mapa normal.
+    const leftSaved = savedActive;
+    if (savedActive) setSavedMode(false);
     // Sin cambio real de filtro (p. ej. «Todos» con «Todos» ya activo): no se toca nada,
     // ni la ficha abierta ni el bocadillo de Carto-chan.
-    if (next === currentFilter) return;
+    if (next === currentFilter && !leftSaved) return;
     // Cambiar de categoría cierra la ficha rápida del sitio anterior.
     quick?.close();
     // Carto-chan comenta la rama elegida (antes de filtrar: si queda vacía, manda map:empty).
@@ -554,6 +603,16 @@ if (sharedSlug) {
         void quick?.open(deepSlug, pick?.props.m, undefined, pick?.lngLat);
         // Con la ficha ya desplegada (tras su transición), deja el pin en el hueco libre.
         if (pick) setTimeout(() => map.focusFree(pick.lngLat, [quickRoot, document.getElementById('carto-chan')]), 350);
+      }, () => undefined);
+    }
+
+    // /?guardados (desde /guardados, «Ver en el mapa»): abre con la píldora «Guardados» activa.
+    if (!deepSlug && new URL(location.href).searchParams.has('guardados')) {
+      const url = new URL(location.href);
+      url.searchParams.delete('guardados');
+      history.replaceState(history.state, '', url);
+      places.then(() => {
+        if (savedPlaces().length) setSavedMode(true);
       }, () => undefined);
     }
 
@@ -739,6 +798,8 @@ if (sharedSlug) {
 
       input.addEventListener('input', () => {
         quick?.close();
+        // Buscar es buscar en todo el mapa: fuera la píldora «Guardados».
+        if (savedActive && input.value.trim() !== '') setSavedMode(false);
         // Una búsqueda nueva busca en todas las ramas: si había una categoría activa, vuelve a "Todos".
         const activeCat = filters?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.dataset['cat'];
         if (input.value.trim() !== '' && activeCat) select(null);

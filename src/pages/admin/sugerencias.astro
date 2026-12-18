@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import type { Suggestion, SuggestionStatus } from '../../lib/types';
+import { purgePlaces } from '../../lib/edge-cache';
 
 export const prerender = false;
 
@@ -15,11 +16,29 @@ const KIND_LABEL: Record<Suggestion['kind'], string> = {
   other: 'Otro',
 };
 const DECISIONS: SuggestionStatus[] = ['accepted', 'rejected', 'spam'];
+/** Nombres legibles de los campos de `payload` (los de /sugerir y la ficha). */
+const FIELD_LABEL: Record<string, string> = {
+  name: 'Nombre',
+  address: 'Dirección',
+  website: 'Web',
+  category: 'Categoría',
+  horario: 'Horario',
+  telefono: 'Teléfono',
+};
+/** «Estuve aquí y sigue abierto» (botón de la ficha /sitio). */
+const isConfirmOpen = (s: Suggestion): boolean => s.payload['confirmado'] === 'sigue-abierto';
+const labelOf = (s: Suggestion): string => (isConfirmOpen(s) ? 'Sigue abierto' : KIND_LABEL[s.kind]);
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const id = String(f.get('id') ?? '');
-  const decision = DECISIONS.find((d) => d === f.get('decision'));
+  // «Verificar»: acepta un «Sigue abierto» y marca el sitio como verificado (sale de la cola de calidad).
+  const verifyPlace = f.get('decision') === 'verify' ? String(f.get('place_id') ?? '') : '';
+  if (id && verifyPlace) {
+    const { data: changed } = await db.from('places').update({ is_verified: true }).eq('id', verifyPlace).eq('is_verified', false).select('id');
+    if (changed?.length) await purgePlaces(Astro.cache, [verifyPlace]);
+  }
+  const decision = verifyPlace ? 'accepted' : DECISIONS.find((d) => d === f.get('decision'));
   if (id && decision) {
     await db
       .from('suggestions')
@@ -45,15 +64,16 @@ const rows = data ?? [];
     {rows.map((s) => (
       <li class="rounded-xl bg-paper p-4 shadow-sm">
         <div class="flex flex-wrap items-baseline gap-2 text-sm">
-          <span class="rounded bg-sumi/5 px-1.5 py-0.5 text-xs font-medium uppercase">{KIND_LABEL[s.kind]}</span>
+          <span class:list={['rounded px-1.5 py-0.5 text-xs font-medium uppercase', isConfirmOpen(s) ? 'bg-matcha/15 text-matcha' : 'bg-sumi/5']}>{labelOf(s)}</span>
           {s.places && <a class="text-ai underline" href={`/admin/lugares/${s.places.id}`}>{s.places.name}</a>}
           <span class="ml-auto text-xs text-nezumi">{new Date(s.created_at).toLocaleString('es-ES')}</span>
         </div>
-        {Object.keys(s.payload).length > 0 && (
+        {Object.keys(s.payload).filter((k) => k !== 'confirmado').length > 0 && (
           <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 text-sm">
-            {Object.entries(s.payload).map(([k, val]) => (<><dt class="text-nezumi">{k}</dt><dd>{String(val)}</dd></>))}
+            {Object.entries(s.payload).filter(([k]) => k !== 'confirmado').map(([k, val]) => (<><dt class="text-nezumi">{FIELD_LABEL[k] ?? k}</dt><dd class="break-words">{String(val)}</dd></>))}
           </dl>
         )}
+        {isConfirmOpen(s) && <p class="mt-2 text-sm text-nezumi">Alguien dice que estuvo allí y sigue abierto.</p>}
         {s.message && <p class="mt-2 whitespace-pre-line text-sm">{s.message}</p>}
         {s.contact_email && <p class="mt-1 text-xs text-nezumi">Contacto: <a class="underline" href={`mailto:${s.contact_email}`}>{s.contact_email}</a></p>}
         <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -65,6 +85,12 @@ const rows = data ?? [];
           )}
           <form method="post" class="flex flex-wrap items-center gap-2">
             <input type="hidden" name="id" value={s.id} />
+            {isConfirmOpen(s) && s.places && (
+              <>
+                <input type="hidden" name="place_id" value={s.places.id} />
+                <button name="decision" value="verify" class="rounded-full bg-matcha px-3 py-1 text-sm text-paper">Aceptar y verificar</button>
+              </>
+            )}
             <input name="note" placeholder="Nota interna" class="rounded border border-sumi/20 px-2 py-1 text-sm" />
             <button name="decision" value="accepted" class="rounded-full border border-matcha px-3 py-1 text-sm text-matcha">Aceptada</button>
             <button name="decision" value="rejected" class="rounded-full border border-sumi/30 px-3 py-1 text-sm">Rechazar</button>

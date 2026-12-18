@@ -1,0 +1,76 @@
+---
+/**
+ * Lista de sitios guardados. Los datos están sólo en el navegador (localStorage, ver
+ * src/scripts/saved.ts): el servidor sirve la página vacía y el script la rellena.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, max-age=300');
+---
+<BaseLayout title="Tus sitios guardados" description="Los sitios de NipoMapa que has guardado para ir otro día." noindex>
+  <main class="mx-auto max-w-3xl px-4 py-6">
+    <a href="/" class="mb-3 inline-flex items-center gap-1.5 rounded-full border border-sumi/15 px-3 py-1 text-sm text-sumi/80 transition-colors hover:border-sumi/35 hover:text-sumi focus-visible:outline-2">
+      <span aria-hidden="true">←</span> Volver al mapa
+    </a>
+    <h1 class="font-display text-3xl font-bold">Tus sitios guardados</h1>
+    <p class="mt-2 text-sm text-nezumi">Se guardan sólo en este navegador, sin cuenta. Si borras los datos de navegación o cambias de móvil, no se conservan.</p>
+
+    <div id="saved-empty" hidden class="mt-8 rounded-xl border border-dashed border-sumi/20 p-6 text-center">
+      <p class="font-medium">Aún no has guardado ningún sitio.</p>
+      <p class="mt-1 text-sm text-nezumi">Abre uno en el mapa y pulsa «Guardar» junto a su nombre.</p>
+      <a href="/" class="nm-press mt-4 inline-block rounded-full bg-sumi px-5 py-2 text-sm text-paper shadow-[inset_0_-2px_0_var(--color-shu)]">Ir al mapa</a>
+    </div>
+
+    <div id="saved-full" hidden>
+      <a href="/?guardados" class="nm-press mt-6 inline-flex items-center gap-1.5 rounded-full bg-sumi px-5 py-2 text-sm text-paper shadow-[inset_0_-2px_0_var(--color-shu)]">Ver todos en el mapa</a>
+      <ul id="saved-list" class="mt-6 divide-y divide-sumi/10 border-y border-sumi/10"></ul>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  import { onSavedChange, removeSaved, savedPlaces } from '../scripts/saved';
+
+  const list = document.getElementById('saved-list');
+  const empty = document.getElementById('saved-empty');
+  const full = document.getElementById('saved-full');
+
+  function render(): void {
+    const items = savedPlaces();
+    if (empty) empty.hidden = items.length > 0;
+    if (full) full.hidden = items.length === 0;
+    if (!list) return;
+    list.replaceChildren(
+      ...items.map((p) => {
+        const li = document.createElement('li');
+        li.className = 'flex items-center gap-3 py-3';
+        const text = document.createElement('div');
+        text.className = 'min-w-0 flex-1';
+        const a = document.createElement('a');
+        a.href = `/sitio/${encodeURIComponent(p.slug)}`;
+        a.className = 'font-medium hover:text-shu hover:underline underline-offset-4';
+        a.textContent = p.name;
+        const meta = document.createElement('p');
+        meta.className = 'text-xs text-nezumi';
+        meta.textContent = [p.category, p.city].filter(Boolean).join(' · ');
+        text.append(a, meta);
+        const map = document.createElement('a');
+        map.href = `/?sitio=${encodeURIComponent(p.slug)}`;
+        map.className = 'nm-press shrink-0 rounded-full border border-sumi/15 px-3 py-1 text-xs hover:border-sumi/35';
+        map.textContent = 'Mapa';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'nm-press shrink-0 rounded-full border border-sumi/15 px-3 py-1 text-xs text-nezumi hover:border-beni/40 hover:text-beni';
+        remove.textContent = 'Quitar';
+        remove.setAttribute('aria-label', `Quitar ${p.name} de tus guardados`);
+        remove.addEventListener('click', () => removeSaved(p.slug));
+        li.append(text, map, remove);
+        return li;
+      }),
+    );
+  }
+
+  render();
+  onSavedChange(render);
+</script>

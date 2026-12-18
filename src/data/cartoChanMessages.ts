@@ -40,6 +40,7 @@ export const CONTEXT_MESSAGES = {
   'search:empty': { pose: 'thinking', text: 'Mmm… no encuentro nada así. Prueba con otra palabra, una ciudad o sin tildes raras.' },
   'place:closed': { pose: 'thinking', text: 'Ojo: este sitio figura como cerrado. Si no es así, avísanos con «Sugerir un cambio».' },
   'suggest:thanks': { pose: 'happy', text: '¡Arigatō! Revisaremos tu sugerencia en unos días.' },
+  'map:saved-empty': { pose: 'thinking', text: 'Ninguno de tus guardados está ahora en el mapa: puede que hayan cerrado. Pulsa «Todos» para volver.' },
   'page:not-found': { pose: 'thinking', text: 'Vaya, este camino no lleva a ningún sitio. Puede que el local haya cerrado o cambiado de nombre. ¿Lo buscamos en el mapa?' },
 } as const satisfies Record<string, CartoTip>;
 

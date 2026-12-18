@@ -305,6 +305,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   };
   let all: PlacesCollection = { type: 'FeatureCollection', features: [] };
   let activeFilter = initialFilter;
+  /** Píldora «Guardados» activa: slugs guardados (null = filtro normal por categoría y texto). */
+  let savedOnly: Set<string> | null = null;
   /** Texto del buscador ya normalizado ('' = sin búsqueda) y sus palabras. */
   let activeQuery = '';
   let activeWords: string[] = [];
@@ -567,6 +569,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
   /** Filtra por categoría principal (con sus subcategorías) y por el texto del buscador. */
   function filtered(): PlacesCollection {
     const f = activeFilter;
+    // «Guardados»: sólo los sitios que la persona ha guardado en este navegador.
+    if (savedOnly) return { ...all, features: all.features.filter((ft) => savedOnly!.has(ft.properties.s)) };
     if (!f && !activeQuery) return all;
     // Rama principal: todos sus lugares. Subcategoría: sólo esa categoría exacta.
     const isRoot = f !== null && (rootOf.get(f) ?? f) === f;
@@ -958,6 +962,26 @@ export async function createMap({ container, categories, onSelect, initialFilter
     setFilter(slug: string | null): void {
       activeFilter = slug;
       refresh();
+    },
+    /**
+     * Píldora «Guardados»: con slugs, sólo esos sitios (y encuadra los que hay); con null,
+     * vuelve el filtro de categoría y texto. Devuelve cuántos de ellos siguen en el mapa.
+     */
+    setSaved(slugs: Iterable<string> | null, { fit = true } = {}): number {
+      savedOnly = slugs ? new Set(slugs) : null;
+      refresh();
+      if (!savedOnly) return 0;
+      const points = filtered().features.map((ft) => ft.geometry.coordinates as [number, number]);
+      if (fit && points.length) {
+        const lngs = points.map((p) => p[0]);
+        const lats = points.map((p) => p[1]);
+        const mobile = container.clientWidth < 640;
+        const padding = { top: mobile ? 130 : 140, bottom: mobile ? 170 : 80, left: mobile ? 40 : 80, right: mobile ? 70 : 90 };
+        const bounds: LngLatBoundsLike = [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
+        const camera = map.cameraForBounds(bounds, { padding, maxZoom: 15 });
+        if (camera?.center && camera.zoom !== undefined) searchFly({ center: camera.center, zoom: camera.zoom });
+      }
+      return points.length;
     },
     /**
      * Filtra los marcadores por texto en tiempo real SIN mover la cámara y devuelve

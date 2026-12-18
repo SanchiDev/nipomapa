@@ -9,6 +9,7 @@ import { placeBannerSvg } from '../lib/place-banner';
 import { googleDirectionsUrl } from '../lib/maps';
 import { enableSwipeDismiss } from './swipe-dismiss';
 import { shareLink } from './share';
+import { bindSaveButton } from './saved';
 import { formatOpeningHours, openStatus } from '../lib/opening-hours';
 import { madridTime } from '../lib/carto-facts';
 
@@ -103,6 +104,24 @@ function hoursRow(place: QuickPlace): HTMLElement | null {
     box.append(el('p', 'break-words', place.opening_hours));
   }
   return box;
+}
+
+/** «Guardar» junto al nombre: pequeño, con icono de marcador y texto. */
+function saveButton(place: QuickPlace): HTMLButtonElement {
+  const button = el('button', 'nm-press mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border border-sumi/15 px-2.5 py-1 text-xs font-medium text-sumi/80 hover:border-sumi/35 aria-pressed:border-shu/40 aria-pressed:text-shu');
+  button.type = 'button';
+  button.append(el('span', ''), el('span', ''));
+  button.firstElementChild?.setAttribute('data-saved-icon', '');
+  button.lastElementChild?.setAttribute('data-saved-label', '');
+  bindSaveButton(button, { slug: place.slug, name: place.name, category: place.category.name, city: place.city ?? undefined });
+  return button;
+}
+
+/** Sin horario: invitación discreta a aportarlo (/sugerir con el campo «Horario» delante). */
+function missingHours(place: QuickPlace): HTMLElement {
+  const line = el('p', 'text-xs text-nezumi', '¿Sabes su horario? ');
+  line.append(link(`/sugerir?sitio=${encodeURIComponent(place.slug)}&tipo=edit_place&falta=horario`, 'underline underline-offset-2 hover:text-sumi', 'Añádelo'));
+  return line;
 }
 
 /** Enlace directo al sitio en el mapa: /?sitio=<slug> (abre esta misma ficha). */
@@ -204,9 +223,12 @@ function badges(place: QuickPlace): HTMLElement {
 function content(place: QuickPlace): HTMLElement[] {
   const body = el('div', 'space-y-2 p-4');
   body.append(badges(place));
+  // Nombre y, a su derecha, «Guardar» (lista de /guardados, sólo en este navegador).
+  const titleRow = el('div', 'flex items-start justify-between gap-3');
   const title = el('h2', 'font-display text-xl leading-tight', place.name);
   title.id = 'quick-title';
-  body.append(title);
+  titleRow.append(title, saveButton(place));
+  body.append(titleRow);
   if (place.name_ja) {
     const ja = el('p', 'text-sm text-nezumi', place.name_ja);
     ja.lang = 'ja';
@@ -215,6 +237,7 @@ function content(place: QuickPlace): HTMLElement[] {
   if (place.address) body.append(el('p', 'text-sm', place.address));
   const hours = hoursRow(place);
   if (hours) body.append(hours);
+  else if (place.operational_status !== 'permanently_closed') body.append(missingHours(place));
   if (place.summary) body.append(el('p', 'text-sm text-nezumi line-clamp-3', place.summary));
 
   const social = el('div', 'flex flex-wrap gap-x-4 gap-y-1 text-sm');

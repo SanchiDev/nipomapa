@@ -22,6 +22,8 @@ const categoryGroups = tree.roots.map((root) => ({
   children: tree.all.filter((c) => c.parent_id === root.id),
 }));
 const status = Astro.url.searchParams.get('estado');
+// ?falta=horario|contacto: viene de un aviso «¿Sabes su horario?» de la ficha; ese campo, con el foco.
+const missing = Astro.url.searchParams.get('falta');
 // ?q= viene del buscador del mapa sin resultados: se prerrellena el nombre si parece un
 // local («ramen kagura», «dojo…») y, si no, la ciudad o dirección (lo más habitual).
 const query = (Astro.url.searchParams.get('q') ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -49,11 +51,29 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
     <form method="post" action="/api/sugerencias" class="mt-6 space-y-4">
       <input type="hidden" name="place_id" value={place?.id ?? ''} />
       {place ? (
+        <>
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">¿Qué ocurre?</legend>
           <label class="flex gap-2 text-sm"><input type="radio" name="kind" value="report_closed" checked={kind === 'report_closed'} /> Ha cerrado (para siempre o por una temporada)</label>
           <label class="flex gap-2 text-sm"><input type="radio" name="kind" value="edit_place" checked={kind !== 'report_closed'} /> Hay datos incorrectos o incompletos</label>
         </fieldset>
+        {/* Campos concretos (todos opcionales): así se pueden copiar tal cual en /admin. */}
+        <div id="edit-fields" class="space-y-4" hidden={kind === 'report_closed'}>
+          <label class="block text-sm">
+            <span class="font-medium">Horario</span>
+            <input name="opening_hours" maxlength="300" class="field" autofocus={missing === 'horario'}
+              placeholder="Ej.: martes a domingo, 13:00–16:00 y 20:00–23:30" />
+          </label>
+          <label class="block text-sm">
+            <span class="font-medium">Teléfono</span>
+            <input name="phone" type="tel" maxlength="40" class="field" autofocus={missing === 'contacto'} placeholder="Ej.: 912 345 678" />
+          </label>
+          <label class="block text-sm">
+            <span class="font-medium">Web o red social</span>
+            <input name="website" maxlength="300" class="field" inputmode="url" placeholder="Ej.: www.ejemplo.es o instagram.com/…" />
+          </label>
+        </div>
+        </>
       ) : (
         <>
           <input type="hidden" name="kind" value="new_place" />
@@ -85,8 +105,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
         </>
       )}
       <label class="block text-sm">
-        <span class="font-medium" id="message-label">{place ? (kind === 'report_closed' ? 'Detalles (opcional)' : 'Cuéntanos qué hay que cambiar *') : 'Por qué lo recomiendas'}</span>
-        <textarea name="message" id="message" rows="4" maxlength="2000" required={Boolean(place) && kind !== 'report_closed'} class="field"
+        <span class="font-medium" id="message-label">{place ? (kind === 'report_closed' ? 'Detalles (opcional)' : 'Algo más que debamos saber') : 'Por qué lo recomiendas'}</span>
+        <textarea name="message" id="message" rows="4" maxlength="2000" class="field"
           placeholder={place ? 'Ej.: lo vi con la persiana bajada y un cartel de traspaso; el teléfono ha cambiado…' : undefined}></textarea>
       </label>
       <label class="block text-sm">
@@ -104,15 +124,22 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
   {status === 'ok' && <CartoChan initial="suggest:thanks" />}
   {place && (
     <script>
-      // Avisar de un cierre no exige explicación; una corrección sí (hay que saber qué cambiar).
+      // Avisar de un cierre no exige nada más. Una corrección necesita algún dato: un campo
+      // concreto (horario, teléfono, web) o, si no, la explicación.
       const message = document.getElementById('message') as HTMLTextAreaElement | null;
       const label = document.getElementById('message-label');
+      const fields = document.getElementById('edit-fields');
+      const inputs = [...(fields?.querySelectorAll<HTMLInputElement>('input') ?? [])];
       const sync = (): void => {
         const closed = (document.querySelector('input[name="kind"]:checked') as HTMLInputElement | null)?.value === 'report_closed';
-        if (message) message.required = !closed;
-        if (label) label.textContent = closed ? 'Detalles (opcional)' : 'Cuéntanos qué hay que cambiar *';
+        if (fields) fields.hidden = closed;
+        for (const i of inputs) i.disabled = closed;
+        const anyField = inputs.some((i) => i.value.trim() !== '');
+        if (message) message.required = !closed && !anyField;
+        if (label) label.textContent = closed ? 'Detalles (opcional)' : anyField ? 'Algo más que debamos saber (opcional)' : 'Cuéntanos qué hay que cambiar *';
       };
       document.querySelectorAll('input[name="kind"]').forEach((r) => r.addEventListener('change', sync));
+      inputs.forEach((i) => i.addEventListener('input', sync));
       sync();
     </script>
   )}
