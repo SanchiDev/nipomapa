@@ -5,6 +5,7 @@
 import {
   AttributionControl,
   GeolocateControl,
+  LngLat,
   Map as MapLibreMap,
   NavigationControl,
   type GeoJSONSource,
@@ -131,6 +132,43 @@ const PENINSULA_BOUNDS: LngLatBoundsLike = [[-9.6, 35.8], [4.5, 43.9]];
 const PENINSULA_WIDE_BOUNDS: LngLatBoundsLike = [[-10.3, 35.8], [3.8, 43.9]];
 /** Proporción ancho/alto a partir de la cual se usa PENINSULA_WIDE_BOUNDS. */
 const WIDE_ASPECT = 1.6;
+/**
+ * Alto (px) que ocupa abajo Carto-chan en móvil (avatar y bocadillo). Su bocadillo aún no
+ * está pintado cuando se crea el mapa, así que se reserva un hueco fijo en vez de medirlo.
+ */
+const MOBILE_CARTO_ZONE_PX = 200;
+
+/**
+ * Cuánto (px) se sube el encuadre de casa. En móvil vertical el zoom lo decide el ancho
+ * y sobra alto, pero arriba tapan el buscador y las píldoras (#topbar) y abajo Carto-chan:
+ * se centra la Península en el hueco libre entre ambos. En escritorio no se mueve
+ * (Carto-chan va a la izquierda y el encuadre manda por el alto).
+ */
+function homeLift(el: HTMLElement): number {
+  if (!MOBILE) return 0;
+  const box = el.getBoundingClientRect();
+  const bar = document.getElementById('topbar')?.getBoundingClientRect();
+  const top = bar ? Math.max(0, bar.bottom - box.top) : 0;
+  return Math.max(0, Math.round((MOBILE_CARTO_ZONE_PX - top) / 2));
+}
+
+/**
+ * Cámara que encuadra `bounds` (padding 24) y sube su contenido `homeLift` px. Se mueve
+ * el centro a mano y no con `offset` de fitBounds: así el zoom no cambia (un padding
+ * asimétrico lo bajaría en móviles cortos) y el desplazamiento es exacto.
+ */
+function homeCamera(map: MapLibreMap, bounds: LngLatBoundsLike): { center: [number, number]; zoom: number } | null {
+  const camera = map.cameraForBounds(bounds, { padding: 24 });
+  if (!camera?.center || camera.zoom === undefined) return null;
+  const { lng, lat } = LngLat.convert(camera.center);
+  const lift = homeLift(map.getContainer());
+  // Mercator: y en píxeles del mundo al zoom de la cámara; bajar el centro sube el contenido.
+  const world = 512 * 2 ** camera.zoom;
+  const y = (0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI)) * world + lift;
+  const newLat = (360 / Math.PI) * Math.atan(Math.exp((0.5 - y / world) * 2 * Math.PI)) - 90;
+  return { center: [lng, newLat], zoom: camera.zoom };
+}
+
 /** Encuadre de la Península para el tamaño actual del mapa. */
 function peninsulaBounds(el: HTMLElement): LngLatBoundsLike {
   return el.clientHeight > 0 && el.clientWidth / el.clientHeight >= WIDE_ASPECT ? PENINSULA_WIDE_BOUNDS : PENINSULA_BOUNDS;
@@ -261,7 +299,10 @@ class RegionJumpControl implements IControl {
       button.textContent = label;
       button.title = `Ir a ${label}`;
       button.setAttribute('aria-label', `Centrar el mapa en ${label}`);
-      button.addEventListener('click', () => map.fitBounds(bounds(), { padding: 32, duration: 900 }));
+      button.addEventListener('click', () => {
+        const camera = homeCamera(map, bounds());
+        if (camera) map.easeTo({ ...camera, duration: 900 });
+      });
       container.append(button);
     }
     this.container = container;
@@ -360,6 +401,11 @@ export async function createMap({ container, categories, onSelect, initialFilter
     dragPan: { linearity: 0.3, maxSpeed: 1400, deceleration: 2800 },
   });
   map.touchZoomRotate.disableRotation();
+  // Encuadre de casa en móvil: sube la Península al hueco libre (ver homeLift).
+  if (!initialBounds && homeLift(container) > 0) {
+    const camera = homeCamera(map, peninsulaBounds(container));
+    if (camera) map.jumpTo(camera);
+  }
 
   // Avisos visibles si algo falla antes de que el mapa termine de cargar.
   let loaded = false;
@@ -448,7 +494,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
   let isReturning = false;
   let enJapon = false;
   const startReturn = (home: BoxName): void => {
-    const camera = map.cameraForBounds(home === 'canarias' ? CANARIAS_BOUNDS : peninsulaBounds(container), { padding: 24 });
+    const camera = homeCamera(map, home === 'canarias' ? CANARIAS_BOUNDS : peninsulaBounds(container));
     if (!camera) return;
     isReturning = true;
     map.flyTo({ ...camera, duration: RETURN_MS, essential: true }, { nmReturn: true });
@@ -1060,7 +1106,8 @@ export async function createMap({ container, categories, onSelect, initialFilter
     },
     /** Vuelve al encuadre inicial de la Península (logo de la barra superior). */
     resetView(): void {
-      map.fitBounds(peninsulaBounds(container), { padding: 24, duration: 900 });
+      const camera = homeCamera(map, peninsulaBounds(container));
+      if (camera) map.easeTo({ ...camera, duration: 900 });
     },
     /** Vuela a un local elegido en el buscador (mismo vuelo que las zonas). */
     focusResult(lngLat: [number, number]): void {
