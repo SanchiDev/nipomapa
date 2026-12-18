@@ -14,7 +14,7 @@ import {
   type ExplorePlace,
   type ProvinceRegion,
 } from './explore';
-import { breadcrumbJsonLd } from './seo';
+import { breadcrumbJsonLd, searchLabelFor } from './seo';
 import type { Category } from './types';
 
 export interface ExplorePageData {
@@ -25,6 +25,8 @@ export interface ExplorePageData {
   provinceTotal: number;
   tree: CategoryTree;
   title: string;
+  /** h1: «Restaurantes japoneses en Madrid» o «Japón en Madrid». */
+  heading: string;
   description: string;
   path: string;
   jsonLd: Record<string, unknown>[];
@@ -61,12 +63,15 @@ export async function loadExplorePage(
   const path = category ? `/explorar/${province.slug}/${category.slug}` : `/explorar/${province.slug}`;
   const url = new URL(path, site).toString();
   const top = places.slice(0, 3).map((p) => p.name);
-  const title = category
-    ? `${category.name_es} en ${province.name}: ${places.length} sitios japoneses`
-    : `Japón en ${province.name}: ${places.length} sitios japoneses`;
-  const description = category
-    ? `${places.length} sitios de ${category.name_es.toLowerCase()} relacionados con Japón en ${province.name}, como ${top.join(', ')}. Mapa interactivo y fichas con dirección y horario.`
-    : `${places.length} sitios relacionados con Japón en ${province.name}: restaurantes, tiendas, cultura y más, como ${top.join(', ')}. Mapa interactivo y fichas.`;
+  const like = top.length ? `, como ${top.length > 1 ? `${top.slice(0, -1).join(', ')} y ${top[top.length - 1]}` : top[0]}` : '';
+  // Las palabras que se buscan («Restaurantes japoneses en Madrid»), no el nombre corto del filtro.
+  const label = category ? searchLabelFor(category) : null;
+  const title = label
+    ? `${label} en ${province.name}: ${places.length} sitios`
+    : `Japón en ${province.name}: restaurantes, tiendas y cultura japonesa (${places.length} sitios)`;
+  const description = label
+    ? `${label} en ${province.name}: ${places.length} sitios${like}. Mapa interactivo y fichas con dirección, horario y cómo llegar.`
+    : `${places.length} sitios japoneses en ${province.name}: restaurantes, tiendas, cultura y más${like}. Mapa interactivo y fichas con dirección y horario.`;
 
   const crumbs = [
     { name: 'NipoMapa', url: new URL('/', site).toString() },
@@ -78,7 +83,7 @@ export async function loadExplorePage(
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     '@id': `${url}#lista`,
-    name: category ? `${category.name_es} en ${province.name}` : `Sitios japoneses en ${province.name}`,
+    name: label ? `${label} en ${province.name}` : `Sitios japoneses en ${province.name}`,
     url,
     numberOfItems: places.length,
     itemListOrder: 'https://schema.org/ItemListUnordered',
@@ -98,6 +103,7 @@ export async function loadExplorePage(
     provinceTotal: all.length,
     tree,
     title,
+    heading: label ? `${label} en ${province.name}` : `Japón en ${province.name}`,
     description: description.length > 200 ? `${description.slice(0, 199).trimEnd()}…` : description,
     path,
     jsonLd: [itemList, breadcrumbJsonLd(crumbs)],

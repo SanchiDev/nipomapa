@@ -17,5 +17,5 @@ if (!data) {
 Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 ---
 <BaseLayout title={data.title} description={data.description} canonicalPath={data.path} jsonLd={data.jsonLd}>
-  <ExploreView province={data.province} category={data.category} places={data.places} counts={data.counts} provinceTotal={data.provinceTotal} tree={data.tree} />
+  <ExploreView province={data.province} category={data.category} places={data.places} counts={data.counts} provinceTotal={data.provinceTotal} tree={data.tree} heading={data.heading} />
 </BaseLayout>

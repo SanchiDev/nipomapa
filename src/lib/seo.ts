@@ -22,6 +22,45 @@ export function schemaTypeFor(category: Category, parent: Category | null): stri
   return SCHEMA_TYPE_BY_CATEGORY[category.slug] ?? (parent ? SCHEMA_TYPE_BY_CATEGORY[parent.slug] : undefined) ?? 'LocalBusiness';
 }
 
+/**
+ * Cómo lo busca la gente («restaurantes japoneses en Madrid», «tiendas de manga y anime
+ * en Barcelona»): títulos, h1 y descripciones de /explorar. Los nombres cortos de la
+ * taxonomía (name_es) siguen en filtros, píldoras y migas de pan. Incluye los slugs de la
+ * taxonomía antigua (oficial, organismos, artesania-japonesa) por si la BD aún los tiene.
+ */
+const SEARCH_LABEL_BY_CATEGORY: Record<string, string> = {
+  gastronomia: 'Restaurantes y comida japonesa',
+  'restaurantes-japoneses': 'Restaurantes japoneses',
+  ramen: 'Ramen y fideos japoneses',
+  sushi: 'Restaurantes de sushi',
+  izakayas: 'Izakayas y bares japoneses',
+  'cafeterias-matcha': 'Matcha y dulces japoneses',
+  'pastelerias-japonesas': 'Pastelerías japonesas',
+  karaoke: 'Karaoke japonés',
+  tiendas: 'Tiendas japonesas, manga y anime',
+  'manga-anime': 'Tiendas de manga y anime',
+  'supermercados-asiaticos': 'Supermercados japoneses y asiáticos',
+  librerias: 'Librerías de temática japonesa',
+  'ceramica-papeleria': 'Cerámica, papelería y regalos japoneses',
+  'artesania-japonesa': 'Artesanía y regalos japoneses',
+  cultura: 'Cultura japonesa y artes marciales',
+  'artes-marciales': 'Dojos y artes marciales japonesas',
+  'centros-culturales': 'Centros culturales japoneses',
+  museos: 'Museos y colecciones de arte japonés',
+  asociaciones: 'Asociaciones japonesas',
+  naturaleza: 'Jardines japoneses y naturaleza',
+  'jardines-japoneses': 'Jardines japoneses',
+  parques: 'Parques de inspiración japonesa',
+  instituciones: 'Embajada y consulados de Japón',
+  oficial: 'Embajada y consulados de Japón',
+  'embajada-consulados': 'Embajada y consulados de Japón',
+  organismos: 'Organismos y fundaciones japonesas',
+};
+
+export function searchLabelFor(category: Category): string {
+  return SEARCH_LABEL_BY_CATEGORY[category.slug] ?? category.name_es;
+}
+
 interface PlaceJsonLdInput {
   place: Place;
   category: Category;

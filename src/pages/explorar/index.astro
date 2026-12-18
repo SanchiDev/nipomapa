@@ -35,7 +35,7 @@ const branches = tree.roots
   }))
   .filter((b) => b.total > 0);
 
-const title = 'Explorar NipoMapa por provincias y categorías';
+const title = 'Restaurantes, tiendas y cultura japonesa en España por provincias';
 const description = `${totalPlaces} sitios relacionados con Japón en ${provinces.length} provincias de España: restaurantes, tiendas, cultura, jardines e instituciones, provincia a provincia.`;
 const jsonLd = [
   breadcrumbJsonLd([
@@ -67,7 +67,7 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       </ol>
     </nav>
     <header class="mb-8">
-      <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">Explorar por provincias y categorías</h1>
+      <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">Japón en España, provincia a provincia</h1>
       <p class="mt-2 max-w-3xl text-sumi/80">
         {totalPlaces} sitios relacionados con Japón en {provinces.length} provincias. Elige una provincia para verlos en el mapa y en un listado, o entra directamente en una categoría.
       </p>

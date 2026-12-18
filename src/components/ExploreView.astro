@@ -22,9 +22,11 @@ interface Props {
   /** Total de la provincia (todas las categorías). */
   provinceTotal: number;
   tree: CategoryTree;
+  /** h1 orientado a búsqueda (ver searchLabelFor). */
+  heading: string;
 }
 
-const { province, category, places, counts, provinceTotal, tree } = Astro.props;
+const { province, category, places, counts, provinceTotal, tree, heading } = Astro.props;
 
 const mapCategories: MapCategory[] = tree.all.map((c) => {
   const root = tree.bySlug.get(tree.rootSlugOf[c.slug] ?? c.slug);
@@ -47,7 +49,7 @@ const branches = tree.roots
 const town = (p: ExplorePlace): string | null => p.municipality?.name ?? null;
 const categoryName = (p: ExplorePlace): string => tree.byId.get(p.primary_category_id)?.name_es ?? 'Sitio';
 const intro = category
-  ? `${places.length} sitios de ${category.name_es.toLowerCase()} relacionados con Japón en la provincia de ${province.name}, con su mapa y su ficha (dirección, horario y cómo llegar).`
+  ? `${places.length} sitios en la provincia de ${province.name}, con su mapa y su ficha (dirección, horario y cómo llegar).`
   : `${places.length} sitios relacionados con Japón en la provincia de ${province.name}: ${describeCounts(branches.map((b) => ({ name: b.root.name_es, count: b.count })))}.`;
 
 const config = {
@@ -73,7 +75,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
 
   <header class="mb-5">
     <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">
-      {category ? <>{category.name_es} en {province.name}</> : <>Japón en {province.name}</>}
+      {heading}
     </h1>
     <p class="mt-2 max-w-3xl text-base text-sumi/80">{intro}</p>
   </header>

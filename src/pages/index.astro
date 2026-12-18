@@ -6,6 +6,7 @@ import ThemeToggle from '../components/ThemeToggle.astro';
 import { publicClient } from '../lib/supabase';
 import { loadCategories } from '../lib/categories';
 import { TAGLINE, websiteJsonLd } from '../lib/seo';
+import { MIN_PLACES, explorePath, loadProvinceCounts } from '../lib/explore';
 import { cache } from '../lib/http';
 import { loadPlaceShare, placeOgImageUrl, type PlaceShare } from '../lib/og-place';
 import type { MapCategory } from '../scripts/map';
@@ -26,6 +27,21 @@ const initialFilter = requested && tree.bySlug.has(requested) ? requested : null
 const initialRoot = initialFilter ? (tree.rootSlugOf[initialFilter] ?? initialFilter) : null;
 const subsOf = (rootId: number) => tree.all.filter((c) => c.parent_id === rootId);
 
+// Provincias con más sitios (con página propia en /explorar): enlaces rastreables desde la
+// portada, que es la página con más autoridad. Se ven al tocar el buscador vacío.
+const EXPLORE_TOP = 10;
+let topProvinces: { name: string; href: string; total: number }[] = [];
+try {
+  topProvinces = (await loadProvinceCounts(db, tree))
+    .filter((p) => p.total >= MIN_PLACES)
+    .sort((a, b) => b.total - a.total || a.province.name.localeCompare(b.province.name, 'es'))
+    .slice(0, EXPLORE_TOP)
+    .map((p) => ({ name: p.province.name, href: explorePath(p.province.slug), total: p.total }));
+} catch (err) {
+  // Sin la lista este rato: el mapa sigue funcionando igual.
+  console.error('[NipoMapa] Provincias de la portada:', err);
+}
+
 Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 const site = (Astro.site ?? new URL('https://nipomapa.es')).toString();
 
@@ -42,7 +58,7 @@ if (sharedSlug) {
 }
 ---
 <BaseLayout
-  title={shared ? shared.title : `NipoMapa · ${TAGLINE}`}
+  title={shared ? shared.title : 'NipoMapa · Mapa de restaurantes japoneses, manga y cultura japonesa en España'}
   description={shared ? shared.description : `${TAGLINE} Mapa de restaurantes japoneses, ramen, matcha, tiendas de manga y anime, dojos, jardines y consulados.`}
   canonicalPath={shared ? `/sitio/${shared.slug}` : '/'}
   ogImage={shared ? placeOgImageUrl(site, shared) : undefined}
@@ -52,7 +68,7 @@ if (sharedSlug) {
   fullBleed
 >
   <main class="relative h-[100vh] w-full supports-[height:100dvh]:h-dvh">
-    <h1 class="sr-only">NipoMapa: {TAGLINE}</h1>
+    <h1 class="sr-only">NipoMapa: mapa de restaurantes japoneses, tiendas de manga y anime y cultura japonesa en España</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
     <div id="topbar" class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
@@ -90,6 +106,23 @@ if (sharedSlug) {
             <p id="search-status" class="border-b border-sumi/10 px-4 py-2 text-xs tracking-wide text-sumi/70" aria-live="polite"></p>
             <ul id="search-results" role="listbox" aria-label="Resultados de búsqueda"
               class="max-h-[min(60dvh,22rem)] overflow-y-auto overscroll-contain py-1"></ul>
+            {/* Buscador vacío y con el foco: atajos a las provincias con más sitios (páginas /explorar).
+                Van en el HTML del servidor para que los buscadores sigan estos enlaces desde la portada. */}
+            {topProvinces.length > 0 && (
+              <nav id="search-explore" hidden aria-label="Explorar por provincia" class="px-4 py-3">
+                <p class="text-xs tracking-wide text-sumi/70">Explorar por provincia</p>
+                <ul class="mt-2 flex flex-wrap gap-1.5">
+                  {topProvinces.map((p) => (
+                    <li>
+                      <a href={p.href} class="search-link inline-flex items-center gap-1 rounded-full border border-sumi/15 px-2.5 py-1 text-xs text-sumi nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2">
+                        {p.name} <span class="text-sumi/60">{p.total}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <a href="/explorar" class="search-link mt-2.5 inline-block text-xs text-sumi/75 underline-offset-2 hover:text-shu hover:underline">Todas las provincias y categorías →</a>
+              </nav>
+            )}
             {/* Sin ningún municipio ni sitio (3+ letras): invitación a sugerirlo. */}
             <div id="search-suggest" hidden class="px-4 py-3 text-sm">
               <p class="text-sumi/85">Todavía no tenemos rincones registrados para «<span id="search-suggest-q"></span>».</p>
@@ -543,10 +576,25 @@ if (sharedSlug) {
       let active = -1;
       let timer: ReturnType<typeof setTimeout> | undefined;
 
+      const explore = document.getElementById('search-explore');
       const setOpen = (open: boolean): void => {
         panel.hidden = !open;
         input.setAttribute('aria-expanded', String(open));
         if (!open) setActive(-1);
+      };
+      /** Con el texto vacío el desplegable sólo enseña los atajos a provincias (si los hay). */
+      const showExplore = (on: boolean): void => {
+        if (explore) explore.hidden = !on;
+        status!.hidden = on;
+        list!.hidden = on;
+        if (on) suggestBox!.hidden = true;
+      };
+      const openExplore = (): void => {
+        if (!explore) return setOpen(false);
+        results = [];
+        list!.replaceChildren();
+        showExplore(true);
+        setOpen(true);
       };
 
       function setActive(index: number): void {
@@ -568,8 +616,10 @@ if (sharedSlug) {
         results = [...areas.map((area): Option => ({ kind: 'area', area })), ...found.map((r): Option => ({ kind: 'place', r }))];
         if (!query.trim()) {
           cartoRecover(); // buscador limpio (X, Escape o categoría): fuera el aviso de «sin resultados»
-          return setOpen(false);
+          // Borrado a mano con el foco puesto: vuelven los atajos a provincias.
+          return document.activeElement === input ? openExplore() : setOpen(false);
         }
+        showExplore(false);
         // Nada de nada con 3+ letras: invitación a sugerirlo y Carto-chan pensativa.
         const nothing = total === 0 && areas.length === 0 && query.trim().length >= 3;
         suggestBox!.hidden = !nothing;
@@ -692,6 +742,7 @@ if (sharedSlug) {
       input.addEventListener('focus', () => {
         quick?.close();
         if (input.value.trim()) setOpen(true);
+        else openExplore();
       });
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
@@ -712,6 +763,8 @@ if (sharedSlug) {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         clearTimeout(timer);
+        // Enter con el buscador vacío (atajos a la vista): no abre ningún sitio al azar.
+        if (!input.value.trim()) return setOpen(false);
         if (active >= 0 && !panel.hidden) return choose(active);
         const wasHidden = panel.hidden;
         render();

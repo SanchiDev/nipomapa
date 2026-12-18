@@ -67,34 +67,38 @@ const where = municipality?.name ?? province?.name ?? 'España';
 const title = `${place.name} · ${category.name_es} en ${where}`;
 const description = place.summary_es ?? `${place.name}: ${category.name_es.toLowerCase()} en ${where}. Dirección, horario y cómo llegar en NipoMapa.`;
 
-const crumbs = [
-  { name: 'NipoMapa', url: site.toString() },
-  ...(parent ? [{ name: parent.name_es, url: new URL(`/?categoria=${parent.slug}`, site).toString() }] : []),
-  { name: category.name_es, url: new URL(`/?categoria=${category.slug}`, site).toString() },
-  { name: place.name, url },
-];
-
 // Horario OSM en español natural; si no se sabe traducir, se muestra tal cual.
 const hours = formatOpeningHours(place.opening_hours);
 // Vuelta al mapa sin historial (entrada desde Google, WhatsApp…): centra y abre este sitio.
 const mapHref = `/?sitio=${encodeURIComponent(place.slug)}`;
 
 // Vuelta a su provincia en /explorar: sólo a las páginas que existen (>= MIN_PLACES sitios).
-const exploreLinks: { href: string; label: string }[] = [];
-if (province && !closed) {
+// Son también las migas de pan (visibles y JSON-LD): NipoMapa › Japón en <provincia> ›
+// <categoría> en <provincia> › sitio. Antes apuntaban a /?categoria=, cuyo canonical es la portada.
+const exploreLinks: { href: string; label: string; crumb: string }[] = [];
+if (province) {
   try {
     const [inProvince, inCategory, inRoot] = await Promise.all([
       countProvincePlaces(db, province.id),
       countProvincePlaces(db, province.id, categoryIdsUnder(tree, category.slug)),
       rootCategory.id !== category.id ? countProvincePlaces(db, province.id, categoryIdsUnder(tree, rootCategory.slug)) : Promise.resolve(0),
     ]);
-    if (inProvince >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug), label: `Japón en ${province.name}` });
-    if (inCategory >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug, category.slug), label: `${category.name_es} en ${province.name}` });
-    else if (inRoot >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug, rootCategory.slug), label: `${rootCategory.name_es} en ${province.name}` });
+    if (inProvince >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug), label: `Japón en ${province.name}`, crumb: province.name });
+    if (inCategory >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug, category.slug), label: `${category.name_es} en ${province.name}`, crumb: category.name_es });
+    else if (inRoot >= MIN_PLACES) exploreLinks.push({ href: explorePath(province.slug, rootCategory.slug), label: `${rootCategory.name_es} en ${province.name}`, crumb: rootCategory.name_es });
   } catch (err) {
     console.error('[sitio] Enlaces a /explorar', err);
   }
 }
+
+// Sin páginas de su provincia (menos de 3 sitios o sin municipio): NipoMapa › Explorar › sitio.
+const crumbs = [
+  { name: 'NipoMapa', url: site.toString() },
+  ...(exploreLinks.length
+    ? exploreLinks.map((l) => ({ name: l.crumb, url: new URL(l.href, site).toString() }))
+    : [{ name: 'Explorar', url: new URL('/explorar', site).toString() }]),
+  { name: place.name, url },
+];
 
 // Vista previa al compartir (WhatsApp, Telegram, X…): la tarjeta 図 del sitio, la misma que /?sitio=<slug>.
 const share = await buildPlaceShare({ place, category, root: rootCategory, municipality, province });
@@ -197,7 +201,7 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       <section class="prose mt-8 max-w-none whitespace-pre-line text-base leading-relaxed">{place.description_es}</section>
     )}
 
-    {exploreLinks.length > 0 && (
+    {!closed && exploreLinks.length > 0 && (
       <nav aria-label={`Más sitios en ${province?.name}`} class="mt-8 flex flex-wrap items-center gap-2 text-sm">
         <span class="text-nezumi">Explora más:</span>
         {exploreLinks.map((l) => (
