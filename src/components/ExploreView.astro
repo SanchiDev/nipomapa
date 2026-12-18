@@ -117,7 +117,7 @@ const json = JSON.stringify(config).replace(/</g, '\\u003c');
     class="relative h-[min(60vh,560px)] min-h-[340px] overflow-hidden rounded-xl border border-sumi/10 bg-ai-soft/40">
     <div id="explore-map" class="h-full w-full"></div>
     <aside id="quick" data-selectable aria-live="polite" aria-label="Vista previa del sitio" aria-hidden="true" inert
-      class="pointer-events-none absolute inset-x-2 bottom-2 z-20 max-h-[calc(100%-1rem)] translate-y-[110%] overflow-y-auto overscroll-contain rounded-xl washi-panel washi-solid opacity-0 transition duration-300 ease-out data-[open]:pointer-events-auto data-[open]:translate-y-0 data-[open]:opacity-100 sm:inset-x-auto sm:top-3 sm:left-3 sm:bottom-auto sm:max-h-[calc(100%-1.5rem)] sm:w-80 sm:-translate-x-8 sm:translate-y-0 sm:data-[open]:translate-x-0">
+      class="pointer-events-none absolute inset-x-2 bottom-2 z-20 mx-auto max-w-lg sm:mx-0 sm:max-w-none max-h-[calc(100%-1rem)] translate-y-[110%] overflow-y-auto overscroll-contain rounded-xl washi-panel washi-solid opacity-0 transition duration-300 ease-out data-[open]:pointer-events-auto data-[open]:translate-y-0 data-[open]:opacity-100 sm:inset-x-auto sm:top-3 sm:left-3 sm:bottom-auto sm:max-h-[calc(100%-1.5rem)] sm:w-80 sm:-translate-x-8 sm:translate-y-0 sm:data-[open]:translate-x-0">
       <button type="button" id="quick-close" class="nm-press select-none absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-md border border-sumi/15 bg-shoji/90 text-xl text-sumi hover:text-shu" aria-label="Cerrar vista previa">×</button>
       <div id="quick-body"></div>
     </aside>

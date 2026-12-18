@@ -186,8 +186,17 @@ function banner(place: QuickPlace): HTMLElement {
   return wrap;
 }
 
+/**
+ * Alto de la cabecera. En móvil la hoja ocupa todo el ancho, así que un alto fijo
+ * recortaba arriba y abajo (el nombre de la categoría quedaba cortado en
+ * pantallas anchas): el alto sigue al ancho con la proporción de la franja
+ * segura del banner (640×224 del lienzo 640×288), con tope para no tapar mapa.
+ * En escritorio el panel mide siempre 20rem: alto fijo.
+ */
+const HEAD_SIZE = 'aspect-[640/224] max-h-44 w-full sm:aspect-auto sm:h-36 sm:max-h-none';
+
 function header(place: QuickPlace): HTMLElement {
-  const head = el('div', 'h-32 w-full shrink-0 overflow-hidden rounded-t-xl border-b border-sumi/10 bg-washi sm:h-36');
+  const head = el('div', `${HEAD_SIZE} shrink-0 overflow-hidden rounded-t-xl border-b border-sumi/10 bg-washi`);
   if (!place.image_url) {
     head.append(banner(place));
     return head;
@@ -293,7 +302,7 @@ function content(place: QuickPlace): HTMLElement[] {
 }
 
 function skeleton(): HTMLElement[] {
-  const head = el('div', 'h-32 w-full animate-pulse rounded-t-xl bg-sumi/10 sm:h-36');
+  const head = el('div', `${HEAD_SIZE} animate-pulse rounded-t-xl bg-sumi/10`);
   const body = el('div', 'space-y-2 p-4');
   body.append(el('div', 'h-4 w-24 animate-pulse rounded bg-sumi/10'), el('div', 'h-6 w-3/4 animate-pulse rounded bg-sumi/10'), el('div', 'h-4 w-full animate-pulse rounded bg-sumi/10'));
   return [head, body];

@@ -7,7 +7,8 @@
  * acento cálido (bermellón o dorado) en el detalle focal.
  *
  * Composición (viewBox 640×288, recorte centrado; lo esencial queda entre
- * y=40 y y=248 para que no se corte en la ficha rápida móvil, muy apaisada):
+ * y=40 y y=248. La ficha rápida móvil da a la cabecera la proporción 640×224
+ * (quick-card.ts, HEAD_SIZE), así que esa franja nunca se corta):
  *   - fondo en degradado del color de la rama;
  *   - patrón tradicional (wagara) que se desvanece hacia la ilustración;
  *   - un disco de luz tenue detrás de la escena;
