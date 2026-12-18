@@ -233,6 +233,28 @@ html.dark .search-frost {
 }
 
 /*
+ * Con el desplegable del buscador abierto (atajos a provincias o resultados), la
+ * fila de píldoras de categorías se desvanece: si no, el panel la cortaba y
+ * asomaban trozos («…leza») por su borde derecho. Vuelve al cerrarse.
+ * visibility con retardo: al terminar el fundido las píldoras dejan de ser
+ * clicables y enfocables con Tab; al volver aparecen al instante.
+ * Sin opacity cuando está visible: opacity < 1 convierte la fila en «backdrop
+ * root» y anularía el esmerilado de las píldoras en escritorio.
+ */
+#filter-bar {
+  transition: opacity 160ms ease-out, visibility 0s linear 0s;
+}
+#topbar:has(#search-panel:not([hidden])) #filter-bar {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  #filter-bar,
+  #topbar:has(#search-panel:not([hidden])) #filter-bar { transition: none; }
+}
+
+/*
  * Sin selección ni arrastre nativo sobre el mapa: si hay texto seleccionado en la página,
  * Chrome y Safari arrastran esa selección (con una copia fantasma del canvas) en vez de
  * dejar que MapLibre mueva el mapa. Se completa con el dragstart de map.ts.
