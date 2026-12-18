@@ -20,9 +20,14 @@ const FALLBACK = '/og-image.png?v=2';
  * y se intenta en segundo plano (waitUntil), que sólo termina con el plan de pago.
  * La ficha rápida pide esta URL al abrirse y al pulsar «Compartir», para adelantarse.
  */
-export const GET: APIRoute = async ({ params, url }) => {
-  const fallback = (): Response =>
-    new Response(null, { status: 302, headers: { Location: new URL(FALLBACK, url).toString(), 'Cache-Control': 'public, max-age=60' } });
+export const GET: APIRoute = async ({ params, url, cache }) => {
+  // La redirección a la tarjeta general NO se guarda en la caché de Cloudflare: si no, la
+  // routeRule de astro.config.mjs (2 días) la seguiría sirviendo aunque `npm run og:generar`
+  // ya hubiera subido la del sitio (y la ficha rápida la pide con HEAD al abrirse).
+  const fallback = (): Response => {
+    cache.set(false);
+    return new Response(null, { status: 302, headers: { Location: new URL(FALLBACK, url).toString(), 'Cache-Control': 'public, max-age=60' } });
+  };
 
   const slug = params['slug'];
   if (!slug) return fallback();

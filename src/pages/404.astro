@@ -1,13 +1,15 @@
 ---
 /**
  * Página no encontrada: rutas inventadas y fichas que ya no existen (/sitio/<slug> devuelve
- * 404 sin cuerpo y Astro pinta esta página). Estática: no consulta la base de datos.
+ * 404 sin cuerpo y Astro pinta esta página). No consulta la base de datos.
+ * Sin prerender: prerenderizar arranca el runtime de Workers al compilar y, con el binding
+ * R2 en remoto (wrangler.jsonc), exige credenciales de Cloudflare: la CI fallaba.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CartoChan from '../components/CartoChan.astro';
 import Hanko from '../components/Hanko.astro';
 
-export const prerender = true;
+export const prerender = false;
 ---
 <BaseLayout title="Página no encontrada" description="Esta página de NipoMapa no existe o ha cambiado de dirección." noindex>
   <main class="mx-auto flex max-w-xl flex-col items-center px-4 pt-16 pb-40 text-center sm:pb-16">
