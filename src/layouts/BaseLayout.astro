@@ -80,7 +80,12 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
             <Hanko class="size-8" /> NipoMapa
           </a>
           <div class="flex items-center gap-3">
-            <a href="/sugerir" class="text-sm text-ai underline-offset-4 hover:underline">Sugerir un sitio</a>
+            {/* Misma píldora que «+ Sugerir sitio» de la portada (sin cristal: aquí no hay mapa debajo). */}
+            <a href="/sugerir" aria-label="Sugerir un sitio" draggable="false"
+              class="flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-(--nm-panel-border) bg-paper px-4 text-sm font-medium whitespace-nowrap text-sumi shadow-(--nm-shadow) select-none [-webkit-touch-callout:none] nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2">
+              <span class="text-base leading-none text-shu" aria-hidden="true">+</span>
+              <span>Sugerir sitio</span>
+            </a>
             <ThemeToggle class="grid size-9" />
           </div>
         </nav>

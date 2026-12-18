@@ -71,25 +71,35 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       <p class="mt-2 max-w-3xl text-sumi/80">
         {totalPlaces} sitios relacionados con Japón en {provinces.length} provincias. Elige una provincia para verlos en el mapa y en un listado, o entra directamente en una categoría.
       </p>
-      <p class="mt-3 text-sm"><a class="text-ai underline-offset-4 hover:underline" href="/">← Volver al mapa</a></p>
+      <a href="/"
+        class="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-(--nm-panel-border) bg-paper px-5 text-sm font-medium text-sumi shadow-(--nm-shadow) nm-press hover:border-shu/40 hover:text-shu focus-visible:outline-2">
+        <span aria-hidden="true">←</span> Volver al mapa
+      </a>
     </header>
 
     <section aria-labelledby="por-provincia">
       <h2 id="por-provincia" class="font-display text-2xl font-bold">Provincias</h2>
-      <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Una tarjeta por comunidad; en columnas (tipo mosaico) para que las comunidades
+          con muchas provincias no dejen huecos en las demás. */}
+      <div class="mt-4 gap-4 sm:columns-2 lg:columns-3">
         {communities.map(([community, list]) => (
-          <section>
+          <section class="mb-4 break-inside-avoid rounded-xl border border-sumi/10 bg-paper/70 p-4 dark:border-(--nm-panel-border)">
             <h3 class="text-xs font-medium tracking-wide text-nezumi uppercase">{community}</h3>
-            <ul class="mt-2 space-y-2">
+            <ul class="mt-3 space-y-3">
               {list.map((p) => (
                 <li>
                   <a class="font-medium hover:text-shu hover:underline underline-offset-4" href={explorePath(p.province.slug)}>{p.province.name}</a>
                   <span class="text-sm text-nezumi"> · {p.total} sitios</span>
-                  <ul class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                  <ul class="mt-1.5 flex flex-wrap gap-1.5">
                     {tree.roots
                       .filter((r) => (p.byCategory.get(r.slug) ?? 0) >= MIN_PLACES)
                       .map((r) => (
-                        <li><a class="text-sumi/70 hover:text-sumi hover:underline" href={explorePath(p.province.slug, r.slug)}>{r.name_es} ({p.byCategory.get(r.slug)})</a></li>
+                        <li>
+                          <a class="explore-pill nm-press" href={explorePath(p.province.slug, r.slug)}>
+                            <span class="inline-block size-2 shrink-0 rounded-full" style={`background:${r.color ?? '#1c1c1c'}`} aria-hidden="true"></span>
+                            {r.name_es} <span class="text-sumi/60">{p.byCategory.get(r.slug)}</span>
+                          </a>
+                        </li>
                       ))}
                   </ul>
                 </li>
@@ -110,16 +120,16 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
       <h2 id="por-categoria" class="font-display text-2xl font-bold">Categorías</h2>
       <div class="mt-4 grid gap-6 sm:grid-cols-2">
         {branches.map(({ root, total, provinces: list }) => (
-          <section class="rounded-xl border border-sumi/10 p-4">
+          <section class="rounded-xl border border-sumi/10 bg-paper/70 p-4 dark:border-(--nm-panel-border)">
             <h3 class="flex items-center gap-2 font-medium">
               <span class="inline-block size-2.5 rounded-full" style={`background:${root.color ?? '#1c1c1c'}`} aria-hidden="true"></span>
               <a class="hover:text-shu hover:underline underline-offset-4" href={`/?categoria=${root.slug}`}>{root.name_es}</a>
               <span class="text-sm font-normal text-nezumi">· {total} en España</span>
             </h3>
             {list.length > 0 && (
-              <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+              <ul class="mt-3 flex flex-wrap gap-1.5">
                 {list.map((p) => (
-                  <li><a class="text-sumi/75 hover:text-sumi hover:underline" href={explorePath(p.province.slug, root.slug)}>{p.province.name} ({p.byCategory.get(root.slug)})</a></li>
+                  <li><a class="explore-pill nm-press" href={explorePath(p.province.slug, root.slug)}>{p.province.name} <span class="text-sumi/60">{p.byCategory.get(root.slug)}</span></a></li>
                 ))}
               </ul>
             )}
@@ -129,3 +139,12 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
     </section>
   </main>
 </BaseLayout>
+
+<style>
+  @reference "../../styles/global.css";
+  /* Píldoras de categoría (y de provincia): el mismo aspecto que los filtros del mapa
+     (borde fino, papel, puntito de color de la rama), en tamaño compacto. */
+  .explore-pill {
+    @apply inline-flex items-center gap-1.5 rounded-md border border-(--nm-panel-border) bg-paper px-2.5 py-1 text-xs text-sumi/85 hover:border-sumi/35 hover:text-sumi focus-visible:outline-2;
+  }
+</style>

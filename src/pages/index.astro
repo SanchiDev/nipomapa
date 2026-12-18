@@ -74,7 +74,7 @@ if (sharedSlug) {
     <div id="topbar" class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
       <div class="pointer-events-none relative z-10 flex items-center gap-2">
         {/* Cápsula única: sello (y nombre en escritorio) a la izquierda del campo, como en Google Maps. */}
-        <form id="search" class="pointer-events-auto washi-panel relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
+        <form id="search" class="pointer-events-auto search-capsule relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
           {/* Sin JS recarga la portada; con JS (ver script) vuelve a España y limpia filtros y búsqueda sin recargar. */}
           <a href="/" id="home-link" title="Volver a toda España" draggable="false"
             class="flex shrink-0 items-center gap-2 self-stretch rounded-l-lg py-1.5 pr-2 pl-1.5 transition-colors hover:bg-sumi/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:pr-3"
@@ -102,7 +102,7 @@ if (sharedSlug) {
           <button type="button" id="q-clear" hidden aria-label="Borrar búsqueda"
             class="nm-press absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-lg leading-none text-sumi/60 hover:bg-sumi/5 hover:text-shu">×</button>
           <div id="search-panel" hidden
-            class="search-solid absolute inset-x-0 top-full mt-2 overflow-hidden rounded-lg">
+            class="search-frost absolute inset-x-0 top-full mt-2 overflow-hidden rounded-lg">
             <p id="search-status" class="border-b border-sumi/10 px-4 py-2 text-xs tracking-wide text-sumi/70" aria-live="polite"></p>
             <ul id="search-results" role="listbox" aria-label="Resultados de búsqueda"
               class="max-h-[min(60dvh,22rem)] overflow-y-auto overscroll-contain py-1"></ul>
@@ -828,10 +828,23 @@ if (sharedSlug) {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       const q = document.getElementById('q') as HTMLInputElement | null;
-      // Ya en el estado inicial (sin ficha abierta, sin búsqueda y en «Todos»): sólo se
-      // reencuadra España. Carto-chan no cambia de frase por pulsar el logo una y otra vez.
-      const atHome = !q?.value && currentFilter === null && !quickRoot?.hasAttribute('data-open');
+      // El desplegable se cierra siempre (también el de «Explorar por provincia», que se abre
+      // con el buscador vacío), como con Escape o tocando fuera. El logo está dentro del
+      // formulario, así que el cierre por toque fuera no lo cubre. Sin foco en el campo:
+      // en móvil baja el teclado (Safari no da el foco al enlace al pulsarlo).
+      const closeSearchPanel = (): void => {
+        document.getElementById('search-panel')?.setAttribute('hidden', '');
+        q?.setAttribute('aria-expanded', 'false');
+        q?.removeAttribute('aria-activedescendant');
+        q?.blur();
+      };
+      // Ya en el estado inicial (sin ficha abierta, sin búsqueda, en «Todos» y sin la lista de
+      // cercanos de Carto-chan): sólo se reencuadra España. Carto-chan no cambia de frase por
+      // pulsar el logo una y otra vez; si había lista de cercanos, el saludo la retira.
+      const atHome = !q?.value && currentFilter === null && !quickRoot?.hasAttribute('data-open')
+        && !document.documentElement.hasAttribute('data-carto-nearby');
       if (atHome) {
+        closeSearchPanel();
         map.resetView();
         return;
       }
@@ -841,8 +854,7 @@ if (sharedSlug) {
       }
       map.search(''); // sin esperar al debounce del buscador
       document.getElementById('q-clear')?.setAttribute('hidden', '');
-      document.getElementById('search-panel')?.setAttribute('hidden', '');
-      q?.setAttribute('aria-expanded', 'false');
+      closeSearchPanel();
       quick?.close();
       select(null); // chip «Todos», oculta subcategorías y limpia ?categoria
       map.resetView();

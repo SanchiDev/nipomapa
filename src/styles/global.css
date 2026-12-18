@@ -160,21 +160,62 @@ html.dark {
 }
 
 /*
- * Desplegable del buscador: papel opaco, sin transparencia ni backdrop-filter
- * (decisión de Álvaro: con cristal, las píldoras de categorías de debajo se
- * transparentaban y ensuciaban el texto). Mismo borde y sombra que el resto.
- * Contraste sobre el papel: títulos ≥ 13:1, subtítulos text-sumi/75 ≥ 6:1,
- * estado text-sumi/70 ≥ 5:1, enlace bermellón mezclado con tinta ≥ 4.5:1.
+ * Cápsula del buscador (logo + campo): el mismo cristal washi, pero con el
+ * desenfoque en un ::before y no en la propia cápsula. Un elemento con
+ * backdrop-filter es «raíz de fondo» (backdrop root): sus hijos con
+ * backdrop-filter sólo verían lo pintado DENTRO de él, nunca el mapa. El
+ * desplegable (#search-panel) es hijo de la cápsula; así su esmerilado sí
+ * desenfoca las píldoras y los clústeres de debajo. (Con washi-panel en la
+ * cápsula, el cristal del desplegable no desenfocaba nada y las píldoras se
+ * veían nítidas a través del texto: por eso se descartó el 13/12.)
  */
-@utility search-solid {
-  background-color: #faf8f5;
+@utility search-capsule {
   border: 1px solid var(--nm-panel-border);
   box-shadow: var(--nm-shadow);
+
+  &::before {
+    @apply washi-panel;
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border: 0;
+    border-radius: inherit;
+    box-shadow: none;
+    pointer-events: none;
+  }
 }
-html.dark .search-solid {
-  background-color: #1e232b;
+
+/*
+ * Desplegable del buscador: esmerilado como el buscador, las píldoras y el
+ * bocadillo, pero con el papel al 92 % y un desenfoque fuerte para que los
+ * clústeres oscuros o las píldoras de debajo no ensucien el texto. Colores en
+ * literal (el minificador rompe color-mix con var() en html.dark).
+ * Contraste sobre el papel: títulos ≥ 13:1, subtítulos text-sumi/75 ≥ 6:1,
+ * estado text-sumi/70 ≥ 5:1, enlace bermellón mezclado con tinta ≥ 4.5:1.
+ * Móvil: el panel no está en una barra desplazable (la lista hace scroll
+ * dentro), así que el desenfoque no sufre el repintado de las píldoras;
+ * aun así, menos radio y un pelín más de papel para aligerar la GPU.
+ */
+@utility search-frost {
+  background-color: rgb(251 248 242 / 0.92);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .33 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  border: 1px solid var(--nm-panel-border);
+  box-shadow: var(--nm-shadow);
+  backdrop-filter: blur(16px) saturate(1.1);
+
+  @media (width < 40rem) {
+    background-color: rgb(251 248 242 / 0.94);
+    backdrop-filter: blur(10px);
+  }
 }
-.search-solid .search-link {
+html.dark .search-frost {
+  background-color: rgb(30 35 43 / 0.92);
+}
+@media (width < 40rem) {
+  html.dark .search-frost { background-color: rgb(30 35 43 / 0.94); }
+}
+.search-frost .search-link {
   color: color-mix(in oklab, var(--color-shu) 70%, var(--color-sumi));
 }
 /*
