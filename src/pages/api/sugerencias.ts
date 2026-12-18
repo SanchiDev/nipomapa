@@ -7,6 +7,12 @@ import type { SuggestionKind } from '../../lib/types';
 export const prerender = false;
 
 const MAX_PER_HOUR = 5;
+/**
+ * Tope global: si entran más sugerencias que esto en 24 h (sumando todas las IP),
+ * se dejan de aceptar hasta que baje. Frena una oleada desde muchas IP distintas
+ * sin tener que moderarla entera; con el tráfico normal no se alcanza.
+ */
+const MAX_PER_DAY_TOTAL = 100;
 const ALLOWED_KINDS: readonly SuggestionKind[] = ['new_place', 'edit_place', 'report_closed'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,7 +28,7 @@ function str(form: FormData, key: string, max: number): string | null {
  * Sugerencias públicas sin cuenta: Turnstile + rate limit por hash de IP.
  * Inserta con service_role (anon no tiene permiso de escritura) en estado 'pending'.
  */
-export const POST: APIRoute = async ({ request, redirect }) => {
+export const POST: APIRoute = async ({ request, redirect, url }) => {
   const back = (estado: string, extra = '') => redirect(`/sugerir?estado=${estado}${extra}`, 303);
   const form = await request.formData();
 
@@ -30,7 +36,7 @@ export const POST: APIRoute = async ({ request, redirect }) => {
 
   const ip = request.headers.get('CF-Connecting-IP');
   const token = str(form, 'cf-turnstile-response', 4096) ?? '';
-  if (!(await verifyTurnstile(token, ip))) return back('error');
+  if (!(await verifyTurnstile(token, ip, url.hostname))) return back('error');
 
   const kindRaw = str(form, 'kind', 30);
   const kind = ALLOWED_KINDS.find((k) => k === kindRaw);
@@ -65,6 +71,14 @@ export const POST: APIRoute = async ({ request, redirect }) => {
     category = data.slug;
   }
   if (kind === 'new_place' && !category) return back('error');
+  const { count: today, error: todayError } = await db
+    .from('suggestions')
+    .select('id', { count: 'exact', head: true })
+    .gte('created_at', new Date(Date.now() - 86_400_000).toISOString());
+  if (todayError || (today ?? 0) >= MAX_PER_DAY_TOTAL) {
+    if (!todayError) console.warn('suggestions.daily-cap', today);
+    return back('saturado');
+  }
   if (ipHash) {
     const since = new Date(Date.now() - 3600_000).toISOString();
     const { count } = await db

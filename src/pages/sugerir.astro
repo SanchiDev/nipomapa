@@ -44,6 +44,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
     {status === 'ok' && <p class="mt-6 rounded-lg bg-matcha/10 p-3 text-sm text-matcha" role="status">¡Gracias! Hemos recibido tu sugerencia.</p>}
     {status === 'error' && <p class="mt-6 rounded-lg bg-beni/10 p-3 text-sm text-beni" role="alert">No hemos podido enviarla. Revisa los campos e inténtalo de nuevo.</p>}
     {status === 'limite' && <p class="mt-6 rounded-lg bg-beni/10 p-3 text-sm text-beni" role="alert">Has enviado varias sugerencias seguidas. Prueba de nuevo en una hora.</p>}
+    {status === 'saturado' && <p class="mt-6 rounded-lg bg-beni/10 p-3 text-sm text-beni" role="alert">Ahora mismo estamos recibiendo demasiadas sugerencias. Prueba de nuevo mañana, por favor.</p>}
 
     <form method="post" action="/api/sugerencias" class="mt-6 space-y-4">
       <input type="hidden" name="place_id" value={place?.id ?? ''} />
