@@ -21,6 +21,12 @@ export type CartoPose = 'neutral' | 'happy' | 'pointing' | 'thinking';
 export interface CartoTip {
   pose: CartoPose;
   text: string;
+  /**
+   * Clave para no repetirla (src/lib/carto-director.ts). Por defecto, el propio texto;
+   * las frases con huecos ({nombre}, {n}…) llevan la plantilla, así dos variantes
+   * de la misma plantilla cuentan como la misma frase.
+   */
+  key?: string;
 }
 
 /**
@@ -467,3 +473,104 @@ export const JAPAN_MESSAGES: CartoTip[] = [
 
 /** De vuelta de Japón (si aún tenía la frase de Japón a la vista). */
 export const JAPAN_BACK: CartoTip = { pose: 'happy', text: '¡Tadaima! De vuelta en casa. Aquí sí tengo cientos de rincones japoneses para ti.' };
+
+/* ------------------------------------------------------------------------- *
+ * Momento de la visita (hora y fecha en España). Sale en el primer saludo,
+ * una vez por visita: las fechas del calendario japonés siempre, la de la hora
+ * a veces. Solo fechas fijas y reales (las que cambian cada año, como Setsubun,
+ * van con «por estas fechas»).
+ * ------------------------------------------------------------------------- */
+
+/** Fecha del calendario: del día `from` al `to` (mes y día, ambos incluidos). */
+export interface CalendarTip extends CartoTip {
+  from: [number, number];
+  to: [number, number];
+}
+
+export const CALENDAR_MESSAGES: CalendarTip[] = [
+  { from: [1, 1], to: [1, 3], pose: 'happy', text: '¡Akemashite omedetō! En Año Nuevo (shōgatsu), en Japón se visita el santuario y se come osechi.' },
+  { from: [2, 2], to: [2, 4], pose: 'happy', text: 'Por estas fechas es Setsubun: en Japón se lanzan judías gritando «¡Fuera demonios, dentro la suerte!».' },
+  { from: [3, 3], to: [3, 3], pose: 'happy', text: 'Hoy es Hinamatsuri, el día de las niñas: en Japón se exponen muñecas hina vestidas de corte.' },
+  { from: [3, 20], to: [4, 15], pose: 'happy', text: 'Es temporada de hanami: en Japón, todo el mundo sale de picnic bajo los cerezos en flor. ¿Buscamos un jardín?' },
+  { from: [5, 5], to: [5, 5], pose: 'happy', text: 'Hoy es Kodomo no hi, el día de los niños: en Japón ondean carpas koi de tela por todas partes.' },
+  { from: [7, 7], to: [7, 7], pose: 'happy', text: '¡Hoy es Tanabata! En Japón se escriben deseos en tiras de papel y se cuelgan de cañas de bambú.' },
+  { from: [8, 13], to: [8, 16], pose: 'neutral', text: 'Estos días es Obon en Japón: las familias honran a sus antepasados con farolillos y danzas bon odori.' },
+  { from: [11, 1], to: [11, 30], pose: 'happy', text: 'Noviembre es el mes del momiji: los arces de los jardines japoneses se vuelven rojos. ¡Buen momento para visitar uno!' },
+  { from: [12, 1], to: [12, 23], pose: 'happy', text: 'En diciembre, en Japón se celebran los bōnenkai: cenas para «olvidar el año». ¿Te animas con una izakaya?' },
+  { from: [12, 24], to: [12, 25], pose: 'happy', text: 'Curiosidad navideña: en Japón es tradición cenar pollo frito en Nochebuena, desde una campaña de los años 70.' },
+  { from: [12, 31], to: [12, 31], pose: 'happy', text: 'En Ōmisoka, la Nochevieja japonesa, se toma toshikoshi soba: fideos largos para una vida larga.' },
+];
+
+/** Hora del día (minutos desde las 00:00, ambos incluidos; `days` 0 = lunes, opcional). */
+export interface HourTip extends CartoTip {
+  from: number;
+  to: number;
+  days?: number[];
+}
+
+export const HOUR_MESSAGES: HourTip[] = [
+  { from: 7 * 60, to: 11 * 60, pose: 'happy', text: '¡Ohayō gozaimasu! ¿Un matcha para empezar el día? Filtra por «Matcha y dulces».' },
+  { from: 13 * 60, to: 15 * 60 + 30, pose: 'happy', text: '¡Hora de comer! Filtra por Gastronomía y te enseño qué hay cerca.' },
+  { from: 20 * 60 + 30, to: 23 * 60, pose: 'happy', text: '¿Cena japonesa? Las izakayas son perfectas para compartir platitos.' },
+  { from: 0, to: 6 * 60, pose: 'neutral', text: '¿Explorando de madrugada? Buen momento para planear la próxima ruta.' },
+  { from: 10 * 60, to: 13 * 60, days: [5, 6], pose: 'happy', text: 'Fin de semana: buen día para un paseo por un jardín japonés o una tarde de librerías.' },
+  { from: 11 * 60, to: 20 * 60, days: [0], pose: 'thinking', text: 'Es lunes: muchos restaurantes descansan hoy. Mira el horario en su ficha antes de ir.' },
+];
+
+/* ------------------------------------------------------------------------- *
+ * Reacciones al momento al abrir un sitio de gastronomía (hora de comer o cenar).
+ * ------------------------------------------------------------------------- */
+export const MEAL_MESSAGES: Record<'comer' | 'cenar', CartoTip[]> = {
+  comer: [
+    { pose: 'happy', text: '¡Llegas a la hora de comer! {nombre} puede ser buen plan.' },
+    { pose: 'happy', text: 'Se acerca la hora de comer… ¿y si hoy toca {nombre}?' },
+  ],
+  cenar: [
+    { pose: 'happy', text: '¿Plan para cenar? {nombre} pinta bien para esta noche.' },
+    { pose: 'happy', text: 'Hora de cenar: si te animas, mira su horario y ¡itadakimasu!' },
+  ],
+};
+
+/* ------------------------------------------------------------------------- *
+ * Memoria de la sesión (solo en memoria: se olvida al recargar).
+ * ------------------------------------------------------------------------- */
+export const SESSION_MESSAGES = {
+  /** Tercer sitio distinto abierto en la visita. */
+  third: { pose: 'pointing', text: 'Ya llevas 3 sitios vistos. ¿Te armo un plan? Pulsa «¿Qué más hay cerca?».' },
+  /** Décimo sitio distinto. */
+  tenth: { pose: 'happy', text: '¡10 sitios explorados! A este ritmo te sabes el mapa mejor que yo.' },
+  /** Tres sitios de la misma subcategoría ({tipo} = plural, p. ej. «sitios de ramen»). */
+  sameType: { pose: 'pointing', text: '¡Ya van 3 {tipo}! Se nota lo que te gusta. ¿Pruebas algo distinto? Pulsa «¿Qué más hay cerca?».' },
+  /** Vuelve a abrir un sitio que ya vio en esta visita. */
+  revisit: { pose: 'happy', text: '¡Otra vez por {nombre}! Se nota que te ha gustado.' },
+} as const satisfies Record<string, CartoTip>;
+
+/* ------------------------------------------------------------------------- *
+ * «¡Sorpréndeme!» con criterio.
+ * ------------------------------------------------------------------------- */
+
+/** Pulsaciones seguidas en la visita: frases que suben de tono (sustituyen al saludo). */
+export const SURPRISE_STREAK: Record<number, string> = {
+  5: '¡Quinta sorpresa! Hoy mi brújula va lanzada: {nombre}.',
+  10: '¡Diez sorpresas! Ya casi conoces el mapa mejor que yo. Toca {nombre}.',
+  20: '¡Veinte! Me vas a dejar sin sitios… Aún me queda {nombre}.',
+};
+
+/** Ya se habían enseñado todos los sitios en esta visita: empieza otra vuelta. */
+export const SURPRISE_RECYCLED = '¡Ya te he enseñado todos los que tenía! Empiezo otra vuelta: {nombre}.';
+
+/** Por qué lo eligió ({distancia} desde el centro de lo que mira el usuario). */
+export const SURPRISE_REASONS = {
+  zonaComida: 'Es hora de {comida} y está a {distancia} de donde miras.',
+  zona: 'Está a {distancia} de donde miras.',
+  comida: 'Es hora de {comida}, así que he tirado de cocina.',
+} as const;
+
+/* ------------------------------------------------------------------------- *
+ * Filtros: la categoría elegida no tiene ningún sitio a la vista.
+ * {tipo} = «ningún sitio de ramen», {elmas} = «el más cercano» / «la más cercana», {lo}, {ciudad}, {distancia}.
+ * ------------------------------------------------------------------------- */
+export const CATEGORY_NONE_VISIBLE: CartoTip[] = [
+  { pose: 'thinking', text: 'Por aquí no veo {tipo}. {Elmas} está en {ciudad}, a {distancia}: aleja el mapa y {lo} verás.' },
+  { pose: 'thinking', text: 'En esta zona no tengo {tipo}… {elmas} queda en {ciudad}, a {distancia}.' },
+];

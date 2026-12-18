@@ -106,6 +106,8 @@ export interface QuickPlace {
   city: string | null;
   website: string | null;
   instagram: string | null;
+  /** Horario en sintaxis OSM (Carto-chan avisa, prudente, si suele cerrar pronto). */
+  opening_hours: string | null;
   lng: number | null;
   lat: number | null;
   image_url: string | null;

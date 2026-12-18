@@ -3,7 +3,15 @@
  * aquí sólo se disparan eventos que escucha el componente CartoChan.astro.
  */
 import {
+  CALENDAR_MESSAGES,
   CATEGORY_ALIASES,
+  CATEGORY_NONE_VISIBLE,
+  HOUR_MESSAGES,
+  MEAL_MESSAGES,
+  SESSION_MESSAGES,
+  SURPRISE_REASONS,
+  SURPRISE_RECYCLED,
+  SURPRISE_STREAK,
   CATEGORY_MESSAGES,
   EDGE_MESSAGES,
   JAPAN_BACK,
@@ -20,9 +28,14 @@ import {
   type CartoContext,
   type CartoTip,
 } from '../data/cartoChanMessages';
+import { cooldownReady, markKind, pickFresh } from './carto-director';
+import { CATEGORY_NOUNS, ROOT_LABELS } from '../data/cartoChanFacts';
+import { dataFacts, formatDistance, hoursFact, madridTime, nameFact, pickWeighted, type FactPoint, type MadridTime, type PlaceFact } from './carto-facts';
+import type { MapPointProps, QuickPlace } from './types';
 
 export type { CartoContext, CartoPose, CartoTip } from '../data/cartoChanMessages';
 export { CONTEXT_MESSAGES, PLACE_MESSAGES } from '../data/cartoChanMessages';
+export { formatDistance } from './carto-facts';
 
 /** Slug actual de una categoría (los antiguos de la base pasan por CATEGORY_ALIASES). */
 const currentSlug = (slug: string): string => CATEGORY_ALIASES[slug] ?? slug;
@@ -63,21 +76,15 @@ export function cartoTip(tip: CartoTip): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:tip', { detail: tip }));
 }
 
-/** Última frase dicha de cada categoría (para no repetirla dos veces seguidas). */
-const lastCategoryTip = new Map<string, CartoTip>();
-
 /**
  * El usuario elige una categoría en los filtros: comentario de CATEGORY_MESSAGES
- * (rama o subcategoría con lista propia), sin repetir el último de esa categoría.
+ * (rama o subcategoría con lista propia), sin repetir las recientes (carto-director).
  * Devuelve false si la categoría no tiene frases.
  */
 export function cartoCategory(slug: string): boolean {
   const list = CATEGORY_MESSAGES[currentSlug(slug)];
-  if (!list || list.length === 0) return false;
-  const pool = list.filter((t) => t !== lastCategoryTip.get(slug));
-  const tip = pool[Math.floor(Math.random() * pool.length)] ?? list[0];
+  const tip = list ? pickFresh(list) : undefined;
   if (!tip) return false;
-  lastCategoryTip.set(slug, tip);
   cartoTip(tip);
   return true;
 }
@@ -92,7 +99,6 @@ export function cartoCategory(slug: string): boolean {
  */
 export const CARTO_EDGE_EVENT = 'carto:edge';
 export const CARTO_EDGE_LEAVE_EVENT = 'carto:edge-leave';
-let lastEdgeTip: CartoTip | undefined;
 
 export interface CartoEdgeDetail {
   tip: CartoTip;
@@ -107,10 +113,8 @@ export function cartoQuickOpen(): boolean {
 
 /** El centro del mapa acaba de salir de España: frase aleatoria del borde. */
 export function cartoEdgeEnter(): void {
-  const pool = EDGE_MESSAGES.filter((t) => t !== lastEdgeTip);
-  const tip = pool[Math.floor(Math.random() * pool.length)];
+  const tip = pickFresh(EDGE_MESSAGES);
   if (!tip) return;
-  lastEdgeTip = tip;
   document.dispatchEvent(new CustomEvent<CartoEdgeDetail>(CARTO_EDGE_EVENT, { detail: { tip } }));
 }
 
@@ -126,13 +130,10 @@ export function cartoEdgeLeave(): void {
  */
 export const CARTO_JAPAN_EVENT = 'carto:japan';
 export const CARTO_JAPAN_LEAVE_EVENT = 'carto:japan-leave';
-let lastJapanTip: CartoTip | undefined;
 
 export function cartoJapanEnter(): void {
-  const pool = JAPAN_MESSAGES.filter((t) => t !== lastJapanTip);
-  const tip = pool[Math.floor(Math.random() * pool.length)];
+  const tip = pickFresh(JAPAN_MESSAGES);
   if (!tip) return;
-  lastJapanTip = tip;
   document.dispatchEvent(new CustomEvent<CartoTip>(CARTO_JAPAN_EVENT, { detail: tip }));
 }
 
@@ -194,49 +195,229 @@ export function cartoPlaceCategory(slug: string, category: string | null): void 
   setNeko(category === NEKO_CATEGORY);
 }
 
-/*
- * Barajas de reacciones al abrir un sitio, una por tipo (restaurante, matcha…):
- * reacciones de PLACE_REACTIONS + el consejo de la subcategoría, sin repetir
- * hasta agotarlas y sin empezar una vuelta con la última frase de la anterior.
- */
-const placeDecks = new Map<string, { queue: CartoTip[]; last: CartoTip | undefined }>();
+/* ------------------------------------------------------------------------- *
+ * Sitios del mapa y memoria de la visita (solo en memoria, nada en localStorage):
+ * con ellos Carto-chan calcula datos reales al abrir un sitio (carto-facts.ts),
+ * recuerda qué sitios se han visto y no repite el mismo dato de un sitio.
+ * ------------------------------------------------------------------------- */
 
-function nextPlaceTip(rawCategory: string, rawRoot: string): CartoTip | undefined {
-  const categorySlug = currentSlug(rawCategory);
-  const rootSlug = currentSlug(rawRoot);
-  const group = placeReactionGroup(categorySlug, rootSlug);
-  const ownTip = PLACE_MESSAGES[categorySlug] ?? PLACE_MESSAGES[rootSlug];
-  const pool = [...(group ? PLACE_REACTIONS[group] : []), ...(ownTip ? [ownTip] : [])];
-  if (pool.length === 0) return undefined;
-  // Una baraja por grupo y subcategoría: cada una tiene su propio consejo.
-  const key = `${group ?? rootSlug}:${categorySlug}`;
-  const deck = placeDecks.get(key) ?? { queue: [], last: undefined };
-  placeDecks.set(key, deck);
-  if (deck.queue.length === 0) {
-    deck.queue = [...pool];
-    for (let i = deck.queue.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [deck.queue[i], deck.queue[j]] = [deck.queue[j] as CartoTip, deck.queue[i] as CartoTip];
-    }
-    if (deck.queue.length > 1 && deck.queue[deck.queue.length - 1] === deck.last) deck.queue.unshift(deck.queue.pop() as CartoTip);
+let points: FactPoint[] = [];
+
+/** La página del mapa pasa los sitios cargados (GeoJSON) en cuanto los tiene. */
+export function cartoSetPlaces(features: readonly { properties: MapPointProps; geometry: { coordinates: number[] } }[]): void {
+  points = features.map(({ properties: p, geometry }) => ({
+    slug: p.s,
+    category: currentSlug(p.c),
+    root: p.r ? currentSlug(p.r) : undefined,
+    city: p.m,
+    lngLat: [geometry.coordinates[0] ?? 0, geometry.coordinates[1] ?? 0],
+    closed: p.x === 1,
+  }));
+}
+
+/** Veces que se ha abierto cada sitio en esta visita. */
+const visits = new Map<string, number>();
+/** Sitios vistos de cada subcategoría. */
+const seenByType = new Map<string, Set<string>>();
+/** Datos ya dichos: «slug|tipo de dato» y, para las palabras del nombre, «nombre:palabra». */
+const saidFacts = new Set<string>();
+/** Hitos de la visita ya celebrados (3.er sitio, 3 del mismo tipo…). */
+const milestones = new Set<string>();
+
+/** Sitios abiertos en esta visita (para que «¡Sorpréndeme!» no los repita). */
+export const cartoSeenSlugs = (): ReadonlySet<string> => new Set(visits.keys());
+
+const fill = (text: string, values: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (all, k: string) => values[k] ?? all);
+
+/** Hito de la visita que toca celebrar al abrir este sitio (o ninguno). */
+function sessionMilestone(slug: string, name: string, category: string): CartoTip | undefined {
+  if ((visits.get(slug) ?? 0) >= 2 && !milestones.has(`revisit:${slug}`)) {
+    milestones.add(`revisit:${slug}`);
+    const t = SESSION_MESSAGES.revisit;
+    return { pose: t.pose, text: fill(t.text, { nombre: name }), key: t.text };
   }
-  deck.last = deck.queue.pop();
-  return deck.last;
+  const distinct = visits.size;
+  if (distinct >= 3 && !milestones.has('third')) {
+    milestones.add('third');
+    return SESSION_MESSAGES.third;
+  }
+  if (distinct >= 10 && !milestones.has('tenth')) {
+    milestones.add('tenth');
+    return SESSION_MESSAGES.tenth;
+  }
+  const noun = CATEGORY_NOUNS[category];
+  if (noun && (seenByType.get(category)?.size ?? 0) >= 3 && !milestones.has(`type:${category}`)) {
+    milestones.add(`type:${category}`);
+    const t = SESSION_MESSAGES.sameType;
+    return { pose: t.pose, text: fill(t.text, { tipo: noun.pl }), key: t.text };
+  }
+  return undefined;
 }
 
-/** Reacción al abrir un sitio: variada según su tipo y sin repetir seguidas. */
-export function cartoReactToPlace(categorySlug: string, rootSlug: string, name = ''): void {
-  const tip = nextPlaceTip(categorySlug, rootSlug);
-  if (!tip) return;
+/** ¿Hora de comer o de cenar? (para gastronomía). */
+function mealTime(now: MadridTime): 'comer' | 'cenar' | null {
+  if (now.minutes >= 13 * 60 && now.minutes <= 15 * 60 + 30) return 'comer';
+  if (now.minutes >= 20 * 60 + 30 && now.minutes <= 22 * 60 + 30) return 'cenar';
+  return null;
+}
+
+/** Comentario de la hora (comer o cenar) para un sitio de gastronomía, como mucho cada 10 min. */
+function mealFact(root: string, name: string, now: MadridTime): PlaceFact | null {
+  const meal = mealTime(now);
+  if (root !== 'gastronomia' || !meal || !cooldownReady('momento', 10 * 60_000)) return null;
+  const tip = pickFresh(MEAL_MESSAGES[meal]);
+  return tip ? { pose: tip.pose, text: fill(tip.text, { nombre: name }), key: tip.text, kind: 'momento', weight: 2 } : null;
+}
+
+/** Reacción genérica de su tipo (PLACE_REACTIONS + consejo de la subcategoría), sin repetir las recientes. */
+function genericReaction(category: string, root: string, name: string): CartoTip | undefined {
+  const group = placeReactionGroup(category, root);
+  const ownTip = PLACE_MESSAGES[category] ?? PLACE_MESSAGES[root];
+  const pool = [...(group ? PLACE_REACTIONS[group] : []), ...(ownTip ? [ownTip] : [])];
+  const tip = pickFresh(pool);
+  if (!tip) return undefined;
   const text = name ? tip.text.replaceAll('{nombre}', name) : tip.text.replaceAll(' en {nombre}', '').replaceAll('{nombre}', 'este sitio');
-  cartoPlaceTip({ pose: tip.pose, text });
+  return { pose: tip.pose, text, key: tip.text };
 }
 
-/** Presentación de un sitio elegido con «¡Sorpréndeme!» (pose pointing). */
-export function cartoPresent(name: string, categorySlug: string, rootSlug: string): void {
-  const intro = SURPRISE_MESSAGES[Math.floor(Math.random() * SURPRISE_MESSAGES.length)] ?? '¡{nombre}!';
-  const extra = (PLACE_MESSAGES[currentSlug(categorySlug)] ?? PLACE_MESSAGES[currentSlug(rootSlug)])?.text;
-  cartoPlaceTip({ pose: 'pointing', text: [intro.replace('{nombre}', name), extra].filter(Boolean).join(' ') });
+/** Probabilidad de contar un dato real (si lo hay) en vez de una reacción genérica. */
+const FACT_CHANCE = 0.7;
+
+/**
+ * Lo que dice Carto-chan al abrir un sitio, por orden: aviso prudente del horario
+ * (si suele cerrar pronto o hoy no abre), un hito de la visita y, si no, un dato
+ * real (palabra del nombre, recuentos, distancias, la hora de comer) o una reacción
+ * de su tipo. Cada dato de un sitio se dice una sola vez por visita.
+ */
+function placeReaction(place: QuickPlace, now: MadridTime): CartoTip | undefined {
+  const category = currentSlug(place.category.slug);
+  const root = currentSlug(place.category.root);
+  const said = (f: PlaceFact): boolean => saidFacts.has(f.kind.startsWith('nombre:') ? f.kind : `${place.slug}|${f.kind}`);
+  const use = (f: PlaceFact): CartoTip => {
+    saidFacts.add(f.kind.startsWith('nombre:') ? f.kind : `${place.slug}|${f.kind}`);
+    if (f.kind === 'momento') markKind('momento');
+    return { pose: f.pose, text: f.text, key: f.key ?? f.text };
+  };
+
+  const hours = hoursFact(place.opening_hours, now);
+  if (hours && !said(hours)) return use(hours);
+  const milestone = sessionMilestone(place.slug, place.name, category);
+  if (milestone) return milestone;
+
+  const lngLat: [number, number] | null = place.lng !== null && place.lat !== null ? [place.lng, place.lat] : null;
+  const facts = [
+    nameFact(place.name),
+    ...dataFacts({ slug: place.slug, name: place.name, category, root, city: place.city, lngLat }, points),
+    // Si el horario dice que hoy no abre o ya cerró, nada de «¡hora de comer!».
+    hours ? null : mealFact(root, place.name, now),
+  ].filter((f): f is PlaceFact => !!f && !said(f));
+  const generic = genericReaction(category, root, place.name);
+  if (facts.length > 0 && (!generic || Math.random() < FACT_CHANCE)) {
+    const chosen = pickWeighted(facts);
+    if (chosen) return use(chosen);
+  }
+  return generic;
+}
+
+/** Reacción al abrir un sitio: dato real, hito de la visita o comentario de su tipo, sin repetir. */
+export function cartoReactToPlace(place: QuickPlace): void {
+  const category = currentSlug(place.category.slug);
+  const seen = seenByType.get(category) ?? new Set<string>();
+  seen.add(place.slug);
+  seenByType.set(category, seen);
+  const tip = placeReaction(place, madridTime());
+  if (tip) cartoPlaceTip(tip);
+}
+
+/** Por qué «¡Sorpréndeme!» eligió el sitio (lo decide la página del mapa). */
+export interface CartoSurpriseReason {
+  /** Metros desde el centro de lo que mira el usuario (si eligió en su zona). */
+  nearViewM?: number | undefined;
+  /** Eligió gastronomía por ser hora de comer o de cenar. */
+  meal?: 'comer' | 'cenar' | undefined;
+  /** Ya había enseñado todos los sitios en esta visita: empieza otra vuelta. */
+  recycled?: boolean | undefined;
+}
+
+/** Hora de comer o cenar ahora en España (para que la página priorice gastronomía). */
+export const cartoMealTime = (): 'comer' | 'cenar' | null => mealTime(madridTime());
+
+let surprises = 0;
+
+/** Presentación de un sitio elegido con «¡Sorpréndeme!» (pose pointing), con el porqué. */
+export function cartoPresent(place: QuickPlace, reason: CartoSurpriseReason = {}): void {
+  surprises++;
+  const name = place.name;
+  const category = currentSlug(place.category.slug);
+  const root = currentSlug(place.category.root);
+  const seen = seenByType.get(category) ?? new Set<string>();
+  seen.add(place.slug);
+  seenByType.set(category, seen);
+  const streak = SURPRISE_STREAK[surprises];
+  const introTemplate = reason.recycled ? SURPRISE_RECYCLED : streak ?? pickFresh(SURPRISE_MESSAGES.map((t) => ({ pose: 'pointing' as const, text: t })))?.text ?? '¡{nombre}!';
+  const distance = reason.nearViewM !== undefined ? formatDistance(reason.nearViewM) : undefined;
+  const why = distance
+    ? fill(reason.meal ? SURPRISE_REASONS.zonaComida : SURPRISE_REASONS.zona, { distancia: distance, comida: reason.meal ?? '' })
+    : reason.meal
+      ? fill(SURPRISE_REASONS.comida, { comida: reason.meal })
+      : undefined;
+  const hours = hoursFact(place.opening_hours, madridTime());
+  if (hours) saidFacts.add(`${place.slug}|horario`);
+  const extra = hours?.text ?? (why ? undefined : (PLACE_MESSAGES[category] ?? PLACE_MESSAGES[root])?.text);
+  cartoPlaceTip({ pose: 'pointing', text: [fill(introTemplate, { nombre: name }), why, extra].filter(Boolean).join(' '), key: introTemplate });
+}
+
+/**
+ * Frase del momento para el primer saludo de la visita: una fecha del calendario
+ * japonés (siempre) o, a veces, una de la hora del día. Undefined = saludo normal.
+ */
+export function cartoMomentTip(now: MadridTime = madridTime(), random = Math.random): CartoTip | undefined {
+  const md = now.month * 100 + now.day;
+  const calendar = CALENDAR_MESSAGES.find((c) => md >= c.from[0] * 100 + c.from[1] && md <= c.to[0] * 100 + c.to[1]);
+  if (calendar) return { pose: calendar.pose, text: calendar.text };
+  if (random() >= 0.5) return undefined;
+  const hour = HOUR_MESSAGES.find((h) => now.minutes >= h.from && now.minutes <= h.to && (!h.days || h.days.includes(now.weekday)));
+  return hour ? { pose: hour.pose, text: hour.text } : undefined;
+}
+
+/** Lo que ve el usuario de una categoría al filtrar (lo calcula la página del mapa). */
+export interface CartoCategoryView {
+  /** Sitios de la categoría dentro del encuadre. */
+  visible: number;
+  /** El más cercano al centro del mapa, si no hay ninguno a la vista. */
+  nearest?: { city: string; meters: number } | undefined;
+}
+
+/**
+ * El usuario elige una categoría con el mapa acercado: si no hay ninguno de ese tipo
+ * a la vista, dice dónde está el más cercano; si no, su comentario habitual.
+ */
+export function cartoCategoryView(slug: string, view: CartoCategoryView | null): boolean {
+  const s = currentSlug(slug);
+  if (view && view.visible === 0 && view.nearest) {
+    const noun = CATEGORY_NOUNS[s];
+    const label = ROOT_LABELS[s];
+    const f = noun?.g === 'f';
+    const tipo = noun ? `${f ? 'ninguna' : 'ningún'} ${noun.sg}` : label ? `ningún sitio de ${label}` : 'ningún sitio así';
+    const elmas = f ? 'la más cercana' : 'el más cercano';
+    const tip = pickFresh(CATEGORY_NONE_VISIBLE);
+    if (tip) {
+      cartoTip({
+        pose: tip.pose,
+        key: tip.text,
+        text: fill(tip.text, {
+          tipo,
+          elmas,
+          Elmas: elmas.charAt(0).toUpperCase() + elmas.slice(1),
+          lo: f ? 'la' : 'lo',
+          ciudad: view.nearest.city,
+          distancia: formatDistance(view.nearest.meters),
+        }),
+      });
+      return true;
+    }
+  }
+  return cartoCategory(slug);
 }
 
 /** Lo emite el botón «¡Sorpréndeme!»; la página del mapa elige el sitio. */
@@ -288,6 +469,8 @@ const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)] 
  * instante; si no, se mantiene hasta que llegue (cartoPlaceCategory), sin parpadeos.
  */
 export function cartoPlaceOpened(slug: string, category?: string): void {
+  // Misma ficha que ya estaba abierta (p. ej. vuelve a pulsar su pin): no es otra visita.
+  if (openPlace?.slug !== slug) visits.set(slug, (visits.get(slug) ?? 0) + 1);
   openPlace = { slug, category };
   if (category !== undefined) setNeko(category === NEKO_CATEGORY);
   document.dispatchEvent(new CustomEvent<string>('carto:place-open', { detail: slug }));
@@ -315,15 +498,4 @@ function showList(tip: CartoTip, items: CartoNearbyItem[]): void {
 /** No hay nada cerca: frase en pose thinking y vuelve a ofrecer «¡Sorpréndeme!». */
 export function cartoNoNearby(): void {
   document.dispatchEvent(new CustomEvent<CartoTip>('carto:nearby-empty', { detail: pick(NEARBY_EMPTY) }));
-}
-
-const KM = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const KM_INT = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
-
-/** Distancia en formato español: «80 m», «320 m», «1,1 km», «24 km», «1250 km». */
-export function formatDistance(meters: number): string {
-  const m = Math.round(meters / 10) * 10;
-  if (m < 1000) return `${Math.max(10, m)} m`;
-  if (meters < 9950) return `${KM.format(meters / 1000)} km`;
-  return `${KM_INT.format(meters / 1000)} km`;
 }

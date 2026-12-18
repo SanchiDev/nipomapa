@@ -41,6 +41,8 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       alt="Carto-chan" width="128" height="128" decoding="async" draggable="false"
       class="pointer-events-none select-none [-webkit-touch-callout:none] size-full object-contain drop-shadow-[0_2px_3px_rgb(28_28_28/0.25)] transition-opacity duration-150" />
     </span>
+    {/* Modo mini (móvil con ficha abierta): punto de «tengo algo que decirte». */}
+    <span id="carto-dot" aria-hidden="true" class="absolute top-0.5 right-0.5 hidden size-3 rounded-full bg-shu ring-2 ring-washi"></span>
   </button>
   <div id="carto-bubble" hidden
     class="carto-bubble pointer-events-auto relative isolate mb-4 ml-2 max-w-[calc(100vw-14.25rem)] sm:max-w-none rounded-lg px-3 pt-2 pb-2.5 text-[13px] leading-snug shadow-lg sm:mb-7 sm:text-sm">
@@ -95,6 +97,14 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   @media (max-width: 639px) {
     #carto-chan[data-nearby] .carto-bubble { width: calc(100vw - 7.5rem); }
   }
+  /*
+   * Modo mini (móvil con la ficha abierta): a los 7 s el bocadillo se pliega y Carto-chan
+   * se encoge junto al borde de la ficha, con un punto bermellón; al tocarla, vuelve el texto.
+   */
+  #carto-toggle { transition: width 220ms ease, height 220ms ease; }
+  #carto-chan[data-mini] #carto-toggle { width: 56px; height: 56px; }
+  #carto-chan[data-mini] #carto-bubble { display: none; }
+  #carto-chan[data-mini] #carto-dot { display: block; }
   .carto-action[hidden], #carto-actions:not(:has(.carto-action:not([hidden]))) { display: none; }
   /*
    * «¡Sorpréndeme!» como botón secundario compacto junto a «¿Qué hay cerca de mí?»:
@@ -201,6 +211,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     CARTO_NEARBY_PICK_EVENT,
     CARTO_NEKO_EVENT,
     CARTO_SURPRISE_EVENT,
+    cartoMomentTip,
     cartoNekoActive,
     cartoOpenSlug,
     formatDistance,
@@ -211,6 +222,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     type CartoPose,
     type CartoTip,
   } from '../lib/carto-chan';
+  import { isRecent, pickFresh, remember } from '../lib/carto-director';
   import { DEFAULT_ICON, PIN_ICONS } from '../scripts/map-pins';
   import {
     CURIOSITY_MESSAGES,
@@ -468,6 +480,39 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   }
 
   /*
+   * Modo mini: en móvil, con la ficha rápida abierta, el bocadillo se pliega a los
+   * MINI_AFTER_MS y Carto-chan se queda pequeña con un punto (ver estilos). Al tocarla
+   * vuelve el texto (y se pliega de nuevo pasado el mismo rato). Si entre la barra de
+   * arriba y la ficha no cabe, se pliega desde el primer momento. Nunca con la lista
+   * de cercanos (se está usando) ni silenciada con la ×.
+   */
+  const MINI_AFTER_MS = 7000;
+  const narrow = window.matchMedia('(max-width: 639px)');
+  let miniTimer: number | undefined;
+  function setMini(on: boolean): void {
+    if (!on) window.clearTimeout(miniTimer);
+    if (!root || root.hasAttribute('data-mini') === on) return;
+    root.toggleAttribute('data-mini', on);
+    toggle?.setAttribute('aria-label', on ? 'Carto-chan: ver su mensaje' : 'Carto-chan: otra frase');
+  }
+  const canFold = (): boolean => narrow.matches && !!openSlug && !muted && nearbyItems.length === 0 && !!bubble && !bubble.hidden;
+  function scheduleMini(): void {
+    window.clearTimeout(miniTimer);
+    if (!canFold() || !root) return;
+    const bar = document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0;
+    if (root.getBoundingClientRect().top < bar) {
+      setMini(true);
+      return;
+    }
+    miniTimer = window.setTimeout(() => {
+      if (canFold()) setMini(true);
+    }, MINI_AFTER_MS);
+  }
+  narrow.addEventListener('change', () => {
+    if (!narrow.matches) setMini(false);
+  });
+
+  /*
    * Frase del easter egg de toques rápidos: se queda fija EASTER_EGG_HOLD_MS tras el
    * último toque (el giro dura 650 ms, la lectura no). Mientras tanto no la pisan los
    * cambios automáticos (rotador, avisos de contexto, easter eggs del borde y de Japón);
@@ -505,9 +550,13 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
 
   function show(tip: CartoTip, place = false): void {
     if (muted) return;
+    // Frase nueva: se despliega (si estaba en modo mini) y vuelve a contar para plegarse.
+    setMini(false);
+    requestAnimationFrame(scheduleMini);
     if (easterEggTip && tip !== easterEggTip) releaseEasterEgg();
     current = tip;
     aboutPlace = place;
+    remember(tip);
     // Cualquier frase nueva retira la lista de cercanos (la de cercanos la vuelve a poner).
     clearNearby();
     updateActions();
@@ -550,10 +599,15 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       // Que el primero de la nueva vuelta no sea el último de la anterior.
       if (queue.length > 1 && queue[queue.length - 1] === lastTip) queue.unshift(queue.pop() as CartoTip);
     }
-    // La siguiente de la vuelta que cumpla el criterio (si no queda ninguna, la siguiente sin más).
-    let i = queue.length - 1;
-    while (i > 0 && !accept(queue[i] as CartoTip)) i--;
-    if (!accept(queue[i] as CartoTip)) i = queue.length - 1;
+    // La siguiente de la vuelta que cumpla el criterio y no se haya dicho hace poco por
+    // otro camino (carto-director); si no hay, la que cumpla el criterio; si no, la siguiente.
+    const find = (ok: (t: CartoTip) => boolean): number => {
+      for (let j = queue.length - 1; j >= 0; j--) if (ok(queue[j] as CartoTip)) return j;
+      return -1;
+    };
+    let i = find((t) => accept(t) && !isRecent(t));
+    if (i === -1) i = find(accept);
+    if (i === -1) i = queue.length - 1;
     lastTip = queue.splice(i, 1)[0] as CartoTip;
     return lastTip;
   }
@@ -563,7 +617,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
    * cambia a otra cada ROTATE_MS. Se para al cerrarlo, al salir un mensaje de
    * contexto o de un sitio, o tras ROTATE_MAX cambios (para no cansar).
    */
-  const ROTATE_MS = 20000;
+  const ROTATE_MS = 45000;
   const ROTATE_MAX = 4;
   let rotateTimer: number | undefined;
   let rotations = 0;
@@ -586,15 +640,13 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   }
 
   /** Consejos de contexto: una sola vez por visita (salvo los de «sin resultados»). */
-  let lastSearchEmpty: CartoTip | undefined;
   function say(context: CartoContext): void {
     if (context === 'search:empty') {
       // Sigue escribiendo sin resultados: mantiene la frase. Sin quitarle la ficha
       // abierta ni la lista de cercanos a quien las usa (la × ya la calla en show()).
       if (showingEmpty() || openSlug || nearbyItems.length > 0) return;
-      const options = SEARCH_EMPTY_MESSAGES.filter((t) => t !== lastSearchEmpty);
-      lastSearchEmpty = options[Math.floor(Math.random() * options.length)] ?? SEARCH_EMPTY_MESSAGES[0];
-      if (lastSearchEmpty) show(lastSearchEmpty);
+      const tip = pickFresh(SEARCH_EMPTY_MESSAGES);
+      if (tip) show(tip);
       return;
     }
     const tip = CONTEXT_MESSAGES[context];
@@ -702,6 +754,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     // Si después dijo otra cosa (p. ej. «sin resultados»), no la pisa.
     document.addEventListener('carto:place-closed', () => {
       openSlug = null;
+      setMini(false);
       solitary = false;
       const wasAboutPlace = aboutPlace && !!bubble && !bubble.hidden;
       // La lista de cercanos se va con la ficha, aunque Carto-chan esté diciendo otra cosa.
@@ -719,6 +772,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       if (nearbyItems.some((i) => i.slug === openSlug)) markActive(openSlug);
       else clearNearby();
       updateActions();
+      requestAnimationFrame(scheduleMini);
     });
     // Respuesta de la página: lista de hasta 3 cercanos con su frase.
     document.addEventListener('carto:nearby-list', (e) => {
@@ -740,9 +794,13 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       if (openSlug) document.dispatchEvent(new CustomEvent<string>(CARTO_NEARBY_EVENT, { detail: openSlug }));
     });
     /** Saludo fresco de WELCOME_MESSAGES (distinto del que muestra ahora) y la baraja empieza de nuevo. */
+    // El primer saludo de la visita puede ser del momento: una fecha del calendario
+    // japonés o algo de la hora del día (cartoMomentTip). Los siguientes, de la baraja.
+    let momentDone = false;
     const greet = (): void => {
-      const pool = WELCOME_MESSAGES.filter((t) => t !== current);
-      const tip = pool[Math.floor(Math.random() * pool.length)];
+      const moment = momentDone ? undefined : cartoMomentTip();
+      momentDone = true;
+      const tip = moment ?? pickFresh(WELCOME_MESSAGES, (t) => t !== current);
       if (!tip) return;
       queue = shuffle(DECK).filter((t) => t !== tip);
       lastTip = tip;
@@ -764,6 +822,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       greet();
     });
     close?.addEventListener('click', () => {
+      setMini(false);
       releaseEasterEgg();
       stopRotation();
       clearNearby();
@@ -775,7 +834,6 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     // 15 toques seguidos (y cada 5 más) da una vuelta y suelta una frase graciosa.
     let taps = 0;
     let lastTapAt = 0;
-    let lastTapTip: CartoTip | undefined;
     let releaseTimer: number | undefined;
     resetTaps = () => {
       taps = 0;
@@ -791,6 +849,12 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
       render();
     };
     toggle?.addEventListener('click', () => {
+      // Plegada (móvil con ficha): el toque solo despliega la frase que tenía.
+      if (root?.hasAttribute('data-mini')) {
+        setMini(false);
+        requestAnimationFrame(scheduleMini);
+        return;
+      }
       muted = false;
       rotations = 0;
       const now = performance.now();
@@ -807,11 +871,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
         return;
       }
       const level = Math.min(taps / TAP_STREAK_EVERY, 3) as 1 | 2 | 3;
-      const options = TAP_MESSAGES[level].filter((t) => t !== lastTapTip);
-      lastTapTip = options[Math.floor(Math.random() * options.length)] ?? TAP_MESSAGES[level][0];
-      if (lastTapTip) {
-        show(lastTapTip);
-        holdEasterEgg(lastTapTip);
+      const tapTip = pickFresh(TAP_MESSAGES[level]);
+      if (tapTip) {
+        show(tapTip);
+        holdEasterEgg(tapTip);
       }
       spin();
     });

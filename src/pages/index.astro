@@ -306,8 +306,11 @@ if (sharedSlug) {
     CARTO_NEARBY_PICK_EVENT,
     CARTO_SURPRISE_EVENT,
     cartoAllCategories,
-    cartoCategory,
+    cartoCategoryView,
     cartoGreet,
+    cartoMealTime,
+    cartoSeenSlugs,
+    cartoSetPlaces,
     cartoNoNearby,
     cartoPresent,
     cartoRecover,
@@ -383,6 +386,8 @@ if (sharedSlug) {
   const places = loadPlaces(config.categories);
   void places.then(({ all }) => {
     for (const ft of all.features) categoryBySlug.set(ft.properties.s, ft.properties.c);
+    // Carto-chan calcula con ellos sus datos reales al abrir un sitio.
+    cartoSetPlaces(all.features);
   }, () => undefined);
   places.catch((err: unknown) => {
     placesFailed = true;
@@ -492,7 +497,7 @@ if (sharedSlug) {
     // Cambiar de categoría cierra la ficha rápida del sitio anterior.
     quick?.close();
     // Carto-chan comenta la rama elegida (antes de filtrar: si queda vacía, manda map:empty).
-    if (next) cartoCategory(next);
+    if (next) cartoCategoryView(next, mapApi?.categoryView(next) ?? null);
     else cartoAllCategories();
     select(next);
   });
@@ -509,7 +514,7 @@ if (sharedSlug) {
     if (next === currentFilter) return;
     quick?.close();
     // Frase de la subcategoría elegida; con «Todas» (o al deseleccionarla), la de la rama.
-    if (next) cartoCategory(next);
+    if (next) cartoCategoryView(next, mapApi?.categoryView(next) ?? null);
     select(next);
   });
 
@@ -871,10 +876,14 @@ if (sharedSlug) {
       }
       map.search(''); // sin esperar al debounce del buscador
       select(null); // chip «Todos», oculta la fila de subcategorías y limpia ?categoria
-      const pick = map.randomPlace();
+      // Con criterio: sin repetir lo ya visto, en la zona que se mira y, a la hora de
+      // comer o cenar, preferiblemente gastronomía. Carto-chan explica el porqué.
+      const meal = cartoMealTime();
+      const pick = map.randomPlace({ exclude: cartoSeenSlugs(), preferRoot: meal ? 'gastronomia' : null });
       if (!pick) return cartoTip(SURPRISE_EMPTY);
+      const reason = { nearViewM: pick.nearViewM, meal: pick.byRoot && meal ? meal : undefined, recycled: pick.recycled };
       map.focus(pick.lngLat);
-      void quick?.open(pick.props.s, pick.props.m, (place) => cartoPresent(place.name, place.category.slug, place.category.root), pick.lngLat);
+      void quick?.open(pick.props.s, pick.props.m, (place) => cartoPresent(place, reason), pick.lngLat);
     });
 
     // --- «¿Qué más hay cerca?» de Carto-chan (con un sitio abierto en la ficha rápida) ---

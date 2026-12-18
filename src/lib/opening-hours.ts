@@ -240,9 +240,37 @@ export interface WeeklyHours {
  * y el texto no habla del horario (nunca se inventa).
  */
 export function weeklyHours(raw: string | null | undefined): WeeklyHours | null {
+  const week = weekSpans(raw);
+  if (!week) return null;
+  if (week === 'always') return { always: true, openDays: Array(7).fill(true), lunch: true, dinner: true, late: true, morning: true };
+  const spans = week.flat();
+  if (!spans.length) return null;
+  const overlaps = (a: number, b: number) => spans.some(({ from, to }) => from < b && (to ?? from + 180) > a);
+  return {
+    always: false,
+    openDays: week.map((s) => s.length > 0),
+    lunch: overlaps(13 * 60, 15 * 60 + 30),
+    dinner: overlaps(20 * 60 + 30, 22 * 60),
+    late: spans.some(({ to }) => to !== null && to > 1440),
+    morning: spans.some(({ from }) => from <= 10 * 60),
+  };
+}
+
+/** Un tramo de apertura en minutos desde las 00:00 de su día (`to` > 1440 = pasa de medianoche; null = «20:00+»). */
+export interface HoursSpan {
+  from: number;
+  to: number | null;
+}
+
+/**
+ * Tramos de cada día de la semana, de lunes (0) a domingo (6), o 'always' (24/7).
+ * Mismas cautelas que weeklyHours: con meses, comentarios o días sin hora, null.
+ * Los festivos (PH) se ignoran: quien lo use debe hablar en tono prudente («suele…»).
+ */
+export function weekSpans(raw: string | null | undefined): HoursSpan[][] | 'always' | null {
   const parsed = parse(raw);
   if (!parsed) return null;
-  if (parsed === 'always') return { always: true, openDays: Array(7).fill(true), lunch: true, dinner: true, late: true, morning: true };
+  if (parsed === 'always') return 'always';
   const week: { from: number; to: number | null }[][] = Array.from({ length: 7 }, () => []);
   const daysOf = (items: [Day, Day][]): number[] =>
     (items.length ? items : ([['Mo', 'Su']] as [Day, Day][])).flatMap(([a, b]) => {
@@ -260,15 +288,5 @@ export function weeklyHours(raw: string | null | undefined): WeeklyHours | null 
     // Como en OSM, una regla posterior sustituye a las anteriores en sus días.
     for (const d of daysOf(rule.dayItems)) week[d] = rule.closed ? [] : [...(rule.ranges ?? [])];
   }
-  const spans = week.flat();
-  if (!spans.length) return null;
-  const overlaps = (a: number, b: number) => spans.some(({ from, to }) => from < b && (to ?? from + 180) > a);
-  return {
-    always: false,
-    openDays: week.map((s) => s.length > 0),
-    lunch: overlaps(13 * 60, 15 * 60 + 30),
-    dinner: overlaps(20 * 60 + 30, 22 * 60),
-    late: spans.some(({ to }) => to !== null && to > 1440),
-    morning: spans.some(({ from }) => from <= 10 * 60),
-  };
+  return week.some((d) => d.length > 0) ? week : null;
 }

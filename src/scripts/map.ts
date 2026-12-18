@@ -51,6 +51,21 @@ function haversineKm([lng1, lat1]: [number, number], [lng2, lat2]: [number, numb
   return 12742 * Math.asin(Math.sqrt(a));
 }
 
+/** «¡Sorpréndeme!» elige en la zona que se ve a partir de este zoom (≈ una provincia). */
+const SURPRISE_ZONE_ZOOM = 9;
+/** Al filtrar, Carto-chan dice dónde está el más cercano si no se ve ninguno (desde este zoom). */
+const CATEGORY_VIEW_ZOOM = 8;
+
+/** Sitio elegido por «¡Sorpréndeme!» y por qué. */
+export interface SurprisePick extends SearchResult {
+  /** Metros desde el centro del mapa, si se eligió entre los que se ven. */
+  nearViewM: number | undefined;
+  /** Se eligió de la rama preferida (p. ej. gastronomía a la hora de comer). */
+  byRoot: boolean;
+  /** Ya se habían visto todos: empieza otra vuelta. */
+  recycled: boolean;
+}
+
 export interface MapCategory {
   slug: string;
   name: string;
@@ -1000,14 +1015,66 @@ export async function createMap({ container, categories, onSelect, initialFilter
       return { props: ft.properties, lngLat, inView: true, km: 0 };
     },
     /** Un lugar al azar de toda España para «¡Sorpréndeme!», sin repetir el anterior. */
-    randomPlace(): SearchResult | null {
-      const pool = all.features;
+    /**
+     * Sitio al azar para «¡Sorpréndeme!», con criterio: sin repetir los ya vistos en la
+     * visita (`exclude`; si ya se vieron todos, otra vuelta), ni los no abiertos. Con el
+     * mapa acercado (zoom ≥ SURPRISE_ZONE_ZOOM) elige primero entre los que se ven; con
+     * `preferRoot` (p. ej. gastronomía a la hora de comer) elige de esa rama 7 de cada 10 veces.
+     */
+    randomPlace(options: { exclude?: ReadonlySet<string>; preferRoot?: string | null } = {}): SurprisePick | null {
+      const open = all.features.filter((ft) => !ft.properties.x);
+      const base = open.length ? open : all.features;
+      const fresh = base.filter((ft) => !options.exclude?.has(ft.properties.s));
+      const recycled = fresh.length === 0 && base.length > 0 && !!options.exclude?.size;
+      let pool = fresh.length ? fresh : base;
       if (!pool.length) return null;
+      const bounds = map.getBounds();
+      const zoned = map.getZoom() >= SURPRISE_ZONE_ZOOM;
+      const inView = zoned ? pool.filter((ft) => bounds.contains(ft.geometry.coordinates as [number, number])) : [];
+      if (inView.length) pool = inView;
+      let byRoot = false;
+      if (options.preferRoot) {
+        const ofRoot = pool.filter((ft) => rootOfPoint(ft.properties) === options.preferRoot);
+        if (ofRoot.length && Math.random() < 0.7) {
+          pool = ofRoot;
+          byRoot = true;
+        }
+      }
       let ft = pool[Math.floor(Math.random() * pool.length)]!;
       if (pool.length > 1 && ft.properties.s === lastRandom) ft = pool[(pool.indexOf(ft) + 1) % pool.length]!;
       lastRandom = ft.properties.s;
       const lngLat = ft.geometry.coordinates as [number, number];
-      return { props: ft.properties, lngLat, inView: true, km: 0 };
+      const center = map.getCenter();
+      return {
+        props: ft.properties,
+        lngLat,
+        inView: true,
+        km: 0,
+        nearViewM: inView.length ? haversineKm([center.lng, center.lat], lngLat) * 1000 : undefined,
+        byRoot,
+        recycled,
+      };
+    },
+    /**
+     * Cuántos sitios de una categoría (rama o subcategoría) se ven ahora y, si ninguno,
+     * el más cercano al centro del mapa. Null con el mapa alejado (se ve media España).
+     */
+    categoryView(slug: string): { visible: number; nearest?: { city: string; meters: number } | undefined } | null {
+      if (map.getZoom() < CATEGORY_VIEW_ZOOM) return null;
+      const isRoot = (rootOf.get(slug) ?? slug) === slug;
+      const of = all.features.filter((ft) => !ft.properties.x && (isRoot ? rootOfPoint(ft.properties) === slug : ft.properties.c === slug));
+      if (!of.length) return null;
+      const bounds = map.getBounds();
+      const visible = of.filter((ft) => bounds.contains(ft.geometry.coordinates as [number, number])).length;
+      if (visible > 0) return { visible };
+      const c = map.getCenter();
+      let best: { city: string; meters: number } | undefined;
+      for (const ft of of) {
+        const meters = haversineKm([c.lng, c.lat], ft.geometry.coordinates as [number, number]) * 1000;
+        const city = ft.properties.m ?? ft.properties.p;
+        if (city && (!best || meters < best.meters)) best = { city, meters };
+      }
+      return { visible, nearest: best };
     },
     /**
      * Hasta `limit` sitios publicados a menos de `radiusM` metros del sitio `slug`

@@ -52,6 +52,7 @@ export const GET: APIRoute = async ({ params, cache: edge }) => {
     city: municipality?.name ?? null,
     website: place.website,
     instagram: instagramUrl(place.social['instagram']),
+    opening_hours: place.opening_hours,
     lng: coords?.[0] ?? null,
     lat: coords?.[1] ?? null,
     image_url: cover ? imageUrl(cover.r2_key, { width: 640 }) : null,
