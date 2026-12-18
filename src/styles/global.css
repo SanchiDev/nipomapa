@@ -187,33 +187,31 @@ html.dark {
 }
 
 /*
- * Desplegable del buscador: esmerilado como el buscador, las píldoras y el
- * bocadillo, pero con el papel al 92 % y un desenfoque fuerte para que los
- * clústeres oscuros o las píldoras de debajo no ensucien el texto. Colores en
- * literal (el minificador rompe color-mix con var() en html.dark).
- * Contraste sobre el papel: títulos ≥ 13:1, subtítulos text-sumi/75 ≥ 6:1,
- * estado text-sumi/70 ≥ 5:1, enlace bermellón mezclado con tinta ≥ 4.5:1.
+ * Desplegable del buscador: cristal washi como el bocadillo de Carto-chan, con
+ * transparencia real (papel al 80 %, decisión de Álvaro del 18/12) y fibra de
+ * papel. Desenfoque algo más fuerte que el bocadillo (12 px frente a 6) porque
+ * este panel tiene mucho texto y puede quedar encima de clústeres oscuros: así
+ * lo de debajo se ve como color difuso y no como formas detrás de las letras.
+ * Colores en literal (el minificador rompe color-mix con var() en html.dark).
  * Móvil: el panel no está en una barra desplazable (la lista hace scroll
- * dentro), así que el desenfoque no sufre el repintado de las píldoras;
- * aun así, menos radio y un pelín más de papel para aligerar la GPU.
+ * dentro), así que el desenfoque no sufre el repintado de las píldoras; un
+ * radio algo menor aligera la GPU.
+ * Ojo: ningún antepasado del panel puede llevar backdrop-filter (ver
+ * search-capsule) o este desenfoque dejaría de ver el mapa.
  */
 @utility search-frost {
-  background-color: rgb(251 248 242 / 0.92);
+  background-color: rgb(251 248 242 / 0.8);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .33 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
   border: 1px solid var(--nm-panel-border);
   box-shadow: var(--nm-shadow);
-  backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
 
   @media (width < 40rem) {
-    background-color: rgb(251 248 242 / 0.94);
     backdrop-filter: blur(10px);
   }
 }
 html.dark .search-frost {
-  background-color: rgb(30 35 43 / 0.92);
-}
-@media (width < 40rem) {
-  html.dark .search-frost { background-color: rgb(30 35 43 / 0.94); }
+  background-color: rgb(30 35 43 / 0.8);
 }
 .search-frost .search-link {
   color: color-mix(in oklab, var(--color-shu) 70%, var(--color-sumi));
