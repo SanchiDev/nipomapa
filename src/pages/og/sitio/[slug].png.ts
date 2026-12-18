@@ -14,10 +14,10 @@ const FALLBACK = '/og-image.png?v=2';
  * Tarjeta Open Graph de un sitio (1200×630 PNG) para WhatsApp, Telegram, X…
  *
  * Generarla cuesta ~0,5 s de CPU, así que se hace una sola vez por versión de los datos
- * y se guarda en R2 (og/sitio/<slug>-<huella>.png). Si aún no existe, se responde con la
- * tarjeta general y se genera en segundo plano (waitUntil): con el plan de pago de Workers
- * queda lista para la siguiente petición; con el gratuito (10 ms de CPU) la generación no
- * llega a terminar y se sigue usando la general, sin romper nada.
+ * y se guarda en R2 (og/sitio/<slug>-<huella>.png). Con el plan gratuito de Workers (10 ms
+ * de CPU) el Worker no llega a dibujarla: las genera y sube `npm run og:generar`
+ * (scripts/generar-og.ts) desde el PC. Si aún no existe, se responde con la tarjeta general
+ * y se intenta en segundo plano (waitUntil), que sólo termina con el plan de pago.
  * La ficha rápida pide esta URL al abrirse y al pulsar «Compartir», para adelantarse.
  */
 export const GET: APIRoute = async ({ params, url }) => {

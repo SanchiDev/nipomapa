@@ -27,7 +27,7 @@ import { applyMapTheme, pageMode, paletteFor, type MapMode } from './map-theme';
 import { THEME_EVENT } from '../lib/theme';
 import { addPinImages } from './map-pins';
 import { cartoEdgeEnter, cartoEdgeLeave, cartoJapanEnter, cartoJapanLeave, cartoQuickOpen, cartoSay, type CartoNearbyItem } from '../lib/carto-chan';
-import { matchAreas, normalize, type PlacesCollection, type PlacesData, type SearchArea, type SearchEntry } from './places';
+import { matchAreas, normalize, startsWord, type PlacesCollection, type PlacesData, type SearchArea, type SearchEntry } from './places';
 
 /** Resultado del buscador (ya ordenado por proximidad). */
 export interface SearchResult {
@@ -527,11 +527,17 @@ export async function createMap({ container, categories, onSelect, initialFilter
    */
   const rootOfPoint = (p: MapPointProps): string => p.r ?? rootOf.get(p.c) ?? p.c;
 
+  /**
+   * Cómo casan las palabras: 'word' = cada una al principio de alguna palabra del sitio
+   * («ramen» en «Sapporo Ramen» o en la subcategoría Ramen, pero no en «Gramenet»);
+   * 'contains' = en cualquier punto, sólo cuando con 'word' no sale nada («agura» → «Kagura»).
+   */
+  let queryMode: 'word' | 'contains' = 'word';
   /** Coincide si contiene TODAS las palabras («udon valencia», «ramen avila»…), sin tildes ni mayúsculas. */
   const matchesQuery = (p: MapPointProps): boolean => {
     if (!activeQuery) return true;
     const text = searchIndex.get(p.s)?.text ?? '';
-    return activeWords.every((w) => text.includes(w));
+    return queryMode === 'word' ? activeWords.every((w) => startsWord(text, w)) : activeWords.every((w) => text.includes(w));
   };
   /** 0 = su ciudad es exactamente lo escrito · 1 = su provincia · 2 = el resto. */
   const rankOf = (p: MapPointProps): number => {
@@ -539,6 +545,11 @@ export async function createMap({ container, categories, onSelect, initialFilter
     if (!entry || !activeQuery) return 2;
     if (entry.city === activeQuery) return 0;
     return entry.provinces.includes(activeQuery) ? 1 : 2;
+  };
+  /** Lo escrito está en su nombre (no sólo en la categoría o la dirección): sale antes. */
+  const inName = (p: MapPointProps): boolean => {
+    const name = searchIndex.get(p.s)?.name ?? '';
+    return activeWords.every((w) => startsWord(name, w));
   };
 
   /** Filtra por categoría principal (con sus subcategorías) y por el texto del buscador. */
@@ -944,25 +955,36 @@ export async function createMap({ container, categories, onSelect, initialFilter
     search(query: string, limit = 30): { results: SearchResult[]; total: number } {
       activeQuery = normalize(query);
       activeWords = activeQuery ? activeQuery.split(' ') : [];
+      // Primero por principio de palabra; sólo si no sale nada, letras en cualquier punto.
+      queryMode = 'word';
+      let features = activeQuery ? filtered().features : [];
+      if (activeQuery && features.length === 0) {
+        queryMode = 'contains';
+        features = filtered().features;
+      }
       refresh();
       if (!activeQuery) return { results: [], total: 0 };
       const bounds = map.getBounds();
       const center = map.getCenter().toArray() as [number, number];
-      const matches = filtered().features.map((ft) => {
+      const matches = features.map((ft) => {
         const lngLat = ft.geometry.coordinates as [number, number];
         const result: SearchResult = { props: ft.properties, lngLat, inView: bounds.contains(lngLat), km: haversineKm(center, lngLat) };
-        return { result, rank: rankOf(ft.properties) };
+        return { result, rank: rankOf(ft.properties), named: inName(ft.properties) };
       });
-      matches.sort((a, b) => a.rank - b.rank || Number(b.result.inView) - Number(a.result.inView) || a.result.km - b.result.km);
+      // Su ciudad/provincia > a la vista > con lo escrito en el nombre > más cerca del centro.
+      matches.sort(
+        (a, b) =>
+          a.rank - b.rank || Number(b.result.inView) - Number(a.result.inView) || Number(b.named) - Number(a.named) || a.result.km - b.result.km,
+      );
       return { results: matches.slice(0, limit).map((m) => m.result), total: matches.length };
     },
     /** La ciudad (o, si no, la provincia) que coincide exactamente con lo escrito, sin mover nada. */
     areaFor(query: string): SearchArea | null {
       return findArea(query);
     },
-    /** Municipios y provincias para el autocompletado (ver matchAreas). */
-    searchAreas(query: string, limit = 4): SearchArea[] {
-      return matchAreas(areas, normalize(query), limit);
+    /** Municipios y provincias para el autocompletado (ver matchAreas; `contains` = también a mitad de palabra). */
+    searchAreas(query: string, limit = 4, contains = true): SearchArea[] {
+      return matchAreas(areas, normalize(query), limit, contains);
     },
     /**
      * Encuadra los sitios de un municipio o provincia (el elegido en la lista o, con

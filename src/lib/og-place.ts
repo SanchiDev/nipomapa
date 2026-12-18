@@ -5,13 +5,14 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Category, Place, Region } from './types';
-import type { CategoryTree } from './categories';
-import { loadCategories } from './categories';
-import { getPlaceBySlug, getRegion } from './places';
+import type { CategoryTree } from './categories.ts';
+import { loadCategories } from './categories.ts';
+import { getPlaceBySlug, getRegion } from './places.ts';
 import type { OgCardInput } from './og-card';
 
-/** Súbelo al cambiar el diseño de la tarjeta: invalida todas las imágenes guardadas en R2. */
-export const OG_CARD_VERSION = 1;
+/** Súbelo al cambiar el diseño de la tarjeta: invalida todas las imágenes guardadas en R2.
+ *  (2: desde scripts/generar-og.ts; con la 1 las apps sólo llegaron a ver la tarjeta general.) */
+export const OG_CARD_VERSION = 2;
 
 export interface PlaceShare {
   slug: string;

@@ -6,8 +6,8 @@
  * se dibuja sin ellos (nunca con cuadros vacíos).
  */
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
-import { SANS_500, SANS_500_EXT, SANS_600, SERIF_600, SERIF_600_EXT } from './og-fonts';
-import { OG_FONT_SANS, OG_FONT_SERIF, OG_WIDTH, ogCardSvg, type OgCardInput } from './og-card';
+import { SANS_500, SANS_500_EXT, SANS_600, SERIF_600, SERIF_600_EXT } from './og-fonts.ts';
+import { OG_FONT_SANS, OG_FONT_SERIF, OG_WIDTH, ogCardSvg, type OgCardInput } from './og-card.ts';
 
 let ready: Promise<void> | null = null;
 

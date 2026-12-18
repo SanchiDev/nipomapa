@@ -6,7 +6,7 @@
  * esquema OpenMapTiles y por su tipo. Sólo se recolorean capas del mapa base:
  * las capas propias de NipoMapa (fuente 'places') no se tocan.
  */
-import type { Map as MapLibreMap, LayerSpecification } from 'maplibre-gl';
+import type { Map as MapLibreMap, ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 
 /** Colores del mapa base. Las dos paletas comparten claves. */
 export interface MapPalette {
@@ -282,6 +282,27 @@ function addCoastline(map: MapLibreMap, T: MapPalette): void {
   );
 }
 
+/** Capas de teselas OpenMapTiles con nombres de países, ciudades y mares. */
+const NAMED_SOURCE_LAYERS = new Set(['place', 'water_name']);
+
+/**
+ * El estilo positron rotula en inglés («Spain», «France», «Morocco»). En países, ciudades
+ * y mares se usa el nombre en español de OSM (name:es) y, si no lo tiene, el latino o el
+ * local («España», «Marruecos», «Mar Mediterráneo»; un pueblo sin name:es, con el suyo).
+ * Calles y carreteras se quedan como vienen (su nombre local, que es el que se ve en la calle).
+ */
+const SPANISH_NAME = ['coalesce', ['get', 'name:es'], ['get', 'name:latin'], ['get', 'name']];
+function labelInSpanish(map: MapLibreMap, layer: LayerSpecification): void {
+  if (layer.type !== 'symbol' || !('source-layer' in layer) || !NAMED_SOURCE_LAYERS.has(layer['source-layer'] ?? '')) return;
+  const field = map.getLayoutProperty(layer.id, 'text-field') as unknown;
+  if (field === undefined || !JSON.stringify(field).includes('name')) return;
+  try {
+    map.setLayoutProperty(layer.id, 'text-field', SPANISH_NAME as ExpressionSpecification);
+  } catch {
+    // Expresión no admitida en esta capa: se queda la del estilo.
+  }
+}
+
 /**
  * Colores originales del estilo, guardados antes de sobrescribirlos por primera vez,
  * para poder devolverlos al volver a claro (paleta con `bare: null`).
@@ -310,6 +331,7 @@ export function applyMapTheme(map: MapLibreMap, mode: MapMode = 'light', { color
   }
   for (const layer of map.getStyle().layers ?? []) {
     if ('source' in layer && layer.source === 'places') continue;
+    if (!colorsOnly) labelInSpanish(map, layer);
     if (!colorsOnly && layer.type === 'line' && 'source-layer' in layer && layer['source-layer'] === 'boundary' && (layer.minzoom ?? 0) > ADMIN_BORDER_MINZOOM) {
       map.setLayerZoomRange(layer.id, ADMIN_BORDER_MINZOOM, layer.maxzoom ?? 24);
     }

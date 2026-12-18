@@ -13,6 +13,8 @@ export type PlacesCollection = FeatureCollection<Point, MapPointProps>;
 export interface SearchEntry {
   /** Nombre, ciudad, dirección, provincia, subcategoría y rama. */
   text: string;
+  /** Sólo el nombre del sitio (los que lo llevan en el nombre salen antes). */
+  name: string;
   city: string;
   provinces: string[];
 }
@@ -151,10 +153,11 @@ function finish(acc: AreaAcc): SearchArea {
 /**
  * Municipios y provincias que encajan con lo escrito (ya normalizado), por relevancia
  * (nombre exacto > empieza por > alguna palabra empieza por > lo contiene) y después
- * por nº de sitios. Una provincia que se llama igual que un municipio ya listado
+ * por nº de sitios. `contains = false` descarta «lo contiene» a mitad de palabra («ramen» →
+ * Santa Coloma de GRAMENet): el buscador sólo lo usa si ningún sitio encaja mejor. Una provincia que se llama igual que un municipio ya listado
  * (las capitales) no se repite.
  */
-export function matchAreas(areas: SearchArea[], query: string, limit = 4): SearchArea[] {
+export function matchAreas(areas: SearchArea[], query: string, limit = 4, contains = true): SearchArea[] {
   if (!query) return [];
   const scoreOf = (area: SearchArea): number => {
     let best = 9;
@@ -163,7 +166,7 @@ export function matchAreas(areas: SearchArea[], query: string, limit = 4): Searc
       if (query.length < 2) continue;
       if (k.startsWith(query)) best = Math.min(best, 1);
       else if ([' ', '-', "'", '’'].some((sep) => k.includes(sep + query))) best = Math.min(best, 2);
-      else if (query.length >= 3 && k.includes(query)) best = Math.min(best, 3);
+      else if (contains && query.length >= 3 && k.includes(query)) best = Math.min(best, 3);
     }
     return best;
   };
@@ -176,6 +179,17 @@ export function matchAreas(areas: SearchArea[], query: string, limit = 4): Searc
     .filter(({ area }) => area.kind === 'ciudad' || !area.keys.some((k) => cityKeys.has(k)))
     .slice(0, limit)
     .map(({ area }) => area);
+}
+
+/** Separadores tras los que empieza una palabra en el texto normalizado de búsqueda. */
+const WORD_BREAK = /[\s\-·(),.'’/"«»:;&+]/;
+
+/** ¿`word` aparece en `text` al principio de alguna palabra? («ramen» sí en «sapporo ramen», no en «gramenet»). */
+export function startsWord(text: string, word: string): boolean {
+  for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + 1)) {
+    if (i === 0 || WORD_BREAK.test(text[i - 1] ?? '')) return true;
+  }
+  return false;
 }
 
 /** Descarga los lugares publicados y prepara índice y recuentos. */
@@ -202,6 +216,7 @@ export async function loadPlaces(categories: PlaceCategory[]): Promise<PlacesDat
     if (provinces[0]) addTo(provinceAreas, 'provincia', provinces[0], provinces, undefined, lngLat);
     searchIndex.set(p.s, {
       text: normalize([p.n, city, p.m, p.a, ...provinces, nameOf.get(p.c), nameOf.get(r)].filter(Boolean).join(' · ')),
+      name: normalize(p.n),
       city: normalize(city),
       provinces: provinces.map(normalize),
     });

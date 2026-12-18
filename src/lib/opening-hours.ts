@@ -290,3 +290,51 @@ export function weekSpans(raw: string | null | undefined): HoursSpan[][] | 'alwa
   }
   return week.some((d) => d.length > 0) ? week : null;
 }
+
+const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+/** Estado del sitio a esta hora según su horario OSM (ficha rápida: «Abierto · cierra a las 23:30»). */
+export interface OpenStatus {
+  open: boolean;
+  /** «Abierto ahora · cierra a las 16:00», «Cerrado · abre hoy a las 20:30», «Cerrado · abre el martes a las 13:00». */
+  label: string;
+  /** Tramos de hoy («13:00–16:00 y 20:30–23:30»), o «Hoy no abre»; null si no hay nada que decir. */
+  today: string | null;
+}
+
+/**
+ * Estado ahora mismo. `now`: día de la semana (0 = lunes) y minutos desde las 00:00 en la
+ * hora de España (madridTime() de carto-facts.ts). null si el horario no se entiende del todo
+ * (meses, comentarios…): mejor no decir nada que decir «abierto» de un sitio cerrado.
+ * Los festivos no se tienen en cuenta: quien lo enseñe debe dejar claro que es «según su horario».
+ */
+export function openStatus(raw: string | null | undefined, now: { weekday: number; minutes: number }): OpenStatus | null {
+  const week = weekSpans(raw);
+  if (!week) return null;
+  if (week === 'always') return { open: true, label: 'Abierto 24 horas', today: null };
+  // «20:00-02:00» puede llegar con to <= from o con to > 1440: en los dos casos pasa de medianoche.
+  const day = (d: number): { from: number; to: number | null }[] =>
+    (week[((d % 7) + 7) % 7] ?? []).map((s) => ({ from: s.from, to: s.to !== null && s.to <= s.from ? s.to + 1440 : s.to }));
+  const today = day(now.weekday);
+  const fromYesterday = day(now.weekday - 1)
+    .filter((s) => s.to !== null && s.to > 1440)
+    .map((s) => ({ from: s.from - 1440, to: (s.to as number) - 1440 }));
+  const m = now.minutes;
+  const todayText = today.length
+    ? today.map((s) => (s.to === null ? `desde las ${clock(s.from)}` : `${clock(s.from)}–${clock(s.to)}`)).join(' y ')
+    : 'Hoy no abre';
+
+  const current = [...fromYesterday, ...today].find((s) => s.from <= m && (s.to === null || m < s.to));
+  if (current) {
+    return { open: true, label: current.to === null ? 'Abierto ahora' : current.to === 1440 ? 'Abierto ahora · cierra a medianoche' : `Abierto ahora · cierra a las ${clock(current.to)}`, today: todayText };
+  }
+  const laterToday = today.filter((s) => s.from > m).sort((a, b) => a.from - b.from)[0];
+  if (laterToday) return { open: false, label: `Cerrado · abre hoy a las ${clock(laterToday.from)}`, today: todayText };
+  for (let i = 1; i <= 7; i++) {
+    const first = day(now.weekday + i).sort((a, b) => a.from - b.from)[0];
+    if (!first) continue;
+    const when = i === 1 ? 'mañana' : `el ${WEEKDAY_NAMES[(now.weekday + i) % 7]}`;
+    return { open: false, label: `Cerrado · abre ${when} a las ${clock(first.from)}`, today: todayText };
+  }
+  return null;
+}

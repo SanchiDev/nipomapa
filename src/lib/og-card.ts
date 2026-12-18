@@ -7,8 +7,8 @@
  * tipografía serif editorial y franja inferior bermellón. A la derecha, la cabecera
  * ilustrada de la categoría (place-banner.ts), recortada para que se vea su escena.
  */
-import { placeBannerSvg } from './place-banner';
-import { SANS_600_ADVANCE, SERIF_600_ADVANCE } from './og-fonts';
+import { placeBannerSvg } from './place-banner.ts';
+import { SANS_600_ADVANCE, SERIF_600_ADVANCE } from './og-fonts.ts';
 
 export interface OgCardInput {
   name: string;

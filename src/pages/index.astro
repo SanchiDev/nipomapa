@@ -617,7 +617,9 @@ if (sharedSlug) {
         const query = input!.value;
         clear!.hidden = query === '';
         const { results: found, total } = map.search(query);
-        const areas = query.trim() ? map.searchAreas(query) : [];
+        // Municipios por principio de palabra, delante de los sitios. Los que sólo lo contienen a
+        // mitad de palabra («ramen» → Santa Coloma de Gramenet) sólo si no hay ningún sitio.
+        const areas = query.trim() ? map.searchAreas(query, 4, total === 0) : [];
         results = [...areas.map((area): Option => ({ kind: 'area', area })), ...found.map((r): Option => ({ kind: 'place', r }))];
         if (!query.trim()) {
           cartoRecover(); // buscador limpio (X, Escape o categoría): fuera el aviso de «sin resultados»
@@ -634,7 +636,7 @@ if (sharedSlug) {
           cartoSay('search:empty');
         } else cartoRecover();
         const area = total > 0 ? map.areaFor(query) : null;
-        status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · ${found.length} más cercanos` : ''}`;
+        status!.textContent = total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados${total > found.length ? ` · los ${found.length} más cercanos al mapa` : ''}`;
         // Con una ciudad o provincia, Enter encuadra todos sus sitios.
         if (area) status!.textContent += ` · Enter: ver ${area.count === 1 ? 'el de' : `los ${area.count} de`} ${area.name} en el mapa`;
         const optionLi = (i: number): HTMLLIElement => {
@@ -825,6 +827,21 @@ if (sharedSlug) {
       map.onMoveEnd(() => {
         if (!panel.hidden && input.value.trim()) render();
       });
+
+      // /?q=… (buscador de la página 404): abre el desplegable con esa búsqueda ya hecha.
+      // Se quita de la URL para que recargar o compartir no la repita.
+      const initialQuery = new URL(location.href).searchParams.get('q')?.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (initialQuery && !deepSlug) {
+        const url = new URL(location.href);
+        url.searchParams.delete('q');
+        history.replaceState(history.state, '', url);
+        places.then(() => {
+          if (input.value !== '') return;
+          input.value = initialQuery;
+          render();
+          setOpen(true);
+        }, () => undefined);
+      }
     }
 
     // --- Logo: vuelve a toda España y limpia búsqueda, filtros y ficha, sin recargar ---

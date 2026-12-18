@@ -105,6 +105,8 @@ export interface QuickPlace {
   /** Municipio (si se conoce); sirve para buscar el local en Google Maps. */
   city: string | null;
   website: string | null;
+  /** Teléfono tal cual (botón «Llamar» en móvil). */
+  phone: string | null;
   instagram: string | null;
   /** Horario en sintaxis OSM (Carto-chan avisa, prudente, si suele cerrar pronto). */
   opening_hours: string | null;

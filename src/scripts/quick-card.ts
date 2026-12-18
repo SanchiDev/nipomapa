@@ -8,6 +8,9 @@ import { cartoForgetPlace, cartoPlaceCategory, cartoPlaceOpened, cartoReactToPla
 import { placeBannerSvg } from '../lib/place-banner';
 import { googleDirectionsUrl } from '../lib/maps';
 import { enableSwipeDismiss } from './swipe-dismiss';
+import { shareLink } from './share';
+import { formatOpeningHours, openStatus } from '../lib/opening-hours';
+import { madridTime } from '../lib/carto-facts';
 
 interface QuickCardElements {
   root: HTMLElement;
@@ -63,35 +66,48 @@ function warmOgCard(slug: string): void {
   void fetch(`/og/sitio/${encodeURIComponent(slug)}.png`, { method: 'HEAD', redirect: 'manual' }).catch(() => undefined);
 }
 
-/** Móvil o tableta táctil: allí se usa la hoja de compartir del sistema (Web Share API). */
+/** Móvil o tableta táctil: allí el teléfono es un botón «Llamar». */
 const TOUCH = window.matchMedia('(pointer: coarse)');
+
+const PHONE_ICON =
+  '<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
+
+/**
+ * Horario de la ficha rápida: «● Abierto ahora · cierra a las 16:00» y, debajo, los tramos
+ * de hoy. Con un horario que no se entiende del todo, sus filas tal cual (como en /sitio).
+ * Siempre «según su horario»: los festivos y los cambios de última hora no constan.
+ */
+function hoursRow(place: QuickPlace): HTMLElement | null {
+  if (!place.opening_hours || place.operational_status === 'permanently_closed') return null;
+  const box = el('div', 'text-sm');
+  const status = place.operational_status === 'open' ? openStatus(place.opening_hours, madridTime()) : null;
+  if (status) {
+    const line = el('p', 'flex items-center gap-1.5 font-medium');
+    const dot = el('span', `inline-block size-2 shrink-0 rounded-full ${status.open ? 'bg-matcha' : 'bg-beni'}`);
+    dot.setAttribute('aria-hidden', 'true');
+    line.append(dot, el('span', status.open ? 'text-matcha' : 'text-beni', status.label));
+    box.append(line);
+    const detail = [status.today ? `Hoy: ${status.today}` : null, 'según su horario'].filter(Boolean).join(' · ');
+    box.append(el('p', 'pl-3.5 text-xs text-nezumi', detail));
+    return box;
+  }
+  const lines = formatOpeningHours(place.opening_hours);
+  const label = el('p', 'text-xs font-medium text-nezumi', 'Horario');
+  box.append(label);
+  if (lines) {
+    const list = el('ul', 'tabular-nums');
+    for (const h of lines.slice(0, 3)) list.append(el('li', '', `${h.days}: ${h.hours}`));
+    if (lines.length > 3) list.append(el('li', 'text-nezumi', 'Más en la ficha completa'));
+    box.append(list);
+  } else {
+    box.append(el('p', 'break-words', place.opening_hours));
+  }
+  return box;
+}
 
 /** Enlace directo al sitio en el mapa: /?sitio=<slug> (abre esta misma ficha). */
 function placeShareUrl(slug: string): string {
   return new URL(`/?sitio=${encodeURIComponent(slug)}`, location.origin).toString();
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // Sin permiso o contexto no seguro: el método clásico con un campo oculto.
-    const area = el('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
-    document.body.append(area);
-    area.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch {
-      ok = false;
-    }
-    area.remove();
-    return ok;
-  }
 }
 
 /**
@@ -116,20 +132,13 @@ function shareButton(place: QuickPlace): HTMLButtonElement {
   button.addEventListener('click', async () => {
     const url = placeShareUrl(place.slug);
     warmOgCard(place.slug);
-    if (TOUCH.matches && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `${place.name} · NipoMapa`,
-          text: place.city ? `${place.name} (${place.city}) en NipoMapa` : `${place.name} en NipoMapa`,
-          url,
-        });
-        return;
-      } catch (err) {
-        // Cancelado por el usuario: nada más. Cualquier otro fallo: se copia el enlace.
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-      }
-    }
-    const ok = await copyText(url);
+    const result = await shareLink({
+      title: `${place.name} · NipoMapa`,
+      text: place.city ? `${place.name} (${place.city}) en NipoMapa` : `${place.name} en NipoMapa`,
+      url,
+    });
+    if (result === 'shared' || result === 'cancelled') return;
+    const ok = result === 'copied';
     clearTimeout(timer);
     paint(ok ? CHECK_ICON : SHARE_ICON, ok ? 'Enlace copiado' : 'No se pudo copiar');
     button.classList.toggle('text-matcha', ok);
@@ -204,6 +213,8 @@ function content(place: QuickPlace): HTMLElement[] {
     body.append(ja);
   }
   if (place.address) body.append(el('p', 'text-sm', place.address));
+  const hours = hoursRow(place);
+  if (hours) body.append(hours);
   if (place.summary) body.append(el('p', 'text-sm text-nezumi line-clamp-3', place.summary));
 
   const social = el('div', 'flex flex-wrap gap-x-4 gap-y-1 text-sm');
@@ -217,13 +228,26 @@ function content(place: QuickPlace): HTMLElement[] {
     social.append(link(place.website, 'text-ai underline underline-offset-2', host, true));
   }
   if (place.instagram) social.append(link(place.instagram, 'text-ai underline underline-offset-2', 'Instagram', true));
+  // En escritorio el teléfono va como texto (se marca a mano); en móvil, botón «Llamar» abajo.
+  const phone = place.phone ?? null;
+  const tel = phone ? `tel:${phone.replace(/[^\d+]/g, '')}` : null;
+  const callButton = Boolean(tel) && TOUCH.matches && place.operational_status !== 'permanently_closed';
+  if (phone && tel && !callButton) social.append(link(tel, 'text-ai underline underline-offset-2 tabular-nums', phone));
   if (social.childElementCount) body.append(social);
 
-  // Acciones: «Cómo llegar» y «Compartir» (secundarias) arriba; «Ver ficha completa» debajo, a todo el ancho.
-  const actions = el('div', 'grid grid-cols-2 gap-2 pt-2');
+  // Acciones: «Llamar» (móvil), «Cómo llegar» y «Compartir» (secundarias) arriba; «Ver ficha completa» debajo, a todo el ancho.
+  const actions = el('div', `grid gap-2 pt-2 ${callButton ? 'grid-cols-3' : 'grid-cols-2'}`);
+  if (callButton && tel) {
+    const call = link(tel, `${SECONDARY} px-2`, '');
+    call.innerHTML = PHONE_ICON;
+    call.append(el('span', '', 'Llamar'));
+    call.setAttribute('aria-label', `Llamar al ${phone}`);
+    actions.append(call);
+  }
   const maps = googleDirectionsUrl(place);
   if (maps) {
-    const a = link(maps, `${SECONDARY} px-3`, 'Cómo llegar ↗', true);
+    // Con «Llamar» hay tres botones: sin la flecha para que quepa en una línea (360 px).
+    const a = link(maps, `${SECONDARY} ${callButton ? 'px-1 whitespace-nowrap' : 'px-3'}`, callButton ? 'Cómo llegar' : 'Cómo llegar ↗', true);
     a.rel = 'noopener noreferrer nofollow';
     a.setAttribute('aria-label', 'Cómo llegar en Google Maps (se abre en una pestaña nueva)');
     a.title = 'Abrir en Google Maps';
@@ -231,8 +255,9 @@ function content(place: QuickPlace): HTMLElement[] {
   }
   const share = shareButton(place);
   if (!maps) share.classList.add('col-span-2');
+  else if (callButton) share.classList.replace('px-2', 'px-1');
   actions.append(share);
-  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'nm-press col-span-2 flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
+  const full = link(`/sitio/${encodeURIComponent(place.slug)}`, 'nm-press col-span-full flex items-center justify-center rounded-md bg-sumi px-3 py-2 text-center text-sm text-shoji shadow-[inset_0_-2px_0_var(--color-shu)] hover:bg-sumi/85', 'Ver ficha completa');
   actions.append(full);
   body.append(actions);
   // Pie discreto: abre /sugerir con este sitio ya elegido (cierre o corrección) → cola de /admin/sugerencias.

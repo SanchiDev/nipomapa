@@ -214,14 +214,27 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
         {place.website && <div><dt class="font-medium">Web</dt><dd><a class="break-all text-ai underline" href={place.website} rel="noopener nofollow">{new URL(place.website).hostname}</a></dd></div>}
         {place.price_level && <div><dt class="font-medium">Precio</dt><dd>{'€'.repeat(place.price_level)}</dd></div>}
       </dl>
-      {coords && (
-        <div class="space-y-2 text-sm">
+      <div class="space-y-2 text-sm">
+        {coords && (
           <a class="nm-press block rounded-full bg-sumi px-4 py-2 text-center text-paper" href={`/?categoria=${category.slug}&sitio=${encodeURIComponent(place.slug)}`}>Ver en el mapa</a>
-          {directionsUrl && (
+        )}
+        <div class="grid grid-cols-2 gap-2">
+          {coords && directionsUrl && (
             <a class="nm-press block rounded-full border border-sumi/20 px-4 py-2 text-center" href={directionsUrl} target="_blank" rel="noopener noreferrer nofollow" title="Abrir en Google Maps" aria-label="Cómo llegar en Google Maps (se abre en una pestaña nueva)">Cómo llegar ↗</a>
           )}
+          {/* Comparte la ficha (/sitio/<slug>): WhatsApp, X… enseñan su tarjeta 図 (scripts/generar-og.ts). */}
+          <button type="button" data-share-place
+            data-url={url}
+            data-title={`${place.name} · NipoMapa`}
+            data-text={`${place.name} (${where}) en NipoMapa`}
+            class:list={['nm-press flex items-center justify-center gap-1.5 rounded-full border border-sumi/20 px-4 py-2 hover:border-sumi/40', !(coords && directionsUrl) && 'col-span-2']}
+            title="Compartir enlace a este sitio">
+            <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>
+            <span data-share-label>Compartir</span>
+            <span class="sr-only" role="status" data-share-status></span>
+          </button>
         </div>
-      )}
+      </div>
     </section>
 
     {place.description_es && (
@@ -265,6 +278,30 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
 </BaseLayout>
 
 <script>
+  import { shareLink } from '../../scripts/share';
+
+  // «Compartir»: hoja del sistema en móvil; en escritorio copia el enlace y lo dice en el botón.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-share-place]')) {
+    const label = button.querySelector<HTMLElement>('[data-share-label]');
+    const status = button.querySelector<HTMLElement>('[data-share-status]');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    button.addEventListener('click', async () => {
+      const { url = location.href, title = document.title, text = '' } = button.dataset;
+      const result = await shareLink({ url, title, text });
+      if (result === 'shared' || result === 'cancelled') return;
+      const ok = result === 'copied';
+      clearTimeout(timer);
+      if (label) label.textContent = ok ? 'Enlace copiado' : 'No se pudo copiar';
+      if (status) status.textContent = ok ? 'Enlace copiado al portapapeles' : 'No se pudo copiar el enlace';
+      button.classList.toggle('text-matcha', ok);
+      timer = setTimeout(() => {
+        if (label) label.textContent = 'Compartir';
+        if (status) status.textContent = '';
+        button.classList.remove('text-matcha');
+      }, 2000);
+    });
+  }
+
   // «← Volver al mapa»: si la página anterior de esta pestaña es el mapa de NipoMapa,
   // history.back() lo recupera tal cual (zoom, filtros, ficha abierta). Si se entró
   // directo (Google, WhatsApp, otra ficha, /sugerir…), el enlace lleva a /?sitio=<slug>.
