@@ -130,6 +130,13 @@ test('clasificación: pruebas fuertes o dos señales independientes → cierre p
   assert.equal(groupOf({ webDead: true }), 'revisar');
   assert.equal(groupOf({ webDead: true, version: 1, commerce75: 5 }), 'revisar');
   assert.equal(groupOf({ webDead: true, version: 2, chain: 'Sushi Shop' }), 'revisar');
+  // Web caída + edición antigua: cierre probable aunque haya calle comercial o cadena
+  // (Baratie, Madrid: v1 de 2016, 15 comercios a 75 m, DNS ENOTFOUND).
+  const baratie = classify({ ...base, webDead: true, webDetail: 'DNS ENOTFOUND', version: 1, editedAt: new Date('2016-03-01T00:00:00Z'), commerce75: 15, commerce150: 30 }, NOW);
+  assert.equal(baratie.group, 'cierre-probable');
+  assert.ok(baratie.evidence.includes('Calle comercial: 15 comercios a 75 m'));
+  assert.equal(groupOf({ webDead: true, version: 2, editedAt: new Date('2019-01-01T00:00:00Z'), chain: 'Sushi Shop' }), 'cierre-probable');
+  assert.equal(groupOf({ webDead: true, editedAt: new Date('2017-01-01T00:00:00Z'), explicitTag: 'shop=comics', commerce75: 9 }), 'revisar');
   // Dojo, asociación o tienda especializada con el dominio caducado: a revisar, no a cierre.
   assert.equal(groupOf({ webDead: true, editedAt: new Date('2020-01-01T00:00:00Z'), explicitTag: 'amenity=dojo' }), 'revisar');
   assert.match(classify({ ...base, closedReason: 'cerrado en OSM (disused:*)' }, NOW).evidence[0] ?? '', /^Cerrado en OSM \(disused:\*\)$/);
@@ -146,6 +153,9 @@ test('clasificación: una señal de respaldo saca de la cola', () => {
   assert.equal(groupOf({ chain: 'Sushi Shop', version: 2, editedAt: new Date('2012-01-01T00:00:00Z') }), 'respaldado');
   assert.equal(groupOf({ chain: 'Udon', version: 1, editedAt: new Date('2016-01-01T00:00:00Z') }), 'revisar');
   assert.equal(groupOf({ commerce75: 2 }), 'revisar');
+  // En un municipio pequeño hacen falta 5 (Ryokan Sushi de Talarn tenía 3).
+  assert.equal(groupOf({ commerce75: 3, smallMunicipality: true, version: 1, editedAt: new Date('2024-05-01T00:00:00Z') }), 'revisar');
+  assert.equal(groupOf({ commerce75: 5, smallMunicipality: true }), 'respaldado');
   // Sin datos de OSM (consulta fallida): a revisar, nunca respaldado ni cierre.
   assert.equal(groupOf({ version: null, editedAt: null, commerce75: null, commerce150: null }), 'revisar');
   const r = classify({ ...base, commerce75: 4, version: 1 }, NOW);

@@ -227,6 +227,11 @@ export interface Classification {
 
 /** Calle comercial: al menos estos comercios a 75 m. */
 export const COMMERCIAL_STREET_MIN = 3;
+/**
+ * En un municipio con muy pocos sitios en NipoMapa, 3 comercios a 75 m son cualquier
+ * plaza del pueblo: hacen falta más. El nodo fantasma de Talarn (Ryokan Sushi) tenía 3.
+ */
+export const COMMERCIAL_STREET_MIN_SMALL = 5;
 /** Edición reciente: menos de estos años desde el último cambio en OSM. */
 export const RECENT_EDIT_YEARS = 3;
 /** Edición muy antigua: al menos estos años sin cambios. */
@@ -241,7 +246,8 @@ export function classify(s: Signals, now: Date = new Date()): Classification {
   const old = age !== null && age >= OLD_EDIT_YEARS;
   const backing: string[] = [];
   const notes: string[] = [];
-  if (s.commerce75 !== null && s.commerce75 >= COMMERCIAL_STREET_MIN) backing.push(`Calle comercial: ${s.commerce75} comercios a 75 m`);
+  const streetMin = s.smallMunicipality ? COMMERCIAL_STREET_MIN_SMALL : COMMERCIAL_STREET_MIN;
+  if (s.commerce75 !== null && s.commerce75 >= streetMin) backing.push(`Calle comercial: ${s.commerce75} comercios a 75 m`);
   // Crear no es confirmar (el nodo fantasma de Talarn se creó en 2024, versión 1): sólo
   // respalda una edición posterior a la creación (versión ≥ 2) reciente.
   if (age !== null && age < RECENT_EDIT_YEARS) {
@@ -295,7 +301,11 @@ export function classify(s: Signals, now: Date = new Date()): Classification {
   if (s.closedReason) return { group: 'cierre-probable', score: 90 + score, evidence: [s.closedReason.replace(/^cerrado en OSM/, 'Cerrado en OSM'), ...weak] };
   // Web caída + otra señal independiente de abandono, y nada que lo respalde. Un dojo, una
   // asociación o una tienda especializada dejan caducar el dominio sin cerrar: a revisar.
-  const abandoned = s.version === 1 || old || s.commerce150 === 0;
+  // Web caída + sin cambios en OSM desde hace años: cierre probable aunque esté en una
+  // calle comercial o sea de una cadena (18/12/2026, Baratie, vullSUSHI, Ramen House): en
+  // una calle comercial el local suele haber cambiado de negocio sin que nadie toque OSM.
+  if (s.webDead && old && !s.explicitTag) return { group: 'cierre-probable', score: 60 + score, evidence: [...weak, ...backing, ...notes] };
+  const abandoned = s.version === 1 || s.commerce150 === 0;
   if (s.webDead && abandoned && backing.length === 0 && !s.explicitTag) return { group: 'cierre-probable', score: 50 + score, evidence: [...weak, ...notes] };
   // Una web caída con respaldo es un caso mixto: a revisar, no fuera.
   if (backing.length > 0 && !s.webDead) return { group: 'respaldado', score, evidence: [...backing, ...weak, ...notes] };
