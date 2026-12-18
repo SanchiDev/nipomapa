@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { GROUP_LABELS, loadReviewQueue, type QueueItem } from '../../../lib/review-queue';
+import { loadReviewQueue, type QueueItem } from '../../../lib/review-queue';
+import { archiveUrl, evidenceTone, googleMapsUrl, osmMapUrl } from '../../../lib/review-links';
 import type { Place } from '../../../lib/types';
 
 export const prerender = false;
@@ -12,32 +13,42 @@ const params = Astro.url.searchParams;
 const q = params.get('q')?.trim() ?? '';
 const estado = params.get('estado');
 const verificado = params.get('verificado') === '1';
-const calidadParam = params.get('calidad');
+
 /**
- * Listas de revisión (src/lib/review-queue.ts), con Verificar/Archivar en cada fila:
- *  - fantasmas: la cola (cierre probable → revisar → sin auditar), posibles fantasmas y
- *    webs caídas, sin los respaldados;
- *  - respaldados: los que npm run auditar:calidad saca de la cola (para repasar a ratos);
- *  - web-caida: sólo los de web caída, en cualquier grupo.
+ * Cola de revisión de calidad (src/lib/review-queue.ts), en pestañas:
+ *  - cierre:      cierre probable (lo primero que hay que mirar);
+ *  - revisar:     revisar con calma (+ los aún sin auditar);
+ *  - respaldados: con respaldo en OSM, fuera de la cola (para repasar a ratos).
+ * ?web=1 deja sólo los de web caída. Alias antiguos: fantasmas → cierre, web-caida → cierre + web=1.
+ * Acciones por fila sin recargar (/admin/api/calidad) con «Deshacer» y atajos de teclado;
+ * sin JavaScript, los botones envían el formulario y se recarga.
  */
-const calidad = calidadParam === 'fantasmas' || calidadParam === 'web-caida' || calidadParam === 'respaldados' ? calidadParam : null;
+type Tab = 'cierre' | 'revisar' | 'respaldados';
+const calidadParam = params.get('calidad');
+const tab: Tab | null =
+  calidadParam === 'cierre' || calidadParam === 'revisar' || calidadParam === 'respaldados'
+    ? calidadParam
+    : calidadParam === 'fantasmas' || calidadParam === 'web-caida'
+      ? 'cierre'
+      : null;
+const onlyWeb = params.get('web') === '1' || calidadParam === 'web-caida';
 const page = Math.max(1, Number(params.get('pagina') ?? '1') || 1);
 
+const DONE: Record<string, string> = { verify: 'verificados', close: 'marcados como cerrados', archive: 'archivados' };
 let message: string | null = null;
-if (calidad && Astro.request.method === 'POST') {
+if (tab && Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   // Botón de una fila («verify:<id>») o acción sobre los marcados.
   const [rowAction, rowId] = String(f.get('row') ?? '').split(':');
   const action = rowAction || String(f.get('action') ?? '');
   const ids = (rowId ? [rowId] : f.getAll('id').map(String)).filter((id) => UUID.test(id)).slice(0, PAGE_SIZE);
-  // Archivar, no borrar: se puede deshacer, la fuente OSM sigue enlazada y el sitio no
-  // vuelve a entrar en la siguiente sincronización. Verificar: existe (sale de las listas).
-  const patch = action === 'archive' ? { status: 'archived' } : action === 'verify' ? { is_verified: true } : null;
+  // Verificar: existe. Cerrado: local real que cerró (sale del mapa, la ficha queda como
+  // cerrada). Archivar: error o nunca existió (no vuelve con la sincronización OSM).
+  const patch =
+    action === 'archive' ? { status: 'archived' } : action === 'verify' ? { is_verified: true } : action === 'close' ? { operational_status: 'permanently_closed' } : null;
   if (patch && ids.length > 0) {
     const { data, error } = await db.from('places').update(patch).in('id', ids).eq('status', 'published').eq('is_verified', false).select('id');
-    const n = data?.length ?? 0;
-    const verb = action === 'archive' ? 'archivado' : 'verificado';
-    message = error ? `Error: ${error.message}` : `${n} ${n === 1 ? `lugar ${verb}` : `lugares ${verb}s`}.`;
+    message = error ? `Error: ${error.message}` : `Hecho: ${data?.length ?? 0} ${DONE[action]}.`;
   } else {
     message = 'No has marcado ningún lugar.';
   }
@@ -49,13 +60,13 @@ let rows: Row[] = [];
 let count = 0;
 let error: string | null = null;
 
-// --- Listas de revisión --------------------------------------------------------------
+// --- Cola de revisión ----------------------------------------------------------------
 type ReviewRow = QueueItem & { osm?: { external_id: string; source_url: string | null } };
 let review: ReviewRow[] = [];
 let qualityMissing = false;
-let queueCounts: Record<string, number> = {};
+const tabCounts: Record<Tab, number> = { cierre: 0, revisar: 0, respaldados: 0 };
 
-if (!calidad) {
+if (!tab) {
   let query = db
     .from('places')
     .select('id,slug,name,status,operational_status,is_verified,featured_type,updated_at', { count: 'exact' })
@@ -72,9 +83,11 @@ if (!calidad) {
   const queue = await loadReviewQueue(db, q);
   qualityMissing = queue.qualityMissing;
   error = queue.error;
-  queueCounts = queue.counts;
-  const all =
-    calidad === 'respaldados' ? queue.items.filter((i) => i.group === 'respaldado') : calidad === 'web-caida' ? queue.items.filter((i) => i.webDead) : queue.items.filter((i) => i.group !== 'respaldado');
+  const inTab = (i: QueueItem, t: Tab) =>
+    t === 'cierre' ? i.group === 'cierre-probable' : t === 'revisar' ? i.group === 'revisar' || i.group === 'sin-auditar' : i.group === 'respaldado';
+  const visible = queue.items.filter((i) => !onlyWeb || i.webDead);
+  for (const t of ['cierre', 'revisar', 'respaldados'] as Tab[]) tabCounts[t] = visible.filter((i) => inTab(i, t)).length;
+  const all = visible.filter((i) => inTab(i, tab));
   count = all.length;
   review = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -94,62 +107,74 @@ if (!calidad) {
 }
 
 const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-const pageHref = (n: number) => {
+const hrefWith = (changes: Record<string, string | null>) => {
   const u = new URL(Astro.url);
-  u.searchParams.set('pagina', String(n));
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === null) u.searchParams.delete(k);
+    else u.searchParams.set(k, v);
+  }
   return u.pathname + u.search;
 };
-const titles = { fantasmas: 'Cola de revisión', 'web-caida': 'Web caída', respaldados: 'Respaldados (fuera de la cola)' } as const;
-const title = calidad ? `${titles[calidad]} (${count.toLocaleString('es-ES')})` : 'Lugares';
-/** Pruebas que apuntan a cierre, en rojo; las de respaldo, en verde. */
-const tone = (e: string): string =>
-  /^(Borrado en OSM|Cerrado en OSM|Web caída)/.test(e) ? 'bg-beni/15 text-beni' : /^(Calle comercial|Editado en OSM|Cadena conocida|Etiqueta específica|Sustituido)/.test(e) && !e.includes('nodo viejo') ? 'bg-matcha/15 text-matcha' : 'bg-sumi/10 text-nezumi';
+const TABS: { id: Tab; label: string; active: string }[] = [
+  { id: 'cierre', label: 'Cierre probable', active: 'bg-beni text-paper' },
+  { id: 'revisar', label: 'Revisar', active: 'bg-sumi text-paper' },
+  { id: 'respaldados', label: 'Respaldados', active: 'bg-matcha text-paper' },
+];
+const TONE_CLASS = { close: 'bg-beni/15 text-beni', backing: 'bg-matcha/15 text-matcha', neutral: 'bg-sumi/10 text-nezumi' } as const;
+const BORDER = { 'cierre-probable': 'border-l-beni', revisar: 'border-l-sumi/30', 'sin-auditar': 'border-l-sumi/10', respaldado: 'border-l-matcha' } as const;
 ---
-<AdminLayout title={title}>
-  <div class="mb-4 flex flex-wrap items-end gap-2">
-    <form class="flex flex-wrap gap-2">
-      <input name="q" value={q} placeholder="Buscar por nombre" class="rounded border border-sumi/20 bg-paper px-3 py-1.5 text-sm" />
-      <select name="estado" class="rounded border border-sumi/20 bg-paper px-2 py-1.5 text-sm" disabled={calidad !== null}>
-        <option value="">Todos</option>
-        <option value="published" selected={estado === 'published'}>Publicados</option>
-        <option value="pending" selected={estado === 'pending'}>Pendientes de revisión</option>
-        <option value="draft" selected={estado === 'draft'}>Borradores</option>
-        <option value="archived" selected={estado === 'archived'}>Archivados</option>
-      </select>
-      <select name="calidad" class="rounded border border-sumi/20 bg-paper px-2 py-1.5 text-sm" aria-label="Calidad de los datos">
-        <option value="">Cualquier calidad</option>
-        <option value="fantasmas" selected={calidad === 'fantasmas'}>Cola de revisión</option>
-        <option value="web-caida" selected={calidad === 'web-caida'}>Web caída</option>
-        <option value="respaldados" selected={calidad === 'respaldados'}>Respaldados</option>
-      </select>
-      <button class="rounded bg-sumi px-3 py-1.5 text-sm text-paper">Filtrar</button>
-    </form>
-    <a href="/admin/lugares/nuevo" class="ml-auto rounded-full bg-sumi px-4 py-1.5 text-sm text-paper">Nuevo lugar</a>
-  </div>
-  {calidad === 'fantasmas' && (
-    <div class="mb-4 max-w-3xl space-y-2 text-sm text-nezumi">
-      <p>
-        Posibles fantasmas (sin web, teléfono, correo, redes, horario, Wikidata ni calle) y webs caídas, publicados y sin verificar.
-        Arriba, <strong>cierre probable</strong>: borrado o marcado cerrado en OSM, o web caída con otra señal de abandono. Debajo,
-        <strong>revisar con calma</strong>, ordenado por antigüedad en OSM, aislamiento y municipio. Los que tienen respaldo (calle comercial,
-        edición reciente, cadena conocida) no salen aquí: <a class="underline" href="/admin/lugares?calidad=respaldados">respaldados</a>.
-      </p>
-      <p>
-        {queueCounts['cierre-probable'] ?? 0} cierre probable · {queueCounts['revisar'] ?? 0} revisar · {queueCounts['sin-auditar'] ?? 0} sin auditar ·
-        {' '}{queueCounts['respaldado'] ?? 0} respaldados. Nada se cierra ni se archiva solo: «Archivar» se puede deshacer cambiando el estado.
+<AdminLayout title={tab ? 'Revisión de calidad' : 'Lugares'}>
+  {!tab && (
+    <div class="mb-4 flex flex-wrap items-end gap-2">
+      <form class="flex flex-wrap gap-2">
+        <input name="q" value={q} placeholder="Buscar por nombre" class="rounded border border-sumi/20 bg-paper px-3 py-1.5 text-sm" />
+        <select name="estado" class="rounded border border-sumi/20 bg-paper px-2 py-1.5 text-sm">
+          <option value="">Todos</option>
+          <option value="published" selected={estado === 'published'}>Publicados</option>
+          <option value="pending" selected={estado === 'pending'}>Pendientes de revisión</option>
+          <option value="draft" selected={estado === 'draft'}>Borradores</option>
+          <option value="archived" selected={estado === 'archived'}>Archivados</option>
+        </select>
+        <button class="rounded bg-sumi px-3 py-1.5 text-sm text-paper">Filtrar</button>
+      </form>
+      <a href="/admin/lugares?calidad=cierre" class="text-sm text-ai underline">Revisión de calidad →</a>
+      <a href="/admin/lugares/nuevo" class="ml-auto rounded-full bg-sumi px-4 py-1.5 text-sm text-paper">Nuevo lugar</a>
+    </div>
+  )}
+
+  {tab && (
+    <div class="sticky top-0 z-10 -mx-4 mb-4 border-b border-sumi/10 bg-washi px-4 pt-1 pb-3">
+      <nav class="flex flex-wrap items-center gap-2" aria-label="Grupos de revisión">
+        {TABS.map((t) => (
+          <a
+            href={hrefWith({ calidad: t.id, pagina: null })}
+            aria-current={tab === t.id ? 'page' : undefined}
+            class:list={['rounded-full px-4 py-1.5 text-sm', tab === t.id ? t.active : 'bg-paper shadow-sm hover:shadow']}
+          >
+            {t.label} <span class="tabular-nums" data-tab-count={t.id}>{tabCounts[t.id]}</span>
+          </a>
+        ))}
+        <a
+          href={hrefWith({ web: onlyWeb ? null : '1', pagina: null, calidad: tab })}
+          class:list={['rounded-full border px-3 py-1 text-sm', onlyWeb ? 'border-beni bg-beni/10 text-beni' : 'border-sumi/20 text-nezumi']}
+          aria-pressed={onlyWeb ? 'true' : 'false'}
+        >
+          {onlyWeb ? '✓ ' : ''}Solo web caída
+        </a>
+        <form class="ml-auto flex gap-2">
+          <input type="hidden" name="calidad" value={tab} />
+          {onlyWeb && <input type="hidden" name="web" value="1" />}
+          <input name="q" value={q} placeholder="Buscar por nombre" class="rounded border border-sumi/20 bg-paper px-3 py-1 text-sm" />
+        </form>
+      </nav>
+      <p class="mt-2 text-xs text-nezumi">
+        Atajos: <kbd>J</kbd>/<kbd>K</kbd> moverse · <kbd>M</kbd> Google Maps · <kbd>W</kbd> web · <kbd>O</kbd> OSM ·
+        <kbd>V</kbd> verificar · <kbd>C</kbd> cerrado · <kbd>A</kbd> archivar · <kbd>Z</kbd> deshacer.
+        «Cerrado» = local real que cerró (sale del mapa; la ficha queda como cerrada). «Archivar» = error o nunca existió.
       </p>
     </div>
   )}
-  {calidad === 'web-caida' && (
-    <p class="mb-4 max-w-3xl text-sm text-nezumi">
-      Publicados sin verificar cuya web no resuelve o responde 404/410 en dos comprobaciones de <code>npm run auditar:calidad</code>.
-    </p>
-  )}
-  {calidad === 'respaldados' && (
-    <p class="mb-4 max-w-3xl text-sm text-nezumi">
-      Sin contacto en NipoMapa, pero con respaldo en OSM (calle comercial, edición reciente o cadena conocida). Fuera de la cola; repásalos a ratos.
-    </p>
-  )}
+
   {qualityMissing && (
     <p class="mb-4 rounded bg-beni/10 p-2 text-sm text-beni">
       Sin clasificación ni avisos: aplica en Supabase 20261217210000_calidad_lugares.sql y 20261217220000_calidad_clasificacion.sql, y ejecuta npm run auditar:calidad.
@@ -157,48 +182,63 @@ const tone = (e: string): string =>
   )}
   {message && <p class="mb-4 rounded bg-matcha/10 p-2 text-sm text-matcha" role="status">{message}</p>}
   {error && <p class="text-beni">{error}</p>}
-  {calidad ? (
+
+  {tab ? (
     review.length === 0 ? (
-      <p class="text-nezumi">Ningún lugar cumple el filtro. 🎌</p>
+      <p class="text-nezumi">Nada en esta pestaña. 🎌</p>
     ) : (
-      <form method="post">
+      <form method="post" id="cola">
         <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <label class="flex items-center gap-2"><input type="checkbox" id="todos" /> Marcar todos</label>
           <button name="action" value="verify" class="rounded-full border border-matcha px-3 py-1 text-matcha">Verificar marcados</button>
+          <button name="action" value="close" class="rounded-full border border-beni px-3 py-1 text-beni">Marcados: cerrados</button>
           <button name="action" value="archive" class="rounded-full border border-sumi/30 px-3 py-1">Archivar marcados</button>
         </div>
-        <table class="w-full overflow-hidden rounded-xl bg-paper text-sm shadow-sm">
-          <thead class="bg-sumi/5 text-left">
-            <tr><th class="w-8 p-2"></th><th class="p-2">Nombre</th><th class="p-2">Subcategoría · municipio</th><th class="p-2">Fuente</th><th class="p-2"></th></tr>
-          </thead>
-          <tbody>
-            {review.map((r) => (
-              <tr class="border-t border-sumi/5 align-top">
-                <td class="p-2"><input type="checkbox" name="id" value={r.id} class="sel" aria-label={`Marcar ${r.name}`} /></td>
-                <td class="p-2">
-                  <a class="text-ai underline" href={`/admin/lugares/${r.id}`}>{r.name}</a>
-                  <a class="ml-2 text-xs text-nezumi underline" href={`/sitio/${r.slug}`} target="_blank">ficha ↗</a>
-                  <span class="mt-1 flex flex-wrap gap-1">
-                    <span class:list={['rounded-full px-2 py-0.5 text-xs font-semibold', r.group === 'cierre-probable' ? 'bg-beni text-paper' : 'bg-sumi/10']}>{GROUP_LABELS[r.group]}</span>
-                    {r.evidence.map((e) => <span class:list={['rounded-full px-2 py-0.5 text-xs', tone(e)]}>{e}</span>)}
-                  </span>
-                  {r.webDead && r.website && <span class="mt-1 block break-all text-xs text-nezumi">{r.website}</span>}
-                </td>
-                <td class="p-2">
-                  {r.catName}
-                  {r.municipality && <span class="block text-xs text-nezumi">{r.municipality.name}</span>}
-                </td>
-                <td class="p-2 text-xs text-nezumi">
-                  {r.osm?.source_url ? <a class="underline" href={r.osm.source_url} target="_blank" rel="noopener">{r.osm.external_id} ↗</a> : r.osm ? r.osm.external_id : 'sin OSM'}
-                </td>
-                <td class="whitespace-nowrap p-2 text-right">
-                  <button name="row" value={`verify:${r.id}`} class="rounded-full border border-matcha px-3 py-1 text-matcha">Verificar</button>
-                  <button name="row" value={`archive:${r.id}`} class="rounded-full border border-sumi/30 px-3 py-1">Archivar</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul class="space-y-2">
+          {review.map((r) => {
+            const maps = googleMapsUrl({ name: r.name, street: r.address_street, municipality: r.municipality?.name ?? null, coords: r.coords });
+            const osm = r.osm?.source_url ?? (r.coords ? osmMapUrl(r.coords) : null);
+            return (
+              <li
+                data-row={r.id}
+                data-name={r.name}
+                tabindex="-1"
+                class:list={['row rounded-xl border-l-4 bg-paper p-3 shadow-sm outline-none focus:ring-2 focus:ring-ai/60', BORDER[r.group]]}
+              >
+                <div class="flex flex-wrap items-start gap-3">
+                  <input type="checkbox" name="id" value={r.id} class="sel mt-1" aria-label={`Marcar ${r.name}`} />
+                  <div class="min-w-0 flex-1">
+                    <p class="flex flex-wrap items-baseline gap-x-2">
+                      <a class="font-semibold text-ai underline" href={`/admin/lugares/${r.id}`}>{r.name}</a>
+                      <span class="text-sm text-nezumi">{[r.municipality?.name, r.catName].filter(Boolean).join(' · ')}</span>
+                    </p>
+                    {r.summary && <p class="mt-0.5 text-sm">{r.summary}</p>}
+                    <p class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                      <a class="link-maps text-ai underline" href={maps} target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+                      {r.website && <a class="link-web text-ai underline" href={r.website} target="_blank" rel="noopener noreferrer">Web ↗</a>}
+                      {r.website && r.webDead && <a class="text-ai underline" href={archiveUrl(r.website)} target="_blank" rel="noopener noreferrer">Archivo de la web ↗</a>}
+                      {osm && <a class="link-osm text-ai underline" href={osm} target="_blank" rel="noopener noreferrer">{r.osm?.external_id ?? 'OSM'} ↗</a>}
+                      <a class="text-nezumi underline" href={`/sitio/${r.slug}`} target="_blank">Ficha ↗</a>
+                    </p>
+                    {r.evidence.length > 0 && (
+                      <details class="mt-1 text-xs">
+                        <summary class="cursor-pointer text-nezumi">{r.evidence.length} pruebas</summary>
+                        <span class="mt-1 flex flex-wrap gap-1">
+                          {r.evidence.map((e) => <span class:list={['rounded-full px-2 py-0.5', TONE_CLASS[evidenceTone(e)]]}>{e}</span>)}
+                        </span>
+                      </details>
+                    )}
+                  </div>
+                  <div class="flex shrink-0 flex-wrap gap-1 text-sm">
+                    <button name="row" value={`verify:${r.id}`} data-action="verify" class="rounded-full border border-matcha px-3 py-1 text-matcha" title="Existe (V)">Verificar</button>
+                    <button name="row" value={`close:${r.id}`} data-action="close" class="rounded-full border border-beni px-3 py-1 text-beni" title="Local real que ha cerrado (C)">Cerrado</button>
+                    <button name="row" value={`archive:${r.id}`} data-action="archive" class="rounded-full border border-sumi/30 px-3 py-1" title="Error o nunca existió (A)">Archivar</button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </form>
     )
   ) : (
@@ -217,15 +257,152 @@ const tone = (e: string): string =>
     </table>
   )}
   <p class="mt-4 flex gap-3 text-sm">
-    {page > 1 && <a class="underline" href={pageHref(page - 1)}>← Anterior</a>}
+    {page > 1 && <a class="underline" href={hrefWith({ pagina: String(page - 1) })}>← Anterior</a>}
     <span class="text-nezumi">Página {page} de {totalPages} · {count.toLocaleString('es-ES')} lugares</span>
-    {page < totalPages && <a class="underline" href={pageHref(page + 1)}>Siguiente →</a>}
+    {page < totalPages && <a class="underline" href={hrefWith({ pagina: String(page + 1) })}>Siguiente →</a>}
   </p>
+
+  <div id="aviso" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex justify-center"></div>
 </AdminLayout>
 
 <script>
+  type Action = 'verify' | 'close' | 'archive';
+  const LABEL: Record<Action, string> = { verify: 'verificado', close: 'marcado como cerrado', archive: 'archivado' };
+  const param = new URL(location.href).searchParams.get('calidad');
+  const currentTab = param === 'fantasmas' || param === 'web-caida' ? 'cierre' : param;
+
   const all = document.querySelector<HTMLInputElement>('#todos');
   all?.addEventListener('change', () => {
     for (const box of document.querySelectorAll<HTMLInputElement>('input.sel')) box.checked = all.checked;
   });
+
+  const rows = () => [...document.querySelectorAll<HTMLLIElement>('li.row:not([hidden])')];
+  let current: HTMLLIElement | null = null;
+  const select = (row: HTMLLIElement | null | undefined) => {
+    if (!row) return;
+    current = row;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'nearest' });
+  };
+  const move = (step: number) => {
+    const list = rows();
+    if (!list.length) return;
+    const i = current ? list.indexOf(current) : -1;
+    select(list[Math.min(list.length - 1, Math.max(0, i + step))] ?? list[0]);
+  };
+
+  /** El contador de la pestaña actual baja al resolver una fila (y sube al deshacer). */
+  const bump = (delta: number) => {
+    const el = document.querySelector<HTMLElement>(`[data-tab-count="${currentTab}"]`);
+    if (el) el.textContent = String(Math.max(0, Number(el.textContent) + delta));
+  };
+
+  let lastUndo: (() => Promise<void>) | null = null;
+  let toastTimer: number | undefined;
+  const toast = (text: string, undo?: () => Promise<void>, isError = false) => {
+    const box = document.getElementById('aviso');
+    if (!box) return;
+    box.replaceChildren();
+    const card = document.createElement('div');
+    card.className = `pointer-events-auto flex items-center gap-3 rounded-full px-4 py-2 text-sm shadow-lg ${isError ? 'bg-beni text-paper' : 'bg-sumi text-paper'}`;
+    card.append(text);
+    if (undo) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'font-semibold underline';
+      b.textContent = 'Deshacer (Z)';
+      b.addEventListener('click', () => void undo());
+      card.append(b);
+    }
+    box.append(card);
+    lastUndo = undo ?? null;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      box.replaceChildren();
+      lastUndo = null;
+    }, 8000);
+  };
+
+  const call = async (action: string, id: string): Promise<string | null> => {
+    try {
+      const res = await fetch('/admin/api/calidad', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, id }) });
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      return res.ok && body.ok ? null : (body.error ?? `Error ${res.status}`);
+    } catch {
+      return 'Sin conexión';
+    }
+  };
+
+  const act = async (row: HTMLLIElement, action: Action) => {
+    const id = row.dataset['row'];
+    if (!id || row.dataset['busy']) return;
+    row.dataset['busy'] = '1';
+    const list = rows();
+    const i = list.indexOf(row);
+    const next = list[i + 1] ?? list[i - 1];
+    // Optimista: la fila desaparece al momento; si falla, vuelve.
+    row.hidden = true;
+    bump(-1);
+    select(next);
+    const err = await call(action, id);
+    delete row.dataset['busy'];
+    if (err) {
+      row.hidden = false;
+      bump(1);
+      select(row);
+      toast(`No se pudo: ${err}`, undefined, true);
+      return;
+    }
+    const name = row.dataset['name'] ?? 'Lugar';
+    toast(`«${name}» ${LABEL[action]}.`, async () => {
+      lastUndo = null;
+      const undoErr = await call(`undo-${action}`, id);
+      if (undoErr) return toast(`No se pudo deshacer: ${undoErr}`, undefined, true);
+      row.hidden = false;
+      bump(1);
+      select(row);
+      toast(`Deshecho: «${name}» vuelve a la cola.`);
+    });
+  };
+
+  // Botones de fila: con JavaScript, sin recargar (sin él, envían el formulario).
+  document.getElementById('cola')?.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const btn = target.closest<HTMLButtonElement>('button[data-action]');
+    if (!btn) {
+      const row = target.closest<HTMLLIElement>('li.row');
+      if (row && !target.closest('a, input, summary, button')) select(row);
+      return;
+    }
+    e.preventDefault();
+    const row = btn.closest<HTMLLIElement>('li.row');
+    if (row) void act(row, btn.dataset['action'] as Action);
+  });
+
+  const open = (selector: string) => {
+    const a = current?.querySelector<HTMLAnchorElement>(selector);
+    if (a) window.open(a.href, '_blank', 'noopener');
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
+    const key = e.key.toLowerCase();
+    if (key === 'j') return move(1);
+    if (key === 'k') return move(-1);
+    if (key === 'z') {
+      if (lastUndo) void lastUndo();
+      return;
+    }
+    if (!['m', 'w', 'o', 'v', 'c', 'a'].includes(key)) return;
+    if (!current || current.hidden) select(rows()[0]);
+    const row = current;
+    if (!row) return;
+    if (key === 'm') open('a.link-maps');
+    else if (key === 'w') open('a.link-web');
+    else if (key === 'o') open('a.link-osm');
+    else if (key === 'v') void act(row, 'verify');
+    else if (key === 'c') void act(row, 'close');
+    else if (key === 'a') void act(row, 'archive');
+  });
+  select(rows()[0]);
 </script>

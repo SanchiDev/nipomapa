@@ -9,6 +9,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadCategories } from './categories';
+import { lngLat } from './geo';
+import { evidenceSummary } from './review-links';
 import { ghostFilter, suspicion } from './admin-quality';
 import type { Place } from './types';
 
@@ -22,12 +24,16 @@ export const GROUP_LABELS: Record<QueueGroup, string> = {
 };
 const GROUP_ORDER: QueueGroup[] = ['cierre-probable', 'revisar', 'sin-auditar', 'respaldado'];
 
-export type QueueItem = Pick<Place, 'id' | 'slug' | 'name' | 'primary_category_id' | 'municipality_id' | 'website'> & {
+export type QueueItem = Pick<Place, 'id' | 'slug' | 'name' | 'primary_category_id' | 'municipality_id' | 'website' | 'address_street' | 'location'> & {
   municipality: { name: string } | null;
   catName: string;
   group: QueueGroup;
   score: number;
   evidence: string[];
+  /** Las pruebas más informativas en una línea. */
+  summary: string;
+  /** [lng, lat] o null. */
+  coords: [number, number] | null;
   webDead: boolean;
 };
 
@@ -62,8 +68,8 @@ interface Quality {
   review_evidence?: string[] | null;
 }
 
-type Base = Omit<QueueItem, 'catName' | 'group' | 'score' | 'evidence' | 'webDead'>;
-const COLS = 'id,slug,name,primary_category_id,municipality_id,website,municipality:regions(name)';
+type Base = Omit<QueueItem, 'catName' | 'group' | 'score' | 'evidence' | 'summary' | 'coords' | 'webDead'>;
+const COLS = 'id,slug,name,primary_category_id,municipality_id,website,address_street,location,municipality:regions(name)';
 
 export async function loadReviewQueue(db: SupabaseClient, search = ''): Promise<ReviewQueue> {
   const tree = await loadCategories(db);
@@ -78,7 +84,8 @@ export async function loadReviewQueue(db: SupabaseClient, search = ''): Promise<
   const qById = new Map(quality.rows.map((r) => [r.place_id, r]));
 
   const ghosts = await pages<Base>((a, b) => {
-    let query = ghostFilter(db.from('places').select(COLS));
+    // Los marcados como cerrados («Cerrado» en /admin) ya están resueltos: fuera de la cola.
+    let query = ghostFilter(db.from('places').select(COLS)).neq('operational_status', 'permanently_closed');
     if (like) query = query.ilike('name', like);
     return query.order('id').range(a, b).overrideTypes<Base[], { merge: false }>();
   });
@@ -87,7 +94,13 @@ export async function loadReviewQueue(db: SupabaseClient, search = ''): Promise<
   const deadIds = quality.rows.filter((r) => r.web_status === 'dead' && !ghostIds.has(r.place_id)).map((r) => r.place_id);
   const webDead: Base[] = [];
   for (let i = 0; i < deadIds.length; i += 100) {
-    let query = db.from('places').select(COLS).in('id', deadIds.slice(i, i + 100)).eq('status', 'published').eq('is_verified', false);
+    let query = db
+      .from('places')
+      .select(COLS)
+      .in('id', deadIds.slice(i, i + 100))
+      .eq('status', 'published')
+      .eq('is_verified', false)
+      .neq('operational_status', 'permanently_closed');
     if (like) query = query.ilike('name', like);
     const res = await query.overrideTypes<Base[], { merge: false }>();
     if (res.error) error = res.error.message;
@@ -111,8 +124,10 @@ export async function loadReviewQueue(db: SupabaseClient, search = ''): Promise<
     const isWebDead = qr?.web_status === 'dead' && qr.web_url === p.website;
     const catName = tree.byId.get(p.primary_category_id)?.name_es ?? '—';
     const group = qr?.review_group;
+    const coords = lngLat(p.location);
     if (group === 'cierre-probable' || group === 'revisar' || group === 'respaldado') {
-      return { ...p, catName, group, score: qr?.review_score ?? 0, evidence: qr?.review_evidence ?? [], webDead: isWebDead };
+      const evidence = qr?.review_evidence ?? [];
+      return { ...p, catName, group, score: qr?.review_score ?? 0, evidence, summary: evidenceSummary(evidence), coords, webDead: isWebDead };
     }
     const s = suspicion({
       name: p.name,
@@ -121,7 +136,7 @@ export async function loadReviewQueue(db: SupabaseClient, search = ''): Promise<
       webDead: isWebDead,
       osmMissing: Boolean(qr?.osm_missing_since),
     });
-    return { ...p, catName, group: 'sin-auditar' as const, score: s.score, evidence: s.reasons, webDead: isWebDead };
+    return { ...p, catName, group: 'sin-auditar' as const, score: s.score, evidence: s.reasons, summary: evidenceSummary(s.reasons), coords, webDead: isWebDead };
   });
   items.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || b.score - a.score || a.name.localeCompare(b.name, 'es'));
 

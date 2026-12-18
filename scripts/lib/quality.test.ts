@@ -197,3 +197,20 @@ test('webs: plataformas apagadas y raíz del dominio', () => {
   assert.equal(isDeadWeb({ kind: 'moved', status: 404 }), false);
   assert.equal(isDeadWeb({ kind: 'ignored', reason: 'x' }), false);
 });
+
+test('enlaces y resumen de la cola de revisión', async () => {
+  const { googleMapsUrl, archiveUrl, evidenceSummary, evidenceTone } = await import('../../src/lib/review-links.ts');
+  assert.equal(
+    googleMapsUrl({ name: 'Baratie', street: null, municipality: 'Madrid', coords: [-3.7038, 40.4168] }),
+    'https://www.google.com/maps/search/Baratie%2C%20Madrid/@40.416800,-3.703800,18z',
+  );
+  assert.equal(
+    googleMapsUrl({ name: 'Sushi & Co', street: 'Calle Mayor 3', municipality: 'Talarn', coords: null }),
+    'https://www.google.com/maps/search/?api=1&query=Sushi%20%26%20Co%2C%20Calle%20Mayor%203%2C%20Talarn',
+  );
+  assert.equal(archiveUrl('https://x.es/'), 'https://web.archive.org/web/https://x.es/');
+  const ev = ['Web caída (DNS ENOTFOUND)', 'Versión 1 en OSM (nunca retocado)', 'Sin cambios en OSM desde 2016', 'Gastronomía', 'Nombre de una palabra', 'Calle comercial: 15 comercios a 75 m'];
+  assert.equal(evidenceSummary(ev), 'Web caída (DNS ENOTFOUND) · Sin cambios en OSM desde 2016 · Calle comercial: 15 comercios a 75 m');
+  assert.equal(evidenceTone('Cadena conocida: Udon (nodo viejo sin tocar)'), 'neutral');
+  assert.equal(evidenceTone('Borrado en OSM'), 'close');
+});
