@@ -147,6 +147,13 @@ const CENTER_BOXES = {
 } as const satisfies Record<string, { tight: CenterBox; wide: CenterBox }>;
 type BoxName = keyof typeof CENTER_BOXES;
 
+/**
+ * Estrecho, Ceuta y Melilla: el centro puede quedar aquí con cualquier zoom. La caja
+ * ceñida de la Península (sur 36,4) solo dejaba centrar Ceuta desde zoom ≈6,7 y Melilla
+ * desde ≈8,2; con esta zona se arrastra libremente hasta las dos ciudades.
+ */
+const ENCLAVES_BOX: CenterBox = { west: -5.7, south: 35.1, east: -2.6, north: 36.5 };
+
 /** Zoom mínimo deseado; en pantallas estrechas baja lo justo para que quepa la Península. */
 const MIN_ZOOM = 5.3;
 /** A partir de este zoom se usa la caja amplia completa. */
@@ -443,9 +450,14 @@ export async function createMap({ container, categories, onSelect, initialFilter
       return;
     }
     const box = boxAt(home, map.getZoom());
-    const loose = { west: box.west - BOX_EPS, south: box.south - BOX_EPS, east: box.east + BOX_EPS, north: box.north + BOX_EPS };
-    if (inBox(lng, lat, loose)) return;
-    map.easeTo({ center: clampToBox(lng, lat, box), duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
+    // En la Península también vale la zona de Ceuta y Melilla: se rebota al punto más
+    // cercano de cualquiera de las dos cajas (así no salta al norte si se pasa un poco).
+    const boxes = home === 'peninsula' ? [box, ENCLAVES_BOX] : [box];
+    const loose = (b: CenterBox): CenterBox => ({ west: b.west - BOX_EPS, south: b.south - BOX_EPS, east: b.east + BOX_EPS, north: b.north + BOX_EPS });
+    if (boxes.some((b) => inBox(lng, lat, loose(b)))) return;
+    const dist2 = ([x, y]: [number, number]): number => (x - lng) ** 2 + (y - lat) ** 2;
+    const target = boxes.map((b) => clampToBox(lng, lat, b)).reduce((a, b) => (dist2(b) < dist2(a) ? b : a));
+    map.easeTo({ center: target, duration: BOUNCE_MS, easing: easeOutBack }, { nmBounce: true });
   };
 
   // Easter egg del borde, en tiempo real: «fuera de España» = el centro está fuera de
