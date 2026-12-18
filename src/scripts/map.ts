@@ -308,6 +308,9 @@ export async function createMap({ container, categories, onSelect, initialFilter
       : {}),
     minZoom: 4, // provisional: updateMinZoom() lo ajusta tras el encuadre inicial
     attributionControl: false,
+    // Densidad de dibujo con tope 2: en móviles de densidad 3 el canvas pintaría 9 píxeles
+    // por punto; con 2 la GPU trabaja ~45-55 % menos al mover y apenas se nota en nitidez.
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     maxPitch: 0,
     dragRotate: false,
     // Sin inclinación 3D: ni gesto de dos dedos en vertical ni pitch con el ratón,
