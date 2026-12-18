@@ -1,6 +1,7 @@
 /**
  * Genera los WebP de Carto-chan (public/carto-chan/web/<pose>-<ancho>.webp) a partir
- * de los PNG originales de public/carto-chan/ (que no se tocan).
+ * de los PNG originales de brand/carto-chan/ (que no se tocan). Los PNG viven fuera de
+ * public/ para no publicarlos ni subirlos en cada despliegue.
  *
  *   npm run carto:webp
  *
@@ -16,7 +17,9 @@ import sharp from 'sharp';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const DIR = fileURLToPath(new URL('../public/carto-chan/', import.meta.url));
+/** PNG originales (entrada) y WebP para la web (salida). */
+const DIR = fileURLToPath(new URL('../brand/carto-chan/', import.meta.url));
+const OUT = fileURLToPath(new URL('../public/carto-chan/web/', import.meta.url));
 const POSES = ['neutral', 'happy', 'pointing', 'thinking'];
 const withNeko = (list) => [...list, ...list.map((p) => `${p}_neko`)].filter((n) => existsSync(`${DIR}${n}.png`));
 /** Poses que deciden el recorte común. */
@@ -62,7 +65,7 @@ for (const name of [...NAMES, ...EXTRA]) {
       .extract(crop)
       .resize(w, w)
       .webp({ quality: 86, alphaQuality: 100, effort: 6 })
-      .toFile(`${DIR}web/${name}-${w}.webp`);
+      .toFile(`${OUT}${name}-${w}.webp`);
   }
   console.log(`✓ ${name}`);
 }

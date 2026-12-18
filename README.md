@@ -152,7 +152,7 @@ npm run deploy   # = npm run build && wrangler deploy
 | Qué | Licencia |
 | --- | --- |
 | **Código fuente** | Open source bajo **[MIT](LICENSE)** |
-| **Ilustraciones de Carto-chan** (`public/carto-chan/`) | © Álvaro (SanchiDev). **Todos los derechos reservados** (*All rights reserved*) |
+| **Ilustraciones de Carto-chan** (`brand/carto-chan/`, `public/carto-chan/`) | © Álvaro (SanchiDev). **Todos los derechos reservados** (*All rights reserved*) |
 | **Marca NipoMapa** (nombre, lema, sello 図, favicons y `og-image.png`) | © Álvaro (SanchiDev). **Todos los derechos reservados** (*All rights reserved*) |
 | **Datos de lugares** | © colaboradores de OpenStreetMap, bajo [ODbL](https://www.openstreetmap.org/copyright) |
 | **Límites municipales** | © Instituto Geográfico Nacional (Equipamiento Geográfico de Referencia Nacional), [CC BY 4.0](https://www.ign.es), vía [es-atlas](https://github.com/martgnz/es-atlas) |

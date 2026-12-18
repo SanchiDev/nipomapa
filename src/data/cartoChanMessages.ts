@@ -2,7 +2,7 @@
  * Frases de Carto-chan. Edita o añade libremente: el resto del código sólo lee
  * de aquí.
  *
- * Poses (imágenes en /public/carto-chan/):
+ * Poses (WebP en /public/carto-chan/web/, originales en brand/carto-chan/):
  *   - neutral  → reposo, saludo tranquilo
  *   - happy    → recomendar algo, celebrar, agradecer una sugerencia
  *   - pointing → señalar un sitio («¡Sorpréndeme!», ojos con estrellas)

@@ -7,8 +7,8 @@ ES · Qué cubre cada licencia
 1. Código fuente: licencia MIT (ver LICENSE).
 
 2. NO cubiertos por la licencia MIT. Todos los derechos reservados:
-   - Ilustraciones de Carto-chan: todo el contenido de public/carto-chan/
-     (PNG originales y versiones WebP derivadas).
+   - Ilustraciones de Carto-chan: los PNG originales de brand/carto-chan/ y
+     las versiones WebP derivadas de public/carto-chan/.
    - Marca NipoMapa: el nombre «NipoMapa», el lema «Un pedacito de Japón en
      cada rincón de España.», el sello 図 y los archivos public/favicon.svg,
      public/favicon.ico, public/apple-touch-icon.png y public/og-image.png.
@@ -27,7 +27,7 @@ ES · Qué cubre cada licencia
 EN · Summary
 ============
 
-Source code: MIT (see LICENSE). The Carto-chan illustrations (public/carto-chan/)
+Source code: MIT (see LICENSE). The Carto-chan illustrations (brand/carto-chan/, public/carto-chan/)
 and the NipoMapa brand (name, tagline, 図 seal, favicons, og-image) are not
 covered by the MIT license: All rights reserved. Map data © OpenStreetMap
 contributors, ODbL 1.0.
