@@ -68,17 +68,18 @@ const dead = new Set<string>();
  * esperar); tras una vuelta completa sin éxito, espera (backoff exponencial con jitter,
  * o lo que diga Retry-After en un 429) y da otra vuelta, hasta ROUNDS vueltas.
  */
-export async function fetchOverpass(query: string): Promise<OsmElement[]> {
+export async function fetchOverpass(query: string, opts: { rounds?: number } = {}): Promise<OsmElement[]> {
+  const rounds = Math.max(1, opts.rounds ?? ROUNDS);
   const errors: string[] = [];
   const timeoutMs = requestTimeoutMs(query);
-  for (let round = 1; round <= ROUNDS; round++) {
+  for (let round = 1; round <= rounds; round++) {
     let retryAfterMs = 0;
     for (let k = 0; k < OVERPASS_MIRRORS.length; k++) {
       const index = (preferred + k) % OVERPASS_MIRRORS.length;
       const mirror = OVERPASS_MIRRORS[index] as string;
       if (dead.has(mirror)) continue;
       const host = new URL(mirror).host;
-      console.log(`Consultando Overpass en ${host} (vuelta ${round}/${ROUNDS})…`);
+      console.log(`Consultando Overpass en ${host} (vuelta ${round}/${rounds})…`);
       try {
         const res = await fetch(mirror, {
           method: 'POST',
@@ -123,7 +124,7 @@ export async function fetchOverpass(query: string): Promise<OsmElement[]> {
         console.warn(`${msg}; pruebo el siguiente servidor`);
       }
     }
-    if (round < ROUNDS) {
+    if (round < rounds) {
       const wait = Math.max(retryAfterMs, backoff(round));
       console.warn(`Ningún servidor respondió; nueva vuelta en ${Math.round(wait / 1000)} s`);
       await sleep(wait);

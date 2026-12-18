@@ -39,7 +39,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Agent, fetch } from 'undici';
 import { COURTESY_PAUSE_MS, fetchOverpass, type OsmElement } from './lib/osm.ts';
 import { closureReason } from './lib/osm-rules.ts';
-import { sameName } from './lib/dedupe.ts';
+import { distanceM, sameName } from './lib/dedupe.ts';
 import {
   COMMERCE,
   chainOf,
@@ -48,7 +48,6 @@ import {
   enrichmentPatch,
   explicitTagOf,
   ignoredPlatform,
-  isCommerce,
   isDeadWeb,
   pickEnclosing,
   rootOf,
@@ -79,13 +78,16 @@ const OSM_CHUNK = 100;
 const FOREACH_CHUNK = 10;
 /** Pausa entre consultas con foreach (más pesadas que las de metadatos). */
 const FOREACH_PAUSE_MS = 8_000;
+/** Sitios por consulta de «comercios alrededor» (una consulta sobre el conjunto, sin foreach). */
+const COMMERCE_CHUNK = 100;
 /**
- * Caché de respuestas de Overpass en .cache-osm/calidad-<hash>.json, válida 24 h: si un
- * lote falla, al relanzar sólo se piden los que faltan. --no-cache la ignora.
+ * Caché de respuestas de Overpass en .cache-osm/calidad-<hash>.json, válida 3 días: si un
+ * lote falla, al relanzar sólo se piden los que faltan. --no-cache la ignora. La clave es
+ * el texto de la consulta: cambiar una consulta o su lote invalida sólo esa fase.
  */
 const USE_CACHE = !process.argv.includes('--no-cache');
 const CACHE_DIR = '.cache-osm';
-const CACHE_MS = 24 * 3600 * 1000;
+const CACHE_MS = 3 * 24 * 3600 * 1000;
 /** Webs comprobadas a la vez, plazo de cada una y espera mínima antes de repetir. */
 const WEB_CONCURRENCY = 8;
 const WEB_TIMEOUT_MS = 15_000;
@@ -103,7 +105,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** Overpass con caché por consulta. Devuelve null si falla (el lote queda sin datos). */
 let overpassFailures = 0;
 let overpassCalls = 0;
-async function overpassCached(query: string, pauseMs: number): Promise<OsmElement[] | null> {
+async function overpassCached(query: string, pauseMs: number, rounds?: number): Promise<OsmElement[] | null> {
   overpassCalls++;
   const file = join(CACHE_DIR, `calidad-${createHash('sha1').update(query).digest('hex').slice(0, 16)}.json`);
   if (USE_CACHE) {
@@ -114,7 +116,7 @@ async function overpassCached(query: string, pauseMs: number): Promise<OsmElemen
     }
   }
   try {
-    const elements = await fetchOverpass(query);
+    const elements = await fetchOverpass(query, rounds ? { rounds } : {});
     mkdirSync(CACHE_DIR, { recursive: true });
     writeFileSync(file, JSON.stringify(elements));
     await sleep(pauseMs);
@@ -122,7 +124,7 @@ async function overpassCached(query: string, pauseMs: number): Promise<OsmElemen
   } catch (err) {
     overpassFailures++;
     console.warn(`  Lote sin datos (${errMsg(err).split('\n')[0]}); se sigue con el resto`);
-    await sleep(pauseMs * 2);
+    await sleep(pauseMs);
     return null;
   }
 }
@@ -380,16 +382,42 @@ const ENCLOSING_BODY = `  .p is_in->.a;
   .e out tags;`;
 
 /**
- * Comercios a 75 y 150 m: dos «out count». Aquí sí vale un regex sobre amenity: el primer
- * filtro es el radio (pocos elementos), no el índice global de etiquetas.
+ * Comercios y locales a 75 y 150 m de cada sitio. Una sola consulta por cada
+ * COMMERCE_CHUNK sitios: around sobre el CONJUNTO (no un foreach por sitio, que con lotes
+ * de 10 tardaba más de una hora el 17/12) y sólo coordenadas (out skel center). Las
+ * distancias se calculan aquí. Un regex sobre amenity vale porque el primer filtro es el
+ * radio, no el índice global de etiquetas.
+ * Devuelve sólo los sitios de lotes que respondieron: el resto queda «sin saber».
  */
-const commerceBody = (): string => {
-  const stmts = (r: number) =>
-    Object.entries(COMMERCE)
-      .map(([k, v]) => (v === true ? `nwr(around.p:${r})["${k}"];` : `nwr(around.p:${r})["${k}"~"^(${v.join('|')})$"];`))
-      .join(' ');
-  return `  (${stmts(75)})->.c1;\n  .c1 out count;\n  (${stmts(150)})->.c2;\n  .c2 out count;`;
-};
+async function fetchCommerce(points: { osmId: string; lon: number; lat: number }[]): Promise<Map<string, [number, number]>> {
+  const out = new Map<string, [number, number]>();
+  const filters = Object.entries(COMMERCE).map(([k, v]) => (v === true ? `["${k}"]` : `["${k}"~"^(${v.join('|')})$"]`));
+  for (let i = 0; i < points.length; i += COMMERCE_CHUNK) {
+    const chunk = points.slice(i, i + COMMERCE_CHUNK);
+    console.log(`OSM: comercios alrededor ${i + 1}–${i + chunk.length} de ${points.length}`);
+    const query = `[out:json][timeout:90];\n${splitIds(chunk.map((p) => p.osmId))}->.p;\n(\n  ${filters.map((f) => `nwr(around.p:150)${f};`).join('\n  ')}\n);\nout skel center qt;\n`;
+    // Dos vueltas por los espejos como mucho: si falla, se relanza y la caché hace el resto.
+    const elements = await overpassCached(query, COURTESY_PAUSE_MS, 2);
+    if (!elements) continue;
+    const found = elements.flatMap((el) => {
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      return lat === undefined || lon === undefined ? [] : [{ key: `${el.type}/${el.id}`, lon, lat }];
+    });
+    for (const p of chunk) {
+      let c75 = 0;
+      let c150 = 0;
+      for (const f of found) {
+        if (f.key === p.osmId) continue; // él mismo no cuenta
+        const d = distanceM(p.lon, p.lat, f.lon, f.lat);
+        if (d <= 150) c150++;
+        if (d <= 75) c75++;
+      }
+      out.set(p.osmId, [c75, c150]);
+    }
+  }
+  return out;
+}
 
 /**
  * ¿Hay a 60 m otro elemento con nombre equivalente? (el borrado fue sustituido).
@@ -484,7 +512,14 @@ async function auditQueue(db: SupabaseClient, deadWebs: Map<string, string>, rep
     .flatMap(osmOf)
     .filter((x) => x.startsWith('node/') && meta.has(x) && !meta.get(x)?.tags['addr:street'] && !meta.get(x)?.tags['addr:place']);
   const enclosing = await foreachQuery('edificios contenedores', [...new Set(needAddress)], ENCLOSING_BODY);
-  const commerce = await foreachQuery('comercios alrededor', present, commerceBody());
+  // Coordenadas: las del lugar en NipoMapa (las mismas que las de OSM al importarlo).
+  const locOf = new Map(queue.flatMap((r) => osmOf(r).map((x) => [x, lngLat(r.location)] as const)));
+  const commerce = await fetchCommerce(
+    present.flatMap((osmId) => {
+      const ll = locOf.get(osmId);
+      return ll ? [{ osmId, lon: ll[0], lat: ll[1] }] : [];
+    }),
+  );
 
   // Elementos borrados: ¿hay un sustituto con el mismo nombre al lado?
   const missing = queue
@@ -529,11 +564,7 @@ async function auditQueue(db: SupabaseClient, deadWebs: Map<string, string>, rep
     // falló, no se sabe: más vale revisar que dar por cerrado.
     const osmMissing = !m && checked.has(r.id) && !replacedBy;
     const counts = osmId ? (commerce.get(osmId) ?? null) : null;
-    const total = (k: number): number | null => {
-      const c = counts?.[k];
-      if (!c?.tags || !m) return null;
-      return Math.max(0, Number(c.tags['total'] ?? 0) - (isCommerce(m.tags) ? 1 : 0));
-    };
+    const total = (k: 0 | 1): number | null => (counts ? counts[k] : null);
     const munCount = r.municipality_id !== null ? (perMunicipality.get(r.municipality_id) ?? 0) : null;
     const closed = m ? closureReason(m.tags) : null;
     const c: Classification = classify(
