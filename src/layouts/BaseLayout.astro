@@ -19,9 +19,14 @@ interface Props {
   jsonLd?: Record<string, unknown>[];
   /** Pantalla completa (mapa) sin cabecera/pie fijos. */
   fullBleed?: boolean;
+  /**
+   * Sin zoom de página (solo el mapa): el pellizco sobre buscador, píldoras o ficha
+   * descolocaba toda la interfaz en iOS. Ver .nm-lock-zoom en global.css.
+   */
+  lockZoom?: boolean;
 }
 
-const { title, description, canonicalPath, noindex = false, ogImage, ogImageAlt, ogImageMeta, jsonLd = [], fullBleed = false } = Astro.props;
+const { title, description, canonicalPath, noindex = false, ogImage, ogImageAlt, ogImageMeta, jsonLd = [], fullBleed = false, lockZoom = false } = Astro.props;
 const site = Astro.site ?? new URL('https://nipomapa.es');
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, site).toString();
 // La portada ya empieza por «NipoMapa» (con el lema); el resto de páginas lo llevan al final.
@@ -35,10 +40,13 @@ const imageAlt = ogImageAlt ?? `NipoMapa: ${TAGLINE} Sello 図 y Carto-chan señ
 const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g, '\\u003c');
 ---
 <!doctype html>
-<html lang="es">
+<html lang="es" class:list={[lockZoom && 'nm-lock-zoom']}>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    {/* maximum-scale=1 (solo en el mapa): iOS deja de ampliar la página al enfocar el buscador
+        y Android no permite pellizcar la interfaz. iOS ignora el tope para el pellizco: eso lo
+        frenan touch-action y los gesture* de abajo. */}
+    <meta name="viewport" content={`width=device-width, initial-scale=1${lockZoom ? ', maximum-scale=1' : ''}, viewport-fit=cover`} />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
@@ -100,6 +108,16 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     )}
     {/* iOS Safari solo aplica :active (respuesta táctil .nm-press) si hay un touchstart registrado. */}
     <script>document.addEventListener('touchstart', () => {}, { passive: true });</script>
+    {/* Safari (iOS) emite gesturestart/gesturechange al pellizcar: cancelarlos impide el zoom de
+        página sobre la interfaz flotante. El mapa no los usa (MapLibre lee touch*), así que sigue
+        haciendo zoom con dos dedos. */}
+    {lockZoom && (
+      <script is:inline>
+        for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+          document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+        }
+      </script>
+    )}
     {/* Ilustraciones propias (Carto-chan, sello 図): sin menú contextual ni «Guardar imagen» al mantener pulsado. */}
     <script>
       document.addEventListener('contextmenu', (event) => {

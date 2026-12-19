@@ -255,6 +255,17 @@ html.dark .search-frost {
 }
 
 /*
+ * Mapa a pantalla completa (BaseLayout lockZoom): la página no hace zoom. pan-x pan-y deja
+ * desplazar listas (resultados, ficha rápida, píldoras) pero quita el pellizco y el doble
+ * toque que ampliaban buscador, píldoras o ficha en iOS. El canvas del mapa lleva
+ * touch-action:none (abajo) y MapLibre gestiona allí su propio zoom con dos dedos.
+ */
+html.nm-lock-zoom,
+html.nm-lock-zoom body {
+  touch-action: pan-x pan-y;
+}
+
+/*
  * Sin selección ni arrastre nativo sobre el mapa: si hay texto seleccionado en la página,
  * Chrome y Safari arrastran esa selección (con una copia fantasma del canvas) en vez de
  * dejar que MapLibre mueva el mapa. Se completa con el dragstart de map.ts.

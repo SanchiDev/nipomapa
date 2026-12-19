@@ -147,7 +147,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 
 <style>
   @reference "../styles/global.css";
-  .field { @apply mt-1 block w-full rounded-lg border border-sumi/20 bg-paper px-3 py-2; }
+  /* 16 px en móvil: con menos, iOS Safari amplía toda la página al enfocar el campo. */
+  .field { @apply mt-1 block w-full rounded-lg border border-sumi/20 bg-paper px-3 py-2 text-base sm:text-sm; }
   /* Placeholder del select en gris (también legible en oscuro); las opciones, en tinta normal. */
   .category-select:invalid { @apply text-nezumi; }
   .category-select option,

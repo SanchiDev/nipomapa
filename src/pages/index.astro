@@ -66,6 +66,7 @@ if (sharedSlug) {
   ogImageMeta={shared ? { type: 'image/png', width: 1200, height: 630 } : undefined}
   jsonLd={[websiteJsonLd(site)]}
   fullBleed
+  lockZoom
 >
   <main class="relative h-[100vh] w-full supports-[height:100dvh]:h-dvh">
     <h1 class="sr-only">NipoMapa: mapa de restaurantes japoneses, tiendas de manga y anime y cultura japonesa en España</h1>
@@ -87,7 +88,7 @@ if (sharedSlug) {
           <input id="q" name="q" type="search" placeholder="Buscar ramen, tienda, ciudad…" autocomplete="off" spellcheck="false"
             data-ph-long="Buscar ramen, tienda, ciudad…" data-ph-short="Buscar sitio o ciudad…"
             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
-            class="w-full min-w-0 rounded-r-lg bg-transparent py-2.5 pr-10 pl-3 text-[13.5px] placeholder-shown:pr-3 outline-none sm:text-sm placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
+            class="w-full min-w-0 rounded-r-lg bg-transparent py-2.5 pr-10 pl-3 text-base placeholder-shown:pr-3 outline-none sm:text-sm placeholder:text-nezumi/80 [&::-webkit-search-cancel-button]:appearance-none" />
           {/* En móviles estrechos (<420 px) el placeholder largo se cortaba en «ciudad»: se cambia
               al corto en cuanto se analiza el input (antes del primer pintado, sin parpadeo) y al girar o redimensionar. */}
           <script is:inline>
@@ -145,10 +146,13 @@ if (sharedSlug) {
       {/* Ningún contenedor de la barra captura clics: sólo lo visible (cápsula, «+ Sugerir», sol/luna,
           píldoras) lleva pointer-events-auto. Las filas y las <nav> ocupan todo el ancho y su parte
           transparente (a la derecha de las píldoras) tapaba los pines de la franja superior.
-          Deslizar las píldoras sigue funcionando: el desplazamiento sube desde la píldora a su <nav>. */}
+          Excepción: cada <nav> desplazable sí captura toques (iOS Safari no desliza un contenedor con
+          pointer-events:none aunque el dedo empiece en una píldora), pero se ciñe a sus píldoras
+          (self-start + tope de ancho), así que no tapa el mapa a su derecha. touch-action:pan-x
+          reserva el gesto horizontal para la barra: ni el mapa ni la página se lo llevan. */}
       <div id="filter-bar" class="pointer-events-none flex flex-col gap-1.5">
       <nav id="filters" aria-label="Filtrar por categoría"
-        class="[&>*]:pointer-events-auto -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
+        class="chip-bar pointer-events-auto -mx-3 flex max-w-[calc(100%+1.5rem)] gap-2 self-start overflow-x-auto px-3 pb-1 sm:mx-0 sm:max-w-full sm:px-0">
         <button type="button" data-cat="" aria-pressed={initialRoot === null ? 'true' : 'false'} class="chip nm-press">
           Todos
         </button>
@@ -167,7 +171,7 @@ if (sharedSlug) {
       </nav>
       {/* Segunda fila: sólo con una rama elegida y sólo subcategorías con lugares (ver script). */}
       <nav id="subfilters" aria-label="Filtrar por subcategoría" hidden
-        class="[&>*]:pointer-events-auto -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] sm:mx-0 sm:px-0">
+        class="chip-bar pointer-events-auto -mx-3 flex max-w-[calc(100%+1.5rem)] gap-1.5 self-start overflow-x-auto px-3 pb-1 sm:mx-0 sm:max-w-full sm:px-0">
         <button type="button" data-sub="" aria-pressed="true" class="chip-sm nm-press">Todas</button>
         {tree.roots.flatMap((root) => subsOf(root.id).map((sub) => (
           <button type="button" data-sub={sub.slug} data-root={root.slug} hidden aria-pressed="false" class="chip-sm nm-press">{sub.name_es}</button>
@@ -233,6 +237,19 @@ if (sharedSlug) {
    * Solo `backdrop-filter` (sin la línea -webkit-: el minificador se quedaría solo
    * con la prefijada; ver washi-panel en global.css).
    */
+  /*
+   * Barras desplazables de píldoras. touch-action:pan-x: el gesto horizontal es de la barra
+   * (en iOS ni la página ni el pellizco se lo llevan; el toque sobre una píldora sigue siendo
+   * clic). overscroll contenido para que al llegar al final no arrastre nada detrás.
+   */
+  .chip-bar {
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chip-bar::-webkit-scrollbar { display: none; }
+
   .chip,
   .chip-sm {
     --chip-alpha: 95%;
