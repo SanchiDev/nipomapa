@@ -261,8 +261,66 @@ html.dark .search-frost {
  * touch-action:none (abajo) y MapLibre gestiona allí su propio zoom con dos dedos.
  */
 html.nm-lock-zoom,
-html.nm-lock-zoom body {
+html.nm-lock-zoom body,
+html.nm-lock-zoom body :where(:not(#map, #map *)) {
+  /* También en cada elemento (no solo html/body): Safari en iPad seguía ampliando al
+     pellizcar sobre la ficha rápida, que es su propio contenedor con scroll. :where()
+     deja la especificidad baja para que .chip-bar (pan-x) y #map (none) ganen. */
   touch-action: pan-x pan-y;
+}
+
+/*
+ * Zonas seguras (notch, isla y barra de inicio de iPhone/iPad). BaseLayout usa
+ * viewport-fit=cover, así que en horizontal la cámara tapaba el buscador y la barra
+ * de inicio la ficha rápida y Carto-chan. El mapa sigue llegando hasta el borde; solo
+ * se apartan los paneles. Reglas sin @layer: ganan a las utilidades de Tailwind; los
+ * controles de MapLibre llevan #map delante para ganar a maplibre-gl.css y al <style> de index.
+ * env() vale 0 fuera de iOS/iPadOS, y ahí todo queda como antes.
+ */
+#topbar {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+#carto-chan {
+  left: calc(0.375rem + env(safe-area-inset-left));
+  bottom: calc(var(--sheet-h, 0px) + 0.5rem + env(safe-area-inset-bottom));
+}
+#map .maplibregl-ctrl-top-right,
+#map .maplibregl-ctrl-bottom-right {
+  right: env(safe-area-inset-right);
+}
+#map .maplibregl-ctrl-top-right {
+  top: env(safe-area-inset-top);
+}
+@media (max-width: 639px) {
+  #quick {
+    left: calc(0.5rem + env(safe-area-inset-left));
+    right: calc(0.5rem + env(safe-area-inset-right));
+    bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+  /* --sheet-h no cuenta el margen inferior seguro: se suma aquí. */
+  #map .maplibregl-ctrl-bottom-right {
+    bottom: calc(var(--sheet-h, 0px) + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 640px) {
+  #topbar {
+    padding-top: max(1rem, env(safe-area-inset-top));
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: calc(8rem + env(safe-area-inset-right));
+  }
+  #quick {
+    left: calc(1rem + env(safe-area-inset-left));
+  }
+  #carto-chan {
+    left: calc(0.75rem + env(safe-area-inset-left));
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  #map .maplibregl-ctrl-bottom-right,
+  #map .maplibregl-ctrl-bottom-left {
+    bottom: env(safe-area-inset-bottom);
+  }
 }
 
 /*
@@ -303,7 +361,7 @@ html.nm-lock-zoom body {
    debajo de Carto-chan (96 px desde 6 px a la izquierda): deja libre ese hueco y parte en dos
    líneas si hace falta. */
 @media (max-width: 639px) {
-  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  #map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
     box-sizing: border-box;
     max-width: calc(100vw - 7.5rem);
   }

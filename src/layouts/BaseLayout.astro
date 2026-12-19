@@ -56,6 +56,11 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
     <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
+    {/* Nombre corto al «Añadir a pantalla de inicio» en iPhone/iPad (si no, usa el <title> entero). */}
+    <meta name="apple-mobile-web-app-title" content="NipoMapa" />
+    {/* Safari convertía en enlaces azules los números con pinta de teléfono (códigos postales,
+        horarios): los teléfonos reales ya llevan su tel: explícito. */}
+    <meta name="format-detection" content="telephone=no" />
     {/* Shippori Mincho solo para marca y títulos (.font-display); display=swap no bloquea el texto. */}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -113,9 +118,23 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
         haciendo zoom con dos dedos. */}
     {lockZoom && (
       <script is:inline>
-        for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
-          document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
-        }
+        (() => {
+          // gesture* se cancelan en toda la página: MapLibre no los usa (lee touch* y wheel).
+          for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+            document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+          }
+          // touchmove y rueda con Ctrl, solo fuera del mapa: dentro los gestiona MapLibre.
+          const outsideMap = (e) => !(e.target instanceof Element && e.target.closest('#map'));
+          // Red de seguridad en iPad: dos dedos moviéndose fuera del mapa nunca hacen zoom.
+          // Con un dedo no se cancela nada: las listas y la ficha siguen desplazándose.
+          document.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 1 && outsideMap(e)) e.preventDefault();
+          }, { passive: false });
+          // Pellizco en el trackpad del Mac (Chrome/Firefox lo envían como rueda con Ctrl).
+          document.addEventListener('wheel', (e) => {
+            if (e.ctrlKey && outsideMap(e)) e.preventDefault();
+          }, { passive: false });
+        })();
       </script>
     )}
     {/* Ilustraciones propias (Carto-chan, sello 図): sin menú contextual ni «Guardar imagen» al mantener pulsado. */}
