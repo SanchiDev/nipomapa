@@ -4,12 +4,12 @@
  * cabecera SVG de place-banner, que escapa todo texto variable.
  */
 import type { QuickPlace } from '../lib/types';
-import { cartoForgetPlace, cartoPlaceCategory, cartoPlaceOpened, cartoReactToPlace, cartoSay } from '../lib/carto-chan';
+import { cartoForgetPlace, cartoPlaceCategory, cartoPlaceOpened, cartoReactToPlace, cartoSaved, cartoSay } from '../lib/carto-chan';
 import { placeBannerSvg } from '../lib/place-banner';
 import { googleDirectionsUrl } from '../lib/maps';
 import { enableSwipeDismiss } from './swipe-dismiss';
 import { shareLink } from './share';
-import { bindSaveButton } from './saved';
+import { bindSaveButton, isSaved, savedPlaces } from './saved';
 import { formatOpeningHours, openStatus } from '../lib/opening-hours';
 import { madridTime } from '../lib/carto-facts';
 
@@ -114,6 +114,10 @@ function saveButton(place: QuickPlace): HTMLButtonElement {
   button.firstElementChild?.setAttribute('data-saved-icon', '');
   button.lastElementChild?.setAttribute('data-saved-label', '');
   bindSaveButton(button, { slug: place.slug, name: place.name, category: place.category.name, city: place.city ?? undefined });
+  // Después del de bindSaveButton (ya guardado o quitado): Carto-chan lo celebra al guardar.
+  button.addEventListener('click', () => {
+    if (isSaved(place.slug)) cartoSaved(savedPlaces().length);
+  });
   return button;
 }
 

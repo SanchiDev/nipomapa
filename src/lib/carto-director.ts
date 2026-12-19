@@ -2,7 +2,7 @@
  * «Director» de las frases de Carto-chan: memoria común a todos los disparadores
  * (baraja general, reacciones a sitios, filtros, easter eggs…) para que no repita
  * una frase reciente aunque llegue por otro camino, y tiempos mínimos entre frases
- * del mismo tipo. Todo en memoria: se olvida al recargar (nada en localStorage).
+ * del mismo tipo. Las recientes, en sessionStorage (solo esta pestaña; nada en localStorage).
  * Sin dependencias del DOM: se puede probar con node --test.
  */
 import type { CartoTip } from '../data/cartoChanMessages';
@@ -11,6 +11,25 @@ import type { CartoTip } from '../data/cartoChanMessages';
 export const RECENT_MAX = 15;
 
 const recent: string[] = [];
+
+/*
+ * La memoria sobrevive a las recargas de la misma pestaña (sessionStorage): así el saludo
+ * de una visita nueva no repite el de hace un momento. Se olvida al cerrar la pestaña.
+ */
+const STORE = 'nipomapa:carto-recientes';
+try {
+  const saved: unknown = typeof sessionStorage === 'undefined' ? [] : JSON.parse(sessionStorage.getItem(STORE) ?? '[]');
+  if (Array.isArray(saved)) recent.push(...saved.filter((k): k is string => typeof k === 'string').slice(-RECENT_MAX));
+} catch {
+  /* almacenamiento bloqueado o dato roto: se empieza de cero */
+}
+function persist(): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(STORE, JSON.stringify(recent));
+  } catch {
+    /* sin almacenamiento: solo memoria */
+  }
+}
 
 /** Clave con la que se recuerda una frase (la plantilla si tiene huecos). */
 export const tipKey = (tip: CartoTip): string => tip.key ?? tip.text;
@@ -22,6 +41,7 @@ export function remember(tip: CartoTip): void {
   if (at !== -1) recent.splice(at, 1);
   recent.push(key);
   if (recent.length > RECENT_MAX) recent.shift();
+  persist();
 }
 
 /** ¿Está entre las RECENT_MAX últimas frases dichas? */

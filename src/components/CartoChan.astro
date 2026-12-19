@@ -229,7 +229,9 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     CARTO_NEARBY_PICK_EVENT,
     CARTO_NEKO_EVENT,
     CARTO_SURPRISE_EVENT,
+    cartoHourTips,
     cartoMomentTip,
+    cartoSeasonTips,
     cartoNekoActive,
     cartoOpenSlug,
     formatDistance,
@@ -614,7 +616,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
    * Baraja general (bienvenidas + consejos + curiosidades): única fuente de la
    * bienvenida, del toque y del rotador. Se baraja y no repite hasta agotarla.
    */
-  const DECK: CartoTip[] = [...WELCOME_MESSAGES, ...TIP_MESSAGES, ...CURIOSITY_MESSAGES];
+  const DECK: CartoTip[] = [...WELCOME_MESSAGES, ...TIP_MESSAGES, ...CURIOSITY_MESSAGES, ...cartoSeasonTips(), ...cartoHourTips()];
   let queue: CartoTip[] = [];
   let lastTip: CartoTip | undefined;
   const shuffle = <T,>(list: T[]): T[] => {

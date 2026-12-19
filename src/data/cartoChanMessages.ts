@@ -351,6 +351,26 @@ export const CURIOSITY_MESSAGES: CartoTip[] = [
   { pose: 'pointing', text: 'El judo lo fundó Jigorō Kanō en 1882. Su nombre significa «camino de la suavidad».' },
   { pose: 'happy', text: 'Mucho «wasabi» fuera de Japón es rábano picante teñido. El de verdad es más suave y aromático.' },
   { pose: 'happy', text: '¡Kanpai! Así se brinda en Japón. Lo educado es servir la copa de los demás, no la tuya.' },
+  // Japón curioso
+  { pose: 'happy', text: 'En 2023 Japón volvió a contar sus islas: ¡más de 14.000!' },
+  { pose: 'pointing', text: 'El shinkansen se inauguró en 1964, justo antes de los Juegos de Tokio.' },
+  { pose: 'thinking', text: 'En Japón no se deja propina: hasta puede resultar incómodo.' },
+  { pose: 'happy', text: 'Los emojis nacieron en Japón en 1999, obra de Shigetaka Kurita.' },
+  { pose: 'happy', text: 'Las mascotas locales (yuru-kyara) arrasan en Japón. ¡Como yo aquí!' },
+  { pose: 'pointing', text: 'En Kioto, el Sanjūsangen-dō guarda 1.001 estatuas de Kannon.' },
+  { pose: 'thinking', text: 'Para subir al Fuji, la temporada va de julio a principios de septiembre.' },
+  { pose: 'neutral', text: 'En Japón se conduce por la izquierda, como en el Reino Unido.' },
+  { pose: 'happy', text: 'Japón tiene unos 4 millones de máquinas expendedoras. ¡De casi todo!' },
+  // Japón en España
+  { pose: 'pointing', text: 'En Coria del Río hay una estatua del samurái Hasekura Tsunenaga.' },
+  { pose: 'pointing', text: 'El navarro Francisco Javier llegó a Japón en 1549.' },
+  { pose: 'happy', text: 'El bizcocho japonés kasutera debe su nombre a Castilla.' },
+  { pose: 'happy', text: '«Arigatō» no viene de «obrigado»: es pura casualidad.' },
+  { pose: 'thinking', text: 'El arroz bomba es japónica, de la misma familia que el del sushi.' },
+  { pose: 'pointing', text: 'El Botánico de Madrid guarda los bonsáis que donó Felipe González.' },
+  { pose: 'neutral', text: 'España y Japón firmaron su primer tratado moderno en 1868.' },
+  { pose: 'happy', text: 'Iniesta jugó en el Vissel Kobe: hay mucho cariño futbolero entre ambos.' },
+  { pose: 'neutral', text: 'Varias Escuelas Oficiales de Idiomas enseñan japonés. ¡Ganbatte!' },
 ];
 
 /** Frases del botón «¡Sorpréndeme!» (se elige una al azar). */
@@ -492,18 +512,64 @@ export interface CalendarTip extends CartoTip {
 }
 
 export const CALENDAR_MESSAGES: CalendarTip[] = [
+  // Enero
   { from: [1, 1], to: [1, 3], pose: 'happy', text: '¡Akemashite omedetō! Año Nuevo en Japón: osechi y santuario.' },
+  { from: [1, 4], to: [1, 31], pose: 'happy', text: 'En enero se parte el kagami mochi, el pastel de arroz de Año Nuevo.' },
+  { from: [1, 4], to: [1, 31], pose: 'neutral', text: 'El 2.º lunes de enero, Japón celebra la mayoría de edad (Seijin no hi).' },
+  { from: [1, 1], to: [2, 28], pose: 'happy', text: 'Con este frío, un ramen tonkotsu calienta más que una manta.' },
+  // Febrero
   { from: [2, 2], to: [2, 4], pose: 'happy', text: 'Por estas fechas es Setsubun: ¡judías contra los demonios!' },
+  { from: [2, 1], to: [2, 28], pose: 'happy', text: 'Febrero: en Japón florecen los ciruelos (ume), antesala del sakura.' },
+  { from: [2, 1], to: [2, 14], pose: 'happy', text: 'En Japón, el chocolate de San Valentín se devuelve el 14 de marzo.' },
+  { from: [2, 1], to: [2, 28], pose: 'pointing', text: 'En febrero, Sapporo llena sus calles de esculturas de nieve.' },
+  // Marzo
   { from: [3, 3], to: [3, 3], pose: 'happy', text: 'Hoy es Hinamatsuri, el día de las niñas: muñecas hina.' },
+  { from: [3, 1], to: [3, 31], pose: 'neutral', text: 'Marzo es mes de graduaciones en Japón: el curso acaba con los cerezos.' },
+  { from: [3, 1], to: [4, 10], pose: 'pointing', text: 'En Japón, las noticias del tiempo siguen el «frente del cerezo».' },
+  // Marzo–abril
   { from: [3, 20], to: [4, 15], pose: 'happy', text: 'Temporada de hanami: picnic bajo los cerezos en flor.' },
+  { from: [3, 20], to: [4, 30], pose: 'happy', text: 'Sakura mochi: dulce rosa envuelto en hoja de cerezo. ¡Típico ahora!' },
+  // Abril
+  { from: [4, 1], to: [4, 30], pose: 'neutral', text: 'Abril en Japón: empiezan el curso escolar y el año fiscal.' },
+  { from: [4, 20], to: [5, 6], pose: 'happy', text: 'Llega la Golden Week, las vacaciones estrella de Japón.' },
+  // Mayo
   { from: [5, 5], to: [5, 5], pose: 'happy', text: 'Hoy es Kodomo no hi: ¡carpas koi de tela al viento!' },
+  { from: [5, 1], to: [5, 31], pose: 'happy', text: 'En mayo llega el shincha, el primer té verde del año en Japón.' },
+  { from: [5, 1], to: [5, 10], pose: 'happy', text: 'En mayo ondean los koinobori, carpas de tela por los niños de la casa.' },
+  // Junio
+  { from: [6, 1], to: [6, 30], pose: 'neutral', text: 'Junio es tsuyu en Japón: lluvias y hortensias (ajisai) en flor.' },
+  { from: [6, 1], to: [8, 31], pose: 'happy', text: 'Con el calor llega el hiyashi chūka: ramen frío. ¡Pregúntalo!' },
+  { from: [6, 1], to: [6, 30], pose: 'happy', text: 'En junio, en Japón se sale a ver luciérnagas (hotaru) al anochecer.' },
+  // Julio
   { from: [7, 7], to: [7, 7], pose: 'happy', text: '¡Tanabata! Hoy se cuelgan deseos en cañas de bambú.' },
+  { from: [7, 1], to: [7, 31], pose: 'happy', text: 'Julio en Japón: furin, campanillas de viento que suenan a frescor.' },
+  { from: [7, 1], to: [8, 31], pose: 'happy', text: 'Kakigōri: hielo raspado con sirope, el postre japonés del verano.' },
+  { from: [7, 1], to: [8, 31], pose: 'pointing', text: 'En verano, Japón se llena de hanabi: festivales de fuegos artificiales.' },
+  // Agosto
   { from: [8, 13], to: [8, 16], pose: 'neutral', text: 'Estos días es Obon: farolillos para los antepasados.' },
+  { from: [8, 1], to: [8, 31], pose: 'happy', text: 'Agosto en Japón: yukata, farolillos y matsuri de verano.' },
+  { from: [8, 1], to: [8, 31], pose: 'happy', text: 'En Obon se baila el bon odori en corro, al son de los taiko.' },
+  // Septiembre
+  { from: [9, 1], to: [9, 30], pose: 'happy', text: 'Septiembre: tsukimi, mirar la luna llena de otoño con dangos.' },
+  { from: [9, 1], to: [10, 31], pose: 'happy', text: 'Otoño en Japón: temporada de sanma a la parrilla y castañas.' },
+  { from: [9, 1], to: [9, 30], pose: 'neutral', text: 'En septiembre, Japón honra a sus mayores en el Día del Respeto.' },
+  // Octubre
+  { from: [10, 1], to: [10, 31], pose: 'pointing', text: 'Octubre de 1614: la embajada de Hasekura desembarca en Sanlúcar.' },
+  { from: [10, 1], to: [10, 31], pose: 'happy', text: 'Otoño en Japón: llega el matsutake, la seta más cotizada del país.' },
+  { from: [10, 20], to: [10, 31], pose: 'happy', text: 'Halloween arrasa en Japón: Shibuya se llena de disfraces el 31.' },
+  // Noviembre
   { from: [11, 1], to: [11, 30], pose: 'happy', text: 'Mes de momiji: los arces japoneses se tiñen de rojo.' },
+  { from: [11, 1], to: [11, 15], pose: 'happy', text: 'Shichi-go-san (15/11): niños de 3, 5 y 7 años visitan el santuario.' },
+  { from: [11, 1], to: [11, 30], pose: 'pointing', text: 'En Japón, el kōyō (hojas de otoño) atrae casi tanto como el hanami.' },
+  // Diciembre
   { from: [12, 1], to: [12, 23], pose: 'happy', text: 'Diciembre en Japón: bōnenkai, cenas para «olvidar el año».' },
+  { from: [12, 1], to: [12, 30], pose: 'neutral', text: 'Antes de Año Nuevo, en Japón toca ōsōji: limpieza general.' },
+  { from: [12, 1], to: [2, 28], pose: 'happy', text: 'Invierno es tiempo de nabe: guiso japonés para compartir.' },
   { from: [12, 24], to: [12, 25], pose: 'happy', text: 'En Japón, en Nochebuena se cena pollo frito. ¡Desde los 70!' },
+  { from: [12, 26], to: [12, 31], pose: 'pointing', text: 'En Nochevieja, los templos japoneses tocan la campana 108 veces.' },
   { from: [12, 31], to: [12, 31], pose: 'happy', text: 'Ōmisoka: soba en Nochevieja, fideos largos, vida larga.' },
 ];
+
 
 /** Hora del día (minutos desde las 00:00, ambos incluidos; `days` 0 = lunes, opcional). */
 export interface HourTip extends CartoTip {
@@ -519,6 +585,12 @@ export const HOUR_MESSAGES: HourTip[] = [
   { from: 0, to: 6 * 60, pose: 'neutral', text: '¿De madrugada? Buen momento para planear una ruta.' },
   { from: 10 * 60, to: 13 * 60, days: [5, 6], pose: 'happy', text: 'Fin de semana: ¿jardín japonés o tarde de librerías?' },
   { from: 11 * 60, to: 20 * 60, days: [0], pose: 'thinking', text: 'Lunes: muchos restaurantes descansan. Mira su horario.' },
+  { from: 7 * 60, to: 11 * 60, pose: 'thinking', text: 'Desayuno japonés: arroz, sopa de miso y pescado. ¿Te atreves?' },
+  { from: 13 * 60, to: 15 * 60 + 30, pose: 'thinking', text: '¿Ramen, sushi o un teishoku? Es la hora perfecta para decidir.' },
+  { from: 17 * 60, to: 19 * 60 + 30, pose: 'happy', text: '¿Merienda? Un matcha latte y un dorayaki nunca fallan.' },
+  { from: 17 * 60, to: 19 * 60 + 30, pose: 'happy', text: '¡Hora de merendar! Mira «Matcha y dulces» en los filtros.' },
+  { from: 20 * 60 + 30, to: 23 * 60, pose: 'happy', text: 'Noche de izakaya: platitos al centro y ¡kanpai!' },
+  { from: 23 * 60, to: 24 * 60, pose: 'neutral', text: '¿Trasnochando? Apunta en «Guardados» lo que quieras visitar.' },
 ];
 
 /* ------------------------------------------------------------------------- *
@@ -577,4 +649,19 @@ export const SURPRISE_REASONS = {
 export const CATEGORY_NONE_VISIBLE: CartoTip[] = [
   { pose: 'thinking', text: 'Por aquí no veo {tipo}. {Elmas} está en {ciudad}, a {distancia}: aleja el mapa y {lo} verás.' },
   { pose: 'thinking', text: 'En esta zona no tengo {tipo}… {elmas} queda en {ciudad}, a {distancia}.' },
+];
+
+/* ------------------------------------------------------------------------- *
+ * Guardar un sitio (botón «Guardar» de la ficha rápida).
+ * ------------------------------------------------------------------------- */
+export const SAVED_FIRST: CartoTip = { pose: 'happy', text: '¡Guardado! Lo tienes en «Guardados» para otro día.' };
+export const SAVED_MILESTONES: Record<number, CartoTip> = {
+  5: { pose: 'happy', text: '¡5 guardados! Eso ya es una ruta en toda regla.' },
+  10: { pose: 'pointing', text: '¡10 guardados! Tu lista ya parece una guía de viaje.' },
+};
+export const SAVED_MESSAGES: CartoTip[] = [
+  { pose: 'happy', text: '¡Apuntado! Así no se te olvida.' },
+  { pose: 'happy', text: 'Buena elección: ya está en tu lista.' },
+  { pose: 'pointing', text: 'Guardado en este navegador. ¡A por él cuando puedas!' },
+  { pose: 'happy', text: '¡Otro más para la ruta! Tus guardados crecen.' },
 ];

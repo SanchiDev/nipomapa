@@ -8,6 +8,9 @@ import {
   CATEGORY_NONE_VISIBLE,
   HOUR_MESSAGES,
   MEAL_MESSAGES,
+  SAVED_FIRST,
+  SAVED_MESSAGES,
+  SAVED_MILESTONES,
   SESSION_MESSAGES,
   SURPRISE_REASONS,
   SURPRISE_RECYCLED,
@@ -28,7 +31,7 @@ import {
   type CartoContext,
   type CartoTip,
 } from '../data/cartoChanMessages';
-import { cooldownReady, markKind, pickFresh } from './carto-director';
+import { cooldownReady, isRecent, markKind, pickFresh } from './carto-director';
 import { CATEGORY_NOUNS, ROOT_LABELS } from '../data/cartoChanFacts';
 import { dataFacts, formatDistance, hoursFact, madridTime, nameFact, pickWeighted, type FactPoint, type MadridTime, type PlaceFact } from './carto-facts';
 import type { MapPointProps, QuickPlace } from './types';
@@ -367,17 +370,52 @@ export function cartoPresent(place: QuickPlace, reason: CartoSurpriseReason = {}
   cartoPlaceTip({ pose: 'pointing', text: [fill(introTemplate, { nombre: name }), why, extra].filter(Boolean).join(' '), key: introTemplate });
 }
 
+/** ¿La fecha cae en el tramo de la frase? (admite tramos que cruzan el año, dic–feb). */
+function inRange(now: MadridTime, c: { from: [number, number]; to: [number, number] }): boolean {
+  const md = now.month * 100 + now.day;
+  const from = c.from[0] * 100 + c.from[1];
+  const to = c.to[0] * 100 + c.to[1];
+  return from <= to ? md >= from && md <= to : md >= from || md <= to;
+}
+
+/** Frases de temporada válidas hoy (varias por mes): las de un día concreto, primero. */
+export function cartoSeasonTips(now: MadridTime = madridTime()): CartoTip[] {
+  return CALENDAR_MESSAGES.filter((c) => inRange(now, c))
+    .sort((a, b) => Number(b.from.join() === b.to.join()) - Number(a.from.join() === a.to.join()))
+    .map(({ pose, text }) => ({ pose, text }));
+}
+
+/** Frases de la hora del día válidas ahora. */
+export function cartoHourTips(now: MadridTime = madridTime()): CartoTip[] {
+  return HOUR_MESSAGES.filter((h) => now.minutes >= h.from && now.minutes <= h.to && (!h.days || h.days.includes(now.weekday))).map(({ pose, text }) => ({
+    pose,
+    text,
+  }));
+}
+
 /**
- * Frase del momento para el primer saludo de la visita: una fecha del calendario
- * japonés (siempre) o, a veces, una de la hora del día. Undefined = saludo normal.
+ * Frase del momento para el primer saludo de la visita, solo si no se ha visto hace poco
+ * (el director recuerda también entre recargas de la misma pestaña): el día señalado del
+ * calendario si lo hay; si no, a veces una de temporada (35 %) o de la hora (25 %).
+ * Undefined = saludo normal de la baraja.
  */
 export function cartoMomentTip(now: MadridTime = madridTime(), random = Math.random): CartoTip | undefined {
-  const md = now.month * 100 + now.day;
-  const calendar = CALENDAR_MESSAGES.find((c) => md >= c.from[0] * 100 + c.from[1] && md <= c.to[0] * 100 + c.to[1]);
-  if (calendar) return { pose: calendar.pose, text: calendar.text };
-  if (random() >= 0.5) return undefined;
-  const hour = HOUR_MESSAGES.find((h) => now.minutes >= h.from && now.minutes <= h.to && (!h.days || h.days.includes(now.weekday)));
-  return hour ? { pose: hour.pose, text: hour.text } : undefined;
+  const season = cartoSeasonTips(now).filter((t) => !isRecent(t));
+  const special = CALENDAR_MESSAGES.find((c) => c.from.join() === c.to.join() && inRange(now, c) && season.some((t) => t.text === c.text));
+  if (special) return { pose: special.pose, text: special.text };
+  const r = random();
+  if (r < 0.35 && season.length) return pickFresh(season);
+  if (r < 0.6) {
+    const hour = cartoHourTips(now).filter((t) => !isRecent(t));
+    if (hour.length) return pickFresh(hour);
+  }
+  return undefined;
+}
+
+/** Se acaba de guardar un sitio (botón «Guardar»): frase breve, con hitos a los 5 y 10. */
+export function cartoSaved(total: number): void {
+  const tip = total === 1 ? SAVED_FIRST : (SAVED_MILESTONES[total] ?? pickFresh(SAVED_MESSAGES));
+  if (tip) cartoPlaceTip(tip);
 }
 
 /** Lo que ve el usuario de una categoría al filtrar (lo calcula la página del mapa). */
