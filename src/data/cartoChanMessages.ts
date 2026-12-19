@@ -402,6 +402,8 @@ export const NEARBY_EMPTY: CartoTip[] = [
  * sitios más cercanos, sin límite de radio. {distancia} = la del más cercano.
  */
 export const NEAR_ME_BUTTON = '¿Qué hay cerca de mí?';
+/** En móvil (bocadillo estrecho), una sola línea. */
+export const NEAR_ME_SHORT = 'Cerca de mí';
 export const NEAR_ME_LIMIT = 3;
 /** A partir de esta distancia (m) se considera que el usuario está lejos (p. ej. fuera de España). */
 export const NEAR_ME_FAR_M = 100_000;
@@ -479,7 +481,7 @@ export const JAPAN_BACK: CartoTip = { pose: 'happy', text: '¡Tadaima! De vuelta
 /* ------------------------------------------------------------------------- *
  * Momento de la visita (hora y fecha en España). Sale en el primer saludo,
  * una vez por visita: las fechas del calendario japonés siempre, la de la hora
- * a veces. Solo fechas fijas y reales (las que cambian cada año, como Setsubun,
+ * a veces. Máximo ~60 caracteres (3 líneas en el bocadillo del móvil a 390 px). Solo fechas fijas y reales (las que cambian cada año, como Setsubun,
  * van con «por estas fechas»).
  * ------------------------------------------------------------------------- */
 
@@ -490,17 +492,17 @@ export interface CalendarTip extends CartoTip {
 }
 
 export const CALENDAR_MESSAGES: CalendarTip[] = [
-  { from: [1, 1], to: [1, 3], pose: 'happy', text: '¡Akemashite omedetō! En Año Nuevo (shōgatsu), en Japón se visita el santuario y se come osechi.' },
-  { from: [2, 2], to: [2, 4], pose: 'happy', text: 'Por estas fechas es Setsubun: en Japón se lanzan judías gritando «¡Fuera demonios, dentro la suerte!».' },
-  { from: [3, 3], to: [3, 3], pose: 'happy', text: 'Hoy es Hinamatsuri, el día de las niñas: en Japón se exponen muñecas hina vestidas de corte.' },
-  { from: [3, 20], to: [4, 15], pose: 'happy', text: 'Es temporada de hanami: en Japón, todo el mundo sale de picnic bajo los cerezos en flor. ¿Buscamos un jardín?' },
-  { from: [5, 5], to: [5, 5], pose: 'happy', text: 'Hoy es Kodomo no hi, el día de los niños: en Japón ondean carpas koi de tela por todas partes.' },
-  { from: [7, 7], to: [7, 7], pose: 'happy', text: '¡Hoy es Tanabata! En Japón se escriben deseos en tiras de papel y se cuelgan de cañas de bambú.' },
-  { from: [8, 13], to: [8, 16], pose: 'neutral', text: 'Estos días es Obon en Japón: las familias honran a sus antepasados con farolillos y danzas bon odori.' },
-  { from: [11, 1], to: [11, 30], pose: 'happy', text: 'Noviembre es el mes del momiji: los arces de los jardines japoneses se vuelven rojos. ¡Buen momento para visitar uno!' },
-  { from: [12, 1], to: [12, 23], pose: 'happy', text: 'En diciembre, en Japón se celebran los bōnenkai: cenas para «olvidar el año». ¿Te animas con una izakaya?' },
-  { from: [12, 24], to: [12, 25], pose: 'happy', text: 'Curiosidad navideña: en Japón es tradición cenar pollo frito en Nochebuena, desde una campaña de los años 70.' },
-  { from: [12, 31], to: [12, 31], pose: 'happy', text: 'En Ōmisoka, la Nochevieja japonesa, se toma toshikoshi soba: fideos largos para una vida larga.' },
+  { from: [1, 1], to: [1, 3], pose: 'happy', text: '¡Akemashite omedetō! Año Nuevo en Japón: osechi y santuario.' },
+  { from: [2, 2], to: [2, 4], pose: 'happy', text: 'Por estas fechas es Setsubun: ¡judías contra los demonios!' },
+  { from: [3, 3], to: [3, 3], pose: 'happy', text: 'Hoy es Hinamatsuri, el día de las niñas: muñecas hina.' },
+  { from: [3, 20], to: [4, 15], pose: 'happy', text: 'Temporada de hanami: picnic bajo los cerezos en flor.' },
+  { from: [5, 5], to: [5, 5], pose: 'happy', text: 'Hoy es Kodomo no hi: ¡carpas koi de tela al viento!' },
+  { from: [7, 7], to: [7, 7], pose: 'happy', text: '¡Tanabata! Hoy se cuelgan deseos en cañas de bambú.' },
+  { from: [8, 13], to: [8, 16], pose: 'neutral', text: 'Estos días es Obon: farolillos para los antepasados.' },
+  { from: [11, 1], to: [11, 30], pose: 'happy', text: 'Mes de momiji: los arces japoneses se tiñen de rojo.' },
+  { from: [12, 1], to: [12, 23], pose: 'happy', text: 'Diciembre en Japón: bōnenkai, cenas para «olvidar el año».' },
+  { from: [12, 24], to: [12, 25], pose: 'happy', text: 'En Japón, en Nochebuena se cena pollo frito. ¡Desde los 70!' },
+  { from: [12, 31], to: [12, 31], pose: 'happy', text: 'Ōmisoka: soba en Nochevieja, fideos largos, vida larga.' },
 ];
 
 /** Hora del día (minutos desde las 00:00, ambos incluidos; `days` 0 = lunes, opcional). */
@@ -511,12 +513,12 @@ export interface HourTip extends CartoTip {
 }
 
 export const HOUR_MESSAGES: HourTip[] = [
-  { from: 7 * 60, to: 11 * 60, pose: 'happy', text: '¡Ohayō gozaimasu! ¿Un matcha para empezar el día? Filtra por «Matcha y dulces».' },
-  { from: 13 * 60, to: 15 * 60 + 30, pose: 'happy', text: '¡Hora de comer! Filtra por Gastronomía y te enseño qué hay cerca.' },
-  { from: 20 * 60 + 30, to: 23 * 60, pose: 'happy', text: '¿Cena japonesa? Las izakayas son perfectas para compartir platitos.' },
-  { from: 0, to: 6 * 60, pose: 'neutral', text: '¿Explorando de madrugada? Buen momento para planear la próxima ruta.' },
-  { from: 10 * 60, to: 13 * 60, days: [5, 6], pose: 'happy', text: 'Fin de semana: buen día para un paseo por un jardín japonés o una tarde de librerías.' },
-  { from: 11 * 60, to: 20 * 60, days: [0], pose: 'thinking', text: 'Es lunes: muchos restaurantes descansan hoy. Mira el horario en su ficha antes de ir.' },
+  { from: 7 * 60, to: 11 * 60, pose: 'happy', text: '¡Ohayō! ¿Un matcha para empezar el día?' },
+  { from: 13 * 60, to: 15 * 60 + 30, pose: 'happy', text: '¡Hora de comer! Filtra por Gastronomía y te guío.' },
+  { from: 20 * 60 + 30, to: 23 * 60, pose: 'happy', text: '¿Cena japonesa? Las izakayas son para compartir.' },
+  { from: 0, to: 6 * 60, pose: 'neutral', text: '¿De madrugada? Buen momento para planear una ruta.' },
+  { from: 10 * 60, to: 13 * 60, days: [5, 6], pose: 'happy', text: 'Fin de semana: ¿jardín japonés o tarde de librerías?' },
+  { from: 11 * 60, to: 20 * 60, days: [0], pose: 'thinking', text: 'Lunes: muchos restaurantes descansan. Mira su horario.' },
 ];
 
 /* ------------------------------------------------------------------------- *

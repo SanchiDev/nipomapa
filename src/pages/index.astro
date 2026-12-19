@@ -644,6 +644,8 @@ if (sharedSlug) {
       const setOpen = (open: boolean): void => {
         panel.hidden = !open;
         input.setAttribute('aria-expanded', String(open));
+        // En pantallas con poca altura útil, Carto-chan se aparta mientras dure (CartoChan.astro).
+        document.documentElement.toggleAttribute('data-search-open', open);
         if (!open) setActive(-1);
       };
       /** Con el texto vacío el desplegable sólo enseña los atajos a provincias (si los hay). */
@@ -918,6 +920,7 @@ if (sharedSlug) {
       const closeSearchPanel = (): void => {
         document.getElementById('search-panel')?.setAttribute('hidden', '');
         q?.setAttribute('aria-expanded', 'false');
+        document.documentElement.removeAttribute('data-search-open');
         q?.removeAttribute('aria-activedescendant');
         q?.blur();
       };

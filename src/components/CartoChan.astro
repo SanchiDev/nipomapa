@@ -11,7 +11,7 @@
  *   aviso nuevo, easter egg, logo 図) recupera la pose de la frase.
  * - Nunca tapa los controles del mapa. Se cierra con la × sólo hasta recargar (el logo 図 la reabre).
  */
-import { NEAR_ME_BUTTON, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
+import { NEAR_ME_BUTTON, NEAR_ME_SHORT, NEARBY_BUTTON, SURPRISE_BUTTON, type CartoContext } from '../data/cartoChanMessages';
 
 interface Props {
   /**
@@ -45,10 +45,10 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     <span id="carto-dot" aria-hidden="true" class="absolute top-0.5 right-0.5 hidden size-3 rounded-full bg-shu ring-2 ring-washi"></span>
   </button>
   <div id="carto-bubble" hidden
-    class="carto-bubble pointer-events-auto relative isolate mb-4 ml-2 max-w-[calc(100vw-14.25rem)] sm:max-w-none rounded-lg px-3 pt-2 pb-2.5 text-[13px] leading-snug shadow-lg sm:mb-7 sm:text-sm">
+    class="carto-bubble pointer-events-auto relative isolate mb-4 ml-1.5 max-w-[calc(100vw-13.75rem)] sm:ml-2 sm:max-w-none rounded-lg px-3 pt-2 pb-2.5 text-[13px] leading-snug shadow-lg sm:mb-7 sm:text-sm">
     {/* Cristal del cuerpo (mismo papel translúcido que el buscador); el rabillo son ::before y ::after. */}
     <span class="carto-glass" aria-hidden="true"></span>
-    <p id="carto-text" class="pr-3"></p>
+    <p id="carto-text" class="sm:pr-3"></p>
     {surprise && (
       <>
         {/* Lista de cercanos (la rellena el script; se vacía al cerrar la ficha). */}
@@ -60,7 +60,7 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
         <div id="carto-actions" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <button type="button" id="carto-near-me"
             class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2 py-1 text-left text-xs font-medium text-shu nm-press hover:border-shu hover:bg-shu/10 sm:px-2.5">
-            <span aria-hidden="true">📍</span>{NEAR_ME_BUTTON}
+            <span aria-hidden="true">📍</span><span class="sm:hidden">{NEAR_ME_SHORT}</span><span class="hidden sm:inline">{NEAR_ME_BUTTON}</span>
           </button>
           <button type="button" id="carto-nearby-btn" hidden
             class="carto-action inline-flex items-center gap-1 rounded-md border border-shu/40 bg-shu/5 px-2.5 py-1 text-left text-xs font-medium text-shu nm-press hover:border-shu hover:bg-shu/10">
@@ -105,6 +105,24 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
   #carto-chan[data-mini] #carto-toggle { width: 56px; height: 56px; }
   #carto-chan[data-mini] #carto-bubble { display: none; }
   #carto-chan[data-mini] #carto-dot { display: block; }
+  /* Móvil: bocadillo compacto (menos alto) para no tapar el mapa. */
+  @media (max-width: 639px) {
+    .carto-bubble { padding: 0.375rem 0.625rem 0.5rem; font-size: 12.5px; line-height: 1.32; }
+    #carto-actions { margin-top: 0.375rem; row-gap: 0.25rem; column-gap: 0.375rem; }
+    .carto-action { padding: 0.125rem 0.4rem; font-size: 11.5px; white-space: nowrap; }
+    /* Hueco solo en la primera línea para la ×: el resto del texto usa todo el ancho. */
+    #carto-text::before { content: ''; float: right; width: 0.625rem; height: 0.75rem; }
+  }
+  /*
+   * Buscador abierto (en pantallas sin mucha altura útil: móvil, tablet en horizontal) o
+   * teclado virtual a la vista: Carto-chan se aparta para no chocar con el desplegable.
+   * Lo marcan index.astro (data-search-open) y el script de abajo (data-keyboard).
+   */
+  #carto-chan { transition: bottom 300ms, opacity 150ms, visibility 150ms; }
+  @media (max-width: 1023px), (max-height: 820px) {
+    :global(html[data-search-open]) #carto-chan { opacity: 0; visibility: hidden; }
+  }
+  :global(html[data-keyboard]) #carto-chan { opacity: 0; visibility: hidden; }
   .carto-action[hidden], #carto-actions:not(:has(.carto-action:not([hidden]))) { display: none; }
   /*
    * «¡Sorpréndeme!» como botón secundario compacto junto a «¿Qué hay cerca de mí?»:
@@ -922,6 +940,24 @@ const srcset = (pose: string) => [96, 192, 288, 384].map((w) => `/carto-chan/web
     }
     document.dispatchEvent(new CustomEvent('carto:ready'));
   }
+
+  /*
+   * Teclado virtual: con un campo de texto enfocado, si la zona visible (visualViewport)
+   * se queda en menos del 75 % de la ventana, se marca html[data-keyboard] y Carto-chan
+   * se aparta (ver estilos). Al quitar el foco o cerrar el teclado, vuelve.
+   */
+  const vv = window.visualViewport;
+  const typing = (): boolean => {
+    const el = document.activeElement;
+    return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit'].includes(el.type));
+  };
+  const checkKeyboard = (): void => {
+    const open = !!vv && typing() && vv.height < window.innerHeight * 0.75;
+    document.documentElement.toggleAttribute('data-keyboard', open);
+  };
+  vv?.addEventListener('resize', checkKeyboard);
+  document.addEventListener('focusin', () => setTimeout(checkKeyboard, 300));
+  document.addEventListener('focusout', () => setTimeout(checkKeyboard, 50));
 
   if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 3000 });
   else setTimeout(start, 1500);
