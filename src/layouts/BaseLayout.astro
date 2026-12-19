@@ -43,10 +43,12 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
 <html lang="es" class:list={[lockZoom && 'nm-lock-zoom']}>
   <head>
     <meta charset="utf-8" />
-    {/* maximum-scale=1 (solo en el mapa): iOS deja de ampliar la página al enfocar el buscador
-        y Android no permite pellizcar la interfaz. iOS ignora el tope para el pellizco: eso lo
-        frenan touch-action y los gesture* de abajo. */}
-    <meta name="viewport" content={`width=device-width, initial-scale=1${lockZoom ? ', maximum-scale=1' : ''}, viewport-fit=cover`} />
+    {/* Solo en el mapa: iOS deja de ampliar la página al enfocar el buscador, y Chrome y Samsung
+        Internet (Android) no dejan pellizcar la interfaz: con min = max = 1 y user-scalable=no dan
+        el zoom por desactivado. iOS ignora el tope para el pellizco: eso lo frenan touch-action y
+        los listeners de abajo. Las opciones de accesibilidad «Forzar zoom» (Chrome) o «Zoom manual»
+        (Samsung) se lo saltan a propósito, y así debe ser. */}
+    <meta name="viewport" content={`width=device-width, initial-scale=1${lockZoom ? ', minimum-scale=1, maximum-scale=1, user-scalable=no' : ''}, viewport-fit=cover`} />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
@@ -125,11 +127,12 @@ const ld = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g,
           }
           // touchmove y rueda con Ctrl, solo fuera del mapa: dentro los gestiona MapLibre.
           const outsideMap = (e) => !(e.target instanceof Element && e.target.closest('#map'));
-          // Red de seguridad en iPad: dos dedos moviéndose fuera del mapa nunca hacen zoom.
-          // Con un dedo no se cancela nada: las listas y la ficha siguen desplazándose.
-          document.addEventListener('touchmove', (e) => {
-            if (e.touches.length > 1 && outsideMap(e)) e.preventDefault();
-          }, { passive: false });
+          // Red de seguridad (iPad, Android): dos dedos fuera del mapa nunca hacen zoom. En touchstart
+          // también, porque Chrome deja de permitir cancelar touchmove si el primer dedo ya había
+          // empezado a desplazar la ficha. Con un dedo no se cancela nada: listas y ficha se desplazan.
+          const twoFingers = (e) => { if (e.touches.length > 1 && outsideMap(e)) e.preventDefault(); };
+          document.addEventListener('touchstart', twoFingers, { passive: false });
+          document.addEventListener('touchmove', twoFingers, { passive: false });
           // Pellizco en el trackpad del Mac (Chrome/Firefox lo envían como rueda con Ctrl).
           document.addEventListener('wheel', (e) => {
             if (e.ctrlKey && outsideMap(e)) e.preventDefault();
