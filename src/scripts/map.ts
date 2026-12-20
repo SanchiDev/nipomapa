@@ -279,6 +279,11 @@ function homeBox(lng: number, lat: number, last: BoxName): BoxName {
 
 /** Pantallas de móvil (< 640 px, el breakpoint `sm` de Tailwind). Se evalúa al crear el mapa. */
 const MOBILE = typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
+/**
+ * Controles del mapa abajo a la derecha y sin +/− (móvil y tablet, por debajo de `lg`).
+ * Mismo corte que las reglas CSS de controles en index.astro y global.css.
+ */
+const TOUCH_LAYOUT_QUERY = '(max-width: 1023px)';
 /** Pantalla táctil como puntero principal: el dedo necesita algo más de margen que el ratón. */
 const COARSE_POINTER = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -574,24 +579,41 @@ export async function createMap({ container, categories, onSelect, initialFilter
     // En el ⓘ del mapa, discreto: el índice de páginas por provincia y categoría.
     customAttribution: 'Lugares: © OpenStreetMap (ODbL) · Wikidata · NipoMapa · <a href="/explorar">Explorar por provincias y categorías</a>',
   });
+  /**
+   * Móvil y tablet (< 1024 px, como Google Maps en iPad): sin +/− (se usa el pellizco) y el
+   * resto abajo a la derecha, al alcance del pulgar; así la barra de píldoras llega limpia al
+   * borde derecho. Escritorio (≥ 1024 px): zoom, «Cerca de mí» y Península/Canarias arriba a
+   * la derecha. Se recoloca al girar la tablet o cambiar el ancho de la ventana.
+   * MapLibre apila cada control nuevo de abajo ENCIMA del anterior: quedan, de arriba abajo,
+   * «Cerca de mí», Península/Canarias y la (i) de atribución.
+   */
+  const touchLayout = window.matchMedia(TOUCH_LAYOUT_QUERY);
+  const navigation = new NavigationControl({ showCompass: false });
+  const regionJump = new RegionJumpControl();
+  const placeControls = (): void => {
+    for (const c of [navigation, geolocate, regionJump, attribution]) {
+      if (map.hasControl(c)) map.removeControl(c);
+    }
+    if (touchLayout.matches) {
+      map.addControl(attribution, 'bottom-right');
+      map.addControl(regionJump, 'bottom-right');
+      map.addControl(geolocate, 'bottom-right');
+    } else {
+      map.addControl(navigation, 'top-right');
+      map.addControl(geolocate, 'top-right');
+      map.addControl(regionJump, 'top-right');
+      map.addControl(attribution, 'bottom-right');
+    }
+  };
+  placeControls();
+  touchLayout.addEventListener('change', placeControls);
   if (MOBILE) {
-    // Móvil (como Google Maps): sin +/− (se usa el pellizco) y el resto abajo a la derecha,
-    // al alcance del pulgar. MapLibre apila cada control nuevo de abajo ENCIMA del anterior:
-    // quedan, de arriba abajo, «Cerca de mí», Península/Canarias y la (i) de atribución.
-    map.addControl(attribution, 'bottom-right');
-    map.addControl(new RegionJumpControl(), 'bottom-right');
-    map.addControl(geolocate, 'bottom-right');
     // La atribución empieza plegada en su (i): desplegada pasaría por debajo de Carto-chan.
     map.once('load', () => {
       const attrib = container.querySelector('.maplibregl-ctrl-attrib');
       attrib?.classList.remove('maplibregl-compact-show');
       attrib?.removeAttribute('open');
     });
-  } else {
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-    map.addControl(geolocate, 'top-right');
-    map.addControl(new RegionJumpControl(), 'top-right');
-    map.addControl(attribution, 'bottom-right');
   }
 
   /**

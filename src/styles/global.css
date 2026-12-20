@@ -308,7 +308,7 @@ html.nm-lock-zoom body :where(:not(#map, #map *)) {
   #topbar {
     padding-top: max(1rem, env(safe-area-inset-top));
     padding-left: max(1rem, env(safe-area-inset-left));
-    padding-right: calc(8rem + env(safe-area-inset-right));
+    padding-right: max(1rem, env(safe-area-inset-right));
   }
   #quick {
     left: calc(1rem + env(safe-area-inset-left));
@@ -320,6 +320,13 @@ html.nm-lock-zoom body :where(:not(#map, #map *)) {
   #map .maplibregl-ctrl-bottom-right,
   #map .maplibregl-ctrl-bottom-left {
     bottom: env(safe-area-inset-bottom);
+  }
+}
+/* Escritorio: los controles del mapa van arriba a la derecha (map.ts); la barra les deja hueco.
+   En tablet van abajo y las píldoras llegan hasta el borde. */
+@media (min-width: 1024px) {
+  #topbar {
+    padding-right: calc(8rem + env(safe-area-inset-right));
   }
 }
 
@@ -346,9 +353,9 @@ html.nm-lock-zoom body :where(:not(#map, #map *)) {
   @apply washi-panel;
   border-radius: 6px;
 }
-/* En móvil no hay zoom +/− (se pellizca). map.ts ya no lo añade si la página se abre
-   estrecha; esto lo oculta también si se abrió ancha y luego se estrechó o giró. */
-@media (max-width: 639px) {
+/* En móvil y tablet (< lg) no hay zoom +/− (se pellizca). map.ts lo quita al estrecharse o
+   girar; esto lo oculta además mientras llega ese cambio. */
+@media (max-width: 1023px) {
   .maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in) { display: none; }
 }
 .maplibregl-ctrl-group button + button { border-top-color: color-mix(in oklab, var(--color-sumi) 12%, transparent); }

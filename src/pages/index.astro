@@ -72,7 +72,7 @@ if (sharedSlug) {
     <h1 class="sr-only">NipoMapa: mapa de restaurantes japoneses, tiendas de manga y anime y cultura japonesa en España</h1>
 
     <!-- Barra superior: búsqueda + filtros -->
-    <div id="topbar" class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 sm:pr-32">
+    <div id="topbar" class="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4 lg:pr-32">
       <div class="pointer-events-none relative z-10 flex items-center gap-2">
         {/* Cápsula única: sello (y nombre en escritorio) a la izquierda del campo, como en Google Maps. */}
         <form id="search" class="pointer-events-auto search-capsule relative flex min-w-0 flex-1 items-center rounded-lg focus-within:border-sumi/40 sm:max-w-lg" role="search">
@@ -303,7 +303,9 @@ if (sharedSlug) {
       pointer-events: none;
       transition: bottom 300ms, opacity 200ms;
     }
-    /* Cómodos para el pulgar. */
+  }
+  /* Móvil y tablet: controles abajo a la derecha (map.ts), cómodos para el pulgar. */
+  @media (max-width: 1023px) {
     :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-geolocate) {
       width: 40px;
       height: 40px;
