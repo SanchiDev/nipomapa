@@ -346,7 +346,6 @@ if (sharedSlug) {
   import { loadPlaces } from '../scripts/places';
   import { onSavedChange, savedPlaces } from '../scripts/saved';
   import { keepBottomControlsClear } from '../scripts/mobile-controls';
-  import { addChipArrows } from '../scripts/chip-arrows';
   import {
     NEAR_ME_DENIED,
     NEAR_ME_ERROR,
@@ -450,8 +449,6 @@ if (sharedSlug) {
 
   const chips = (): HTMLButtonElement[] => [...(filters?.querySelectorAll<HTMLButtonElement>('button[data-cat]') ?? [])];
   const subfilters = document.getElementById('subfilters');
-  // Flechas ‹ › en tablet/escritorio cuando las píldoras no caben antes de los controles del mapa.
-  for (const bar of [filters, subfilters]) if (bar) addChipArrows(bar);
   const subChips = (): HTMLButtonElement[] => [...(subfilters?.querySelectorAll<HTMLButtonElement>('button[data-sub]') ?? [])];
   const rootOfSlug = new Map(config.categories.map((c) => [c.slug, c.root]));
   let placeCounts: Map<string, number> | null = null;
