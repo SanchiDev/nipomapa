@@ -249,6 +249,32 @@ html.dark .search-frost {
   visibility: hidden;
   transition: opacity 160ms ease-out, visibility 0s linear 160ms;
 }
+/*
+ * Flechas ‹ › de las barras de píldoras (src/scripts/chip-arrows.ts), solo ≥640 px.
+ * Mismo cristal que las píldoras de escritorio (papel 85 % + blur 12) para que la
+ * flecha tape el borde de la barra sin que se note un corte. Oscuro con hex literal
+ * (el minificador resuelve mal color-mix con var() en reglas de html.dark).
+ */
+#filter-bar { position: relative; }
+.chip-arrow {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  border-radius: 0.375rem;
+  border: 1px solid var(--nm-panel-border);
+  box-shadow: var(--nm-shadow);
+  background-color: color-mix(in oklab, var(--color-paper) 85%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--color-sumi);
+  cursor: pointer;
+}
+.chip-arrow[hidden] { display: none; }
+.chip-arrow:hover { color: var(--color-shu); border-color: color-mix(in oklab, var(--color-sumi) 35%, transparent); }
+.chip-arrow svg { width: 58%; height: 58%; }
+html.dark .chip-arrow { background-color: rgb(30 35 43 / 0.85); }
+
 @media (prefers-reduced-motion: reduce) {
   #filter-bar,
   #topbar:has(#search-panel:not([hidden])) #filter-bar { transition: none; }
