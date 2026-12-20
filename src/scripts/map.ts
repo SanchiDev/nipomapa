@@ -280,10 +280,12 @@ function homeBox(lng: number, lat: number, last: BoxName): BoxName {
 /** Pantallas de móvil (< 640 px, el breakpoint `sm` de Tailwind). Se evalúa al crear el mapa. */
 const MOBILE = typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
 /**
- * Controles del mapa abajo a la derecha y sin +/− (móvil y tablet, por debajo de `lg`).
- * Mismo corte que las reglas CSS de controles en index.astro y global.css.
+ * Controles del mapa abajo a la derecha y sin +/−: pantallas por debajo de `lg` y cualquier
+ * pantalla táctil sin ratón (iPad en horizontal mide 1024 px o más). Un portátil táctil con
+ * trackpad informa pointer:fine/hover:hover y sigue con la disposición de escritorio.
+ * Mismo criterio que las reglas CSS de controles en index.astro y global.css.
  */
-const TOUCH_LAYOUT_QUERY = '(max-width: 1023px)';
+const TOUCH_LAYOUT_QUERY = '(max-width: 1023px), (pointer: coarse) and (hover: none)';
 /** Pantalla táctil como puntero principal: el dedo necesita algo más de margen que el ratón. */
 const COARSE_POINTER = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -580,7 +582,7 @@ export async function createMap({ container, categories, onSelect, initialFilter
     customAttribution: 'Lugares: © OpenStreetMap (ODbL) · Wikidata · NipoMapa · <a href="/explorar">Explorar por provincias y categorías</a>',
   });
   /**
-   * Móvil y tablet (< 1024 px, como Google Maps en iPad): sin +/− (se usa el pellizco) y el
+   * Móvil y tablet (< 1024 px o táctil sin ratón, como Google Maps en iPad): sin +/− (se usa el pellizco) y el
    * resto abajo a la derecha, al alcance del pulgar; así la barra de píldoras llega limpia al
    * borde derecho. Escritorio (≥ 1024 px): zoom, «Cerca de mí» y Península/Canarias arriba a
    * la derecha. Se recoloca al girar la tablet o cambiar el ancho de la ventana.

@@ -322,9 +322,10 @@ html.nm-lock-zoom body :where(:not(#map, #map *)) {
     bottom: env(safe-area-inset-bottom);
   }
 }
-/* Escritorio: los controles del mapa van arriba a la derecha (map.ts); la barra les deja hueco.
-   En tablet van abajo y las píldoras llegan hasta el borde. */
-@media (min-width: 1024px) {
+/* Escritorio (≥ lg con ratón o trackpad): los controles del mapa van arriba a la derecha
+   (map.ts); la barra les deja hueco. En móvil y tablet, también un iPad en horizontal, van
+   abajo y las píldoras llegan hasta el borde. Inversa de TOUCH_LAYOUT_QUERY de map.ts. */
+@media (min-width: 1024px) and (hover: hover), (min-width: 1024px) and (pointer: fine) {
   #topbar {
     padding-right: calc(8rem + env(safe-area-inset-right));
   }
@@ -353,9 +354,9 @@ html.nm-lock-zoom body :where(:not(#map, #map *)) {
   @apply washi-panel;
   border-radius: 6px;
 }
-/* En móvil y tablet (< lg) no hay zoom +/− (se pellizca). map.ts lo quita al estrecharse o
-   girar; esto lo oculta además mientras llega ese cambio. */
-@media (max-width: 1023px) {
+/* En móvil y tablet (< lg o táctil sin ratón) no hay zoom +/− (se pellizca). map.ts lo quita al
+   estrecharse o girar; esto lo oculta además mientras llega ese cambio. */
+@media (max-width: 1023px), (pointer: coarse) and (hover: none) {
   .maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in) { display: none; }
 }
 .maplibregl-ctrl-group button + button { border-top-color: color-mix(in oklab, var(--color-sumi) 12%, transparent); }
