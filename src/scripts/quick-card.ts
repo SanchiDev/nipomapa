@@ -383,7 +383,8 @@ export function createQuickCard({ root, body, close, handle, onToggle, categoryO
     let place = cached;
     if (!place) {
       try {
-        const res = await fetch(`/api/sitio/${encodeURIComponent(slug)}.json`, { signal: controller.signal });
+        // no-cache: tampoco valen las copias que el navegador guardó antes (p. ej. sin la foto recién subida).
+        const res = await fetch(`/api/sitio/${encodeURIComponent(slug)}.json`, { signal: controller.signal, cache: 'no-cache' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         place = (await res.json()) as QuickPlace;
         // La ciudad del punto del mapa (municipio u OSM) completa la de la API si falta.

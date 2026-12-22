@@ -70,5 +70,5 @@ export const GET: APIRoute = async ({ params, cache: edge }) => {
     is_verified: place.is_verified,
     featured_type: place.featured_type,
   };
-  return json(body, { cacheControl: cache.public(600, 86400) });
+  return json(body, { cacheControl: cache.revalidate });
 };
