@@ -6,7 +6,7 @@ import { lngLat, toEwkt } from '../../../lib/geo';
 import { slugify } from '../../../lib/slug';
 import { imageUrl } from '../../../lib/media';
 import { LICENSES } from '../../../lib/upload';
-import { purgePlaces } from '../../../lib/edge-cache';
+import { PURGE_FAILED, purgePlaces } from '../../../lib/edge-cache';
 import type { FeaturedType, Place, PlaceOperational, PublishStatus } from '../../../lib/types';
 
 export const prerender = false;
@@ -118,9 +118,9 @@ if (Astro.request.method === 'POST') {
       if (fromSuggestion) {
         await db.from('suggestions').update({ status: 'accepted', place_id: placeId, reviewed_by: user.id, reviewed_at: new Date().toISOString() }).eq('id', fromSuggestion);
       }
-      // La ficha pública (y su ficha rápida) se regeneran en la próxima visita.
-      await purgePlaces(Astro.cache, [placeId]);
-      return Astro.redirect(`/admin/lugares/${placeId}?guardado=1`, 303);
+      // Ficha pública, mapa y listados se regeneran en la próxima visita.
+      const purged = await purgePlaces([placeId]);
+      return Astro.redirect(`/admin/lugares/${placeId}?guardado=1${purged ? '' : '&cache=0'}`, 303);
     }
   }
   saved = false;
@@ -156,7 +156,7 @@ const v = (k: keyof Place | string): string => {
 };
 ---
 <AdminLayout title={isNew ? 'Nuevo lugar' : `Editar: ${place?.name}`}>
-  {saved && <p class="mb-4 rounded bg-matcha/10 p-2 text-sm text-matcha" role="status">Guardado.</p>}
+  {saved && <p class="mb-4 rounded bg-matcha/10 p-2 text-sm text-matcha" role="status">Guardado.{Astro.url.searchParams.get('cache') === '0' && PURGE_FAILED}</p>}
   {errors.length > 0 && <ul class="mb-4 rounded bg-beni/10 p-2 text-sm text-beni" role="alert">{errors.map((e) => <li>{e}</li>)}</ul>}
   {place?.status === 'published' && <p class="mb-4 text-sm"><a class="text-ai underline" href={`/sitio/${place.slug}`} target="_blank">Ver ficha pública ↗</a></p>}
 

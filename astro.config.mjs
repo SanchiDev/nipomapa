@@ -4,8 +4,12 @@ import cloudflare from '@astrojs/cloudflare';
 import { cacheCloudflare } from '@astrojs/cloudflare/cache';
 import tailwindcss from '@tailwindcss/vite';
 
-const HOUR = 3600;
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+
+/** Todo lo que lista sitios. Igual que LISTINGS_TAG de src/lib/edge-cache.ts. */
+const LISTADOS = ['listados'];
 
 // Astro 7 + Cloudflare Workers (static assets). "Híbrido" = output 'static'
 // por defecto y `export const prerender = false` en las páginas dinámicas.
@@ -18,19 +22,21 @@ export default defineConfig({
   session: false,
   // Caché de Cloudflare delante del Worker (Workers Cache): Google y las visitas repetidas no
   // llegan a Supabase. Sólo se cachea lo que tiene regla aquí (o cache.set en la página): el
-  // resto sale con «no-store» (/admin, /sugerir, /api/sugerencias…). Las fichas se purgan al
-  // editarlas en /admin (src/lib/edge-cache.ts); /explorar, portada y mapa se ponen al día solos.
+  // resto sale con «no-store» (/admin, /sugerir, /api/sugerencias…). Al publicar o
+  // editar en /admin se purgan la ficha y todo lo etiquetado con LISTADOS (src/lib/edge-cache.ts).
+  // El mapa dura poco además por los cambios que no pasan por /admin (scripts, SQL): sin purga,
+  // tardan como mucho maxAge + swr en verse.
   // Cada despliegue empieza con la caché vacía (la versión del Worker forma parte de la clave).
   cache: { provider: cacheCloudflare() },
   routeRules: {
-    '/': { maxAge: 6 * HOUR, swr: DAY },
-    '/api/map.geojson': { maxAge: 6 * HOUR, swr: DAY },
+    '/': { maxAge: 6 * HOUR, swr: DAY, tags: LISTADOS },
+    '/api/map.geojson': { maxAge: 10 * MINUTE, swr: 10 * MINUTE, tags: LISTADOS },
     '/api/sitio/[slug].json': { maxAge: 12 * HOUR, swr: DAY },
     '/sitio/[slug]': { maxAge: 12 * HOUR, swr: DAY },
-    '/explorar': { maxAge: 6 * HOUR, swr: DAY },
-    '/explorar/[provincia]': { maxAge: 6 * HOUR, swr: DAY },
-    '/explorar/[provincia]/[categoria]': { maxAge: 6 * HOUR, swr: DAY },
-    '/sitemap.xml': { maxAge: 6 * HOUR, swr: DAY },
+    '/explorar': { maxAge: 6 * HOUR, swr: DAY, tags: LISTADOS },
+    '/explorar/[provincia]': { maxAge: 6 * HOUR, swr: DAY, tags: LISTADOS },
+    '/explorar/[provincia]/[categoria]': { maxAge: 6 * HOUR, swr: DAY, tags: LISTADOS },
+    '/sitemap.xml': { maxAge: 6 * HOUR, swr: DAY, tags: LISTADOS },
     '/og/sitio/[slug].png': { maxAge: 2 * DAY, swr: 7 * DAY },
   },
   adapter: cloudflare({

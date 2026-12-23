@@ -14,6 +14,10 @@ declare module 'cloudflare:workers' {
     put(key: string, value: ArrayBuffer | Uint8Array | ReadableStream, options?: R2PutOptions): Promise<unknown>;
     delete(key: string | string[]): Promise<void>;
   }
+  /** Caché de Cloudflare delante del Worker (Workers Cache): sólo lo que usa src/lib/edge-cache.ts. */
+  export const cache: {
+    purge(options: { tags: string[] }): Promise<{ success: boolean; errors: { code: number; message: string }[] }>;
+  };
   /** Mantiene vivo el Worker hasta que termine `promise` (tras enviar la respuesta). */
   export function waitUntil(promise: Promise<unknown>): void;
   export const env: {

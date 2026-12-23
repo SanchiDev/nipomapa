@@ -36,7 +36,7 @@ if (Astro.request.method === 'POST') {
   const verifyPlace = f.get('decision') === 'verify' ? String(f.get('place_id') ?? '') : '';
   if (id && verifyPlace) {
     const { data: changed } = await db.from('places').update({ is_verified: true }).eq('id', verifyPlace).eq('is_verified', false).select('id');
-    if (changed?.length) await purgePlaces(Astro.cache, [verifyPlace]);
+    if (changed?.length) await purgePlaces([verifyPlace]);
   }
   const decision = verifyPlace ? 'accepted' : DECISIONS.find((d) => d === f.get('decision'));
   if (id && decision) {

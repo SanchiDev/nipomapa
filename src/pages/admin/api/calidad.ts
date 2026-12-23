@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Sólo editores/admin: el middleware de /admin exige sesión y rol, y la escritura pasa
  * por RLS con su sesión.
  */
-export const POST: APIRoute = async ({ request, locals, url, cache }) => {
+export const POST: APIRoute = async ({ request, locals, url }) => {
   // Mismo origen: evita que otra web dispare acciones con la sesión del editor.
   const origin = request.headers.get('Origin');
   if (origin && origin !== url.origin) return json({ ok: false, error: 'Origen no permitido' }, 403);
@@ -59,7 +59,7 @@ export const POST: APIRoute = async ({ request, locals, url, cache }) => {
   const { data, error } = await query.select('id');
   if (error) return json({ ok: false, error: error.message }, 500);
   if (!data?.length) return json({ ok: false, error: 'No ha cambiado nada (¿ya lo había revisado otra persona?)' }, 409);
-  await purgePlaces(cache, [id]);
+  await purgePlaces([id]);
   return json({ ok: true });
 };
 

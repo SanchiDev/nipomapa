@@ -26,7 +26,7 @@ export const GET: APIRoute = async ({ params, cache: edge }) => {
   const place = await getPlaceBySlug(db, slug);
   if (!place) {
     edge.set(NOT_FOUND_CACHE);
-    return json({ error: 'not_found' }, { status: 404, cacheControl: cache.public(60, 600) });
+    return json({ error: 'not_found' }, { status: 404, cacheControl: cache.revalidate });
   }
   // Ficha rápida del mapa: misma etiqueta que /sitio, se purga al editar el sitio.
   edge.set({ tags: [placeTag(place.id)] });

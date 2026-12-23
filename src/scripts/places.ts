@@ -194,7 +194,9 @@ export function startsWord(text: string, word: string): boolean {
 
 /** Descarga los lugares publicados y prepara índice y recuentos. */
 export async function loadPlaces(categories: PlaceCategory[]): Promise<PlacesData> {
-  const res = await fetch('/api/map.geojson');
+  // 'no-cache': pregunta siempre a Cloudflare si hay sitios nuevos (304 si no). Salta también las
+  // copias que los navegadores guardaron cuando la respuesta permitía un día de stale-while-revalidate.
+  const res = await fetch('/api/map.geojson', { cache: 'no-cache' });
   if (!res.ok) throw new Error(`/api/map.geojson: HTTP ${res.status}`);
   const all = (await res.json()) as PlacesCollection;
 
