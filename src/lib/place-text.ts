@@ -146,7 +146,7 @@ interface PlaceTextInput {
 }
 
 /** Hora y días en una frase: «abre todos los días salvo los lunes, a mediodía y por la noche». */
-function hoursPhrase(raw: string | null, gastro: boolean): string | null {
+export function hoursPhrase(raw: string | null, gastro: boolean): string | null {
   const w = weeklyHours(raw);
   if (!w) return null;
   if (w.always) return 'abre las 24 horas, todos los días';
@@ -172,8 +172,6 @@ function hoursPhrase(raw: string | null, gastro: boolean): string | null {
 export interface PlaceText {
   /** Frases en orden; se pintan como un párrafo. */
   sentences: string[];
-  /** Meta description (≤ 160 caracteres) cuando no hay summary_es. */
-  description: string;
 }
 
 export function placeText({ place, category, root, municipality, province, provincePlaces, categoryIds, nearby, hoursFromOsm }: PlaceTextInput): PlaceText {
@@ -244,14 +242,90 @@ export function placeText({ place, category, root, municipality, province, provi
     sentences.push(`El equipo de NipoMapa ha comprobado sus datos${when ? ` (${when})` : ''}.`);
   }
 
-  // Meta description: frases enteras mientras quepan en ~158 caracteres.
-  const extra = 'Dirección, horario y cómo llegar.';
-  let description = sentences[0] ?? `${place.name} en NipoMapa.`;
-  for (const s of [...sentences.slice(1), extra]) {
-    if (description.length + 1 + s.length > 158) continue;
-    description += ` ${s}`;
-  }
-  if (description.length > 160) description = `${description.slice(0, 159).trimEnd()}…`;
+  return { sentences };
+}
 
-  return { sentences, description };
+/** Longitud de título que Google suele enseñar entera (≈ 580 px). */
+export const TITLE_MAX = 62;
+const DESCRIPTION_MAX = 155;
+
+interface PlaceSnippetInput {
+  place: Place;
+  category: Category;
+  root: Category;
+  municipality: Region | null;
+  province: Region | null;
+  hasCoords: boolean;
+}
+
+/** Lo que la ficha ofrece de verdad, en el orden en que más se busca. */
+function practicalHooks({ place, hasCoords }: Pick<PlaceSnippetInput, 'place' | 'hasCoords'>): string[] {
+  return [
+    place.opening_hours ? 'horario' : null,
+    place.address_street ? 'dirección' : null,
+    place.phone ? 'teléfono' : null,
+    hasCoords ? 'cómo llegar' : null,
+  ].filter((h): h is string => h !== null);
+}
+
+const joinHooks = (hooks: string[]): string => (hooks.length > 1 ? `${hooks.slice(0, -1).join(', ')} y ${hooks[hooks.length - 1]}` : (hooks[0] ?? ''));
+
+/**
+ * <title> de la ficha para quien busca el local por su nombre: nombre, qué es, dónde y lo
+ * práctico que de verdad tiene la ficha («Mo Sushi, restaurante japonés en Madrid: horario
+ * y dirección»). Prueba de la versión más completa a la más corta hasta que cabe en TITLE_MAX.
+ */
+export function placeTitle({ place, category, root, municipality, province, hasCoords }: PlaceSnippetInput): string {
+  const town = municipality?.name ?? province?.name ?? null;
+  if (place.operational_status === 'permanently_closed') return `${place.name}${town ? ` (${town})` : ''} · Cerrado definitivamente`;
+  const noun = nounFor(category, root).sg;
+  const core = `${place.name}, ${noun}${town ? ` en ${town}` : ''}`;
+  const short = town ? `${place.name} en ${town}` : place.name;
+  const hooks = practicalHooks({ place, hasCoords });
+  const two = joinHooks(hooks.slice(0, 2));
+  const one = hooks[0] ?? '';
+  const candidates = [
+    two && `${core}: ${two}`,
+    two && `${short}: ${two}`,
+    one && `${core}: ${one}`,
+    one && `${short}: ${one}`,
+    core,
+    town ? `${place.name} (${town})` : '',
+  ].filter(Boolean);
+  return candidates.find((t) => t.length <= TITLE_MAX) ?? place.name;
+}
+
+/**
+ * Meta description: qué es y dónde exactamente (calle y municipio), cuándo abre y qué más
+ * encuentra en la ficha; sólo datos que hay. Con resumen editorial, éste va delante.
+ */
+export function placeMetaDescription({ place, category, root, municipality, province, hasCoords }: PlaceSnippetInput): string {
+  const noun = nounFor(category, root);
+  const town = municipality?.name ?? province?.name ?? null;
+  const gastro = root.slug === 'gastronomia';
+  const where = [place.address_street, town].filter(Boolean).join(', ');
+  const parts: string[] = [];
+  if (place.operational_status === 'permanently_closed') {
+    parts.push(`${place.name} era ${noun.fem ? 'una' : 'un'} ${noun.sg}${where ? ` en ${where}` : ''} y figura como cerrado definitivamente.`);
+    parts.push('En la ficha, otros sitios japoneses cerca.');
+  } else {
+    if (place.summary_es) parts.push(place.summary_es.trim().replace(/([^.!?…])$/, '$1.'));
+    else parts.push(`${place.name}: ${noun.sg}${where ? ` en ${where}` : ''}.`);
+    if (place.operational_status === 'temporarily_closed') parts.push('Ahora, cerrado temporalmente.');
+    const hours = hoursPhrase(place.opening_hours, gastro);
+    if (hours) parts.push(`${capitalize(hours)}.`);
+    // Lo que el buscador encuentra al entrar (sólo lo que hay), antes que precio o verificación.
+    const extras = [hours ? null : place.opening_hours ? 'horario' : null, place.phone ? 'teléfono' : null, place.website ? 'web' : null, hasCoords ? 'cómo llegar' : null].filter(
+      (x): x is string => x !== null,
+    );
+    if (extras.length) parts.push(`${capitalize(joinHooks(extras))} en la ficha.`);
+    if (place.is_verified) parts.push('Datos comprobados por NipoMapa.');
+    if (gastro && place.price_level && place.price_level >= 1 && place.price_level <= 4) {
+      parts.push(`Precio ${PRICE[place.price_level - 1]} (${'€'.repeat(place.price_level)}).`);
+    }
+  }
+
+  let out = parts[0] ?? place.name;
+  for (const part of parts.slice(1)) if (out.length + 1 + part.length <= DESCRIPTION_MAX) out += ` ${part}`;
+  return out.length > 160 ? `${out.slice(0, 159).trimEnd()}…` : out;
 }

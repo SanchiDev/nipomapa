@@ -29,8 +29,11 @@ interface Props {
 const { title, description, canonicalPath, noindex = false, ogImage, ogImageAlt, ogImageMeta, jsonLd = [], fullBleed = false, lockZoom = false } = Astro.props;
 const site = Astro.site ?? new URL('https://nipomapa.es');
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, site).toString();
-// La portada ya empieza por «NipoMapa» (con el lema); el resto de páginas lo llevan al final.
-const fullTitle = title.startsWith('NipoMapa') ? title : `${title} · NipoMapa`;
+// La portada ya empieza por «NipoMapa»; el resto lo lleva al final sólo si cabe en lo que Google
+// enseña (~65 caracteres): si no, cortaría lo útil del título (horario, dirección) y el nombre
+// del sitio ya sale encima del resultado (WebSite en el JSON-LD de la portada).
+const TITLE_SUFFIX = ' · NipoMapa';
+const fullTitle = title.startsWith('NipoMapa') || title.length + TITLE_SUFFIX.length > 65 ? title : `${title}${TITLE_SUFFIX}`;
 // Tarjeta por defecto (sello 図 + Carto-chan); ?v= renueva la caché de WhatsApp/Facebook al cambiarla.
 const defaultOg = !ogImage;
 const image = ogImage ?? new URL('/og-image.png?v=2', site).toString();

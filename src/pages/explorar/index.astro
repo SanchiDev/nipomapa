@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { publicClient } from '../../lib/supabase';
 import { loadCategories } from '../../lib/categories';
-import { MIN_PLACES, explorePath, loadProvinceCounts } from '../../lib/explore';
+import { MIN_PLACES, explorePath, loadProvinceCounts, loadProvincePlaces, type ExplorePlace } from '../../lib/explore';
 import { breadcrumbJsonLd } from '../../lib/seo';
 import { cache } from '../../lib/http';
 
@@ -16,6 +16,19 @@ const site = Astro.site ?? new URL('https://nipomapa.es');
 // Provincias con página (>= MIN_PLACES sitios), agrupadas por comunidad autónoma.
 const listed = provinces.filter((p) => p.total >= MIN_PLACES);
 const minor = provinces.filter((p) => p.total < MIN_PLACES).sort((a, b) => a.province.name.localeCompare(b.province.name, 'es'));
+// Sus fichas, enlazadas una a una: sin página de provincia, sólo el sitemap llevaba hasta ellas.
+const minorPlaces: { province: string; places: ExplorePlace[] }[] = (
+  await Promise.all(
+    minor.map(async (p) => {
+      try {
+        return { province: p.province.name, places: await loadProvincePlaces(db, p.province.id) };
+      } catch (err) {
+        console.error('[explorar] Sitios de', p.province.name, err);
+        return { province: p.province.name, places: [] };
+      }
+    }),
+  )
+).filter((m) => m.places.length > 0);
 const byCommunity = new Map<string, typeof listed>();
 for (const p of [...listed].sort((a, b) => a.province.name.localeCompare(b.province.name, 'es'))) {
   const key = p.province.community ?? 'Otras';
@@ -108,11 +121,19 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
           </section>
         ))}
       </div>
-      {minor.length > 0 && (
-        <p class="mt-6 text-xs text-nezumi">
-          Con menos de {MIN_PLACES} sitios, de momento solo en el mapa: {minor.map((p) => `${p.province.name} (${p.total})`).join(', ')}.
-          ¿Conoces alguno más? <a class="underline" href="/sugerir">Sugiérelo</a>.
-        </p>
+      {minorPlaces.length > 0 && (
+        <div class="mt-8">
+          <h3 class="text-xs font-medium tracking-wide text-nezumi uppercase">Otras provincias (menos de {MIN_PLACES} sitios)</h3>
+          <ul class="mt-2 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {minorPlaces.map((m) => m.places.map((pl) => (
+              <li>
+                <a class="hover:text-shu hover:underline underline-offset-4" href={`/sitio/${pl.slug}`}>{pl.name}</a>
+                <span class="text-nezumi"> · {[pl.municipality?.name, m.province].filter((v, i, a) => v && a.indexOf(v) === i).join(', ')}</span>
+              </li>
+            )))}
+          </ul>
+          <p class="mt-3 text-xs text-nezumi">¿Conoces alguno más? <a class="underline" href="/sugerir">Sugiérelo</a>.</p>
+        </div>
       )}
     </section>
 

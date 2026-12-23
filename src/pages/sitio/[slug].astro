@@ -3,7 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { publicClient } from '../../lib/supabase';
 import { loadCategories } from '../../lib/categories';
 import { getAttribution, getCoverKey, getPlaceBySlug, getRedirect, getRegion } from '../../lib/places';
-import { attributionText, breadcrumbJsonLd, placeJsonLd } from '../../lib/seo';
+import { attributionText, breadcrumbJsonLd, placeJsonLd, webPageJsonLd } from '../../lib/seo';
 import { imageUrl } from '../../lib/media';
 import { placeBannerSvg } from '../../lib/place-banner';
 import { lngLat } from '../../lib/geo';
@@ -12,7 +12,7 @@ import { buildPlaceShare, placeOgImageUrl } from '../../lib/og-place';
 import { cache } from '../../lib/http';
 import { NOT_FOUND_CACHE, placeTag } from '../../lib/edge-cache';
 import { MIN_PLACES, categoryIdsUnder, explorePath, loadProvincePlaces, type ExplorePlace } from '../../lib/explore';
-import { formatDistance, nearbyPlaces, placeText, type NearbyPlace } from '../../lib/place-text';
+import { formatDistance, nearbyPlaces, placeMetaDescription, placeText, placeTitle, type NearbyPlace } from '../../lib/place-text';
 import { formatOpeningHours } from '../../lib/opening-hours';
 import { PUBLIC_TURNSTILE_SITE_KEY } from 'astro:env/client';
 
@@ -68,7 +68,9 @@ const directionsUrl = googleDirectionsUrl({
 });
 const closed = place.operational_status === 'permanently_closed';
 const where = municipality?.name ?? province?.name ?? 'España';
-const title = `${place.name} · ${category.name_es} en ${where}`;
+// Para quien busca el local por su nombre: qué es, dónde y lo práctico que tiene la ficha.
+const snippet = { place, category, root: rootCategory, municipality, province, hasCoords: coords !== null };
+const title = placeTitle(snippet);
 
 // Horario OSM en español natural; si no se sabe traducir, se muestra tal cual.
 const hours = formatOpeningHours(place.opening_hours);
@@ -125,8 +127,8 @@ const crumbs = [
 // Vista previa al compartir (WhatsApp, Telegram, X…): la tarjeta 図 del sitio, la misma que /?sitio=<slug>.
 const share = await buildPlaceShare({ place, category, root: rootCategory, municipality, province });
 
-// Sin resumen editorial: la primera parte del texto armado con sus datos (no una plantilla igual para todas).
-const description = place.summary_es ?? text.description;
+// Calle y municipio, cuándo abre y qué más trae la ficha (sólo datos que hay).
+const description = placeMetaDescription(snippet);
 
 // Caché de Cloudflare: 12 h (routeRules); se purga al editar este sitio en /admin.
 Astro.cache.set({ tags: [placeTag(place.id)] });
@@ -140,7 +142,11 @@ Astro.response.headers.set('Cache-Control', cache.public(3600, 86400));
   ogImage={placeOgImageUrl(site, share)}
   ogImageAlt={share.imageAlt}
   ogImageMeta={{ type: 'image/png', width: 1200, height: 630 }}
-  jsonLd={[placeJsonLd({ place, category, parent, municipality, url, image: coverUrl }), breadcrumbJsonLd(crumbs)]}
+  jsonLd={[
+    placeJsonLd({ place, category, parent, root: rootCategory, municipality, url, image: coverUrl ?? placeOgImageUrl(site, share), mapUrl: new URL(mapHref, site).toString() }),
+    breadcrumbJsonLd(crumbs, `${url}#migas`),
+    webPageJsonLd({ site, url, title, description, about: `${url}#lugar`, breadcrumb: `${url}#migas`, dateModified: place.updated_at }),
+  ]}
 >
   <main data-selectable class="mx-auto max-w-3xl px-4 py-6">
     {/* Si se llegó desde el mapa en esta pestaña, vuelve atrás (conserva zoom y filtros); si no, sigue el enlace. */}

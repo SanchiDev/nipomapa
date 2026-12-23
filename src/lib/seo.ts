@@ -65,12 +65,16 @@ interface PlaceJsonLdInput {
   place: Place;
   category: Category;
   parent: Category | null;
+  /** Rama (gastronomía → servesCuisine). */
+  root: Category;
   municipality: Region | null;
   url: string;
   image?: string | undefined;
+  /** El sitio en el mapa de NipoMapa (hasMap). */
+  mapUrl?: string | undefined;
 }
 
-export function placeJsonLd({ place, category, parent, municipality, url, image }: PlaceJsonLdInput): Record<string, unknown> {
+export function placeJsonLd({ place, category, parent, root, municipality, url, image, mapUrl }: PlaceJsonLdInput): Record<string, unknown> {
   const coords = lngLat(place.location);
   const sameAs = [place.website, place.wikidata_qid ? `https://www.wikidata.org/wiki/${place.wikidata_qid}` : null, ...Object.values(place.social)]
     .filter((v): v is string => typeof v === 'string' && v.length > 0);
@@ -100,16 +104,48 @@ export function placeJsonLd({ place, category, parent, municipality, url, image 
     ...(coords ? { geo: { '@type': 'GeoCoordinates', longitude: coords[0], latitude: coords[1] } } : {}),
     ...(openingHours ? { openingHours } : {}),
     ...(place.price_level ? { priceRange: '€'.repeat(place.price_level) } : {}),
+    // Todo lo de la rama Gastronomía es cocina japonesa (o matcha y dulces japoneses).
+    ...(root.slug === 'gastronomia' && (type === 'Restaurant' || type === 'CafeOrCoffeeShop') ? { servesCuisine: 'Japanese' } : {}),
+    ...(mapUrl ? { hasMap: mapUrl } : {}),
     ...(sameAs.length ? { sameAs } : {}),
     // Sin aggregateRating: Google ignora (y penaliza) las reseñas propias en LocalBusiness.
   };
 }
 
-export function breadcrumbJsonLd(items: { name: string; url: string }[]): Record<string, unknown> {
+export function breadcrumbJsonLd(items: { name: string; url: string }[], id?: string): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
+    ...(id ? { '@id': id } : {}),
     itemListElement: items.map((item, i) => ({ '@type': 'ListItem', position: i + 1, name: item.name, item: item.url })),
+  };
+}
+
+/**
+ * La página de la ficha: une el sitio (about), las migas y la web, y dice cuándo cambió
+ * (dateModified = updated_at del sitio), una pista de frescura para el rastreo.
+ */
+export function webPageJsonLd(input: {
+  site: URL;
+  url: string;
+  title: string;
+  description: string;
+  about: string;
+  breadcrumb: string;
+  dateModified: string;
+}): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': input.url,
+    url: input.url,
+    name: input.title,
+    description: input.description,
+    inLanguage: 'es-ES',
+    isPartOf: { '@id': `${new URL('/', input.site).toString()}#web` },
+    about: { '@id': input.about },
+    breadcrumb: { '@id': input.breadcrumb },
+    dateModified: input.dateModified,
   };
 }
 
@@ -120,6 +156,7 @@ export function websiteJsonLd(site: string): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': `${site}#web`,
     name: SITE_NAME,
     url: site,
     inLanguage: 'es-ES',
