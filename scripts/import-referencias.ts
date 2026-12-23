@@ -20,6 +20,7 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ATTRIBUTION, fetchOverpass, findDuplicate, normName, type OsmElement } from './lib/osm.ts';
+import { nominatim, toElement, type NominatimHit } from './lib/nominatim.ts';
 import { REFERENCIAS, type Referencia } from './data/referencias-cultura.ts';
 
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -27,8 +28,6 @@ const DRY_RUN = process.argv.includes('--dry-run');
 const USE_OVERPASS = process.argv.includes('--overpass');
 /** --solo-nuevos: no vuelve a consultar ni actualizar las referencias que ya están en la BD. */
 const ONLY_NEW = process.argv.includes('--solo-nuevos');
-const NOMINATIM = 'https://nominatim.openstreetmap.org';
-const NOMINATIM_HEADERS = { 'User-Agent': 'NipoMapa-importer/0.1', 'Accept-Language': 'es' };
 /** Elementos que comparten nombre pero no son el sitio (calles, paradas, rutas…). */
 const NOT_A_PLACE = ['highway', 'public_transport', 'railway', 'route', 'boundary', 'waterway'];
 
@@ -65,40 +64,6 @@ function score(ref: Referencia, el: OsmElement): number | null {
   if (osmName && (osmName === refName || refName.includes(osmName) || osmName.includes(refName))) s += 2;
   if (el.type !== 'node') s += 1;
   return s;
-}
-
-interface NominatimHit {
-  osm_type: 'node' | 'way' | 'relation';
-  osm_id: number;
-  lat: string;
-  lon: string;
-  category: string;
-  type: string;
-  name?: string;
-  address?: Record<string, string>;
-  extratags?: Record<string, string> | null;
-}
-
-const toElement = (h: NominatimHit): OsmElement => ({
-  type: h.osm_type,
-  id: h.osm_id,
-  lat: Number(h.lat),
-  lon: Number(h.lon),
-  tags: {
-    ...(h.extratags ?? {}),
-    [h.category]: h.type,
-    ...(h.name ? { name: h.name } : {}),
-    ...(h.address?.['road'] ? { 'addr:street': h.address['road'] } : {}),
-  },
-});
-
-async function nominatim(path: string, params: Record<string, string>): Promise<NominatimHit[]> {
-  const url = new URL(`${NOMINATIM}/${path}`);
-  url.search = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', extratags: '1', ...params }).toString();
-  const res = await fetch(url, { headers: NOMINATIM_HEADERS, signal: AbortSignal.timeout(30_000) });
-  await sleep(1100); // política de Nominatim: como mucho 1 petición por segundo
-  if (!res.ok) throw new Error(`Nominatim: HTTP ${res.status}`);
-  return (await res.json()) as NominatimHit[];
 }
 
 /** El resultado está en el municipio esperado (si Nominatim da la dirección). */

@@ -82,6 +82,7 @@ OpenStreetMap (Overpass) ──► scripts de importación (Node) ──► Supa
   - **Trazabilidad:** cada lugar guarda su procedencia y licencia en `place_sources`. Si la etiqueta OSM incluye el identificador de **Wikidata**, se conserva y se enlaza desde el JSON-LD de la ficha.
   - Admite `--dry-run` para revisar los cambios antes de escribir.
 - **`npm run import:referencias`** da de alta o completa los espacios culturales de referencia curados a mano (`scripts/data/referencias-cultura.ts`), siempre con coordenadas sacadas de OpenStreetMap y marcados como verificados.
+- **`/alta "Nombre, Ciudad"`** (Claude Code, `.claude/skills/alta/`): alta asistida de uno o varios sitios. Claude investiga en fuentes públicas y redacta la ficha; `npm run alta` valida que cada dato tenga su fuente, la sitúa en el portal oficial de CartoCiudad (IGN, CC BY 4.0) o en OSM, busca duplicados y la guarda **pendiente de revisión**. Sin `--guardar` solo simula.
 - **Medios:** las fotos se suben desde la ficha de cada lugar en `/admin`. El Worker comprueba el tipo real del archivo, las guarda en R2, registra autor y licencia y permite elegir la portada o borrarlas.
 
 Los datos de lugares proceden de © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), publicados bajo licencia **ODbL**; la atribución es visible en el mapa y en las fichas.
@@ -143,6 +144,8 @@ npm run deploy   # = npm run build && wrangler deploy
 | `npm run check` | Comprobación de tipos (`astro check`), debe quedar a 0 |
 | `npm run deploy` | Compila y despliega en Cloudflare Workers |
 | `npm run import:osm` | Importa y deduplica lugares desde OpenStreetMap (nuevos como pendientes) |
+| `npm run alta -- ficha.json` | Valida y simula un alta (con `--guardar`, la deja pendiente); con `--buscar "Nombre, Ciudad"`, mira si ya existe |
+| `npm run test:alta` | Pruebas del alta asistida |
 | `npm run import:municipios` | Carga comunidades, provincias y municipios (IGN) en `regions` y asigna el municipio de cada lugar |
 | `npm run test:osm` | Pruebas de las reglas de importación y deduplicación |
 | `npm run import:referencias` | Da de alta los espacios culturales de referencia |
