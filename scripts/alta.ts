@@ -8,14 +8,14 @@
  *   npm run alta -- .altas/hanabusa.json --guardar           guarda en /admin/pendientes
  *
  * Se ejecuta en Node, NUNCA en el Worker. Lee SUPABASE_URL (o PUBLIC_SUPABASE_URL) y
- * SUPABASE_SERVICE_ROLE_KEY de .env/.dev.vars; sin ellas la simulación compara solo con
- * los lugares publicados en nipomapa.es.
+ * SUPABASE_SERVICE_ROLE_KEY de .env/.dev.vars para comparar con las fichas de cualquier estado;
+ * sin ellas se para, salvo con --solo-publicados (y entonces no guarda).
  */
 import { readFile } from 'node:fs/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { lngLat } from '../src/lib/geo.ts';
 import { formatOpeningHours } from '../src/lib/opening-hours.ts';
-import { connect, pages, SITE } from './lib/db.ts';
+import { connect, exigirClaves, pages, SITE } from './lib/db.ts';
 import { sameName } from './lib/dedupe.ts';
 import { duplicados, parecidos, revisar, slugLibre, SUBCATEGORIAS, type Existente, type Ficha } from './lib/alta.ts';
 import { IGN_ATTRIBUTION, lookupOsm, pickPortal, portalQuery, searchOsm, searchPortals, toElement, type NominatimHit } from './lib/nominatim.ts';
@@ -25,6 +25,8 @@ import { ATTRIBUTION, fieldsFrom, slugify } from './lib/osm.ts';
 const IMPORTABLE = ['name', 'primary_category_id', 'location', 'address_street', 'address_postcode', 'phone', 'website', 'opening_hours', 'wikidata_qid'];
 const args = process.argv.slice(2);
 const SAVE = args.includes('--guardar');
+/** Los «posibles duplicados» (mismo nombre a menos de 1 km) ya se han revisado y son otros sitios. */
+const DISTINTOS = args.includes('--distintos');
 
 interface State {
   db: SupabaseClient | null;
@@ -39,18 +41,20 @@ async function loadState(): Promise<State> {
   const db = connect();
   if (!db) {
     if (SAVE) throw new Error('Para --guardar hacen falta PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en .env.');
+    exigirClaves(args);
     return loadPublic();
   }
-  type Row = { id: string; name: string; slug: string; status: string; location: string; municipality: { name: string } | null };
+  type Row = { id: string; name: string; slug: string; status: string; operational_status: string; location: string; municipality: { name: string } | null };
   const [cats, rows, sources] = await Promise.all([
     db.from('categories').select('id,slug').eq('is_active', true).not('parent_id', 'is', null),
-    pages<Row>((a, b) => db.from('places').select('id,name,slug,status,location,municipality:regions(name)').order('id').range(a, b)),
+    pages<Row>((a, b) => db.from('places').select('id,name,slug,status,operational_status,location,municipality:regions(name)').order('id').range(a, b)),
     pages<{ place_id: string; external_id: string }>((a, b) => db.from('place_sources').select('place_id,external_id').eq('source', 'osm').order('id').range(a, b)),
   ]);
   if (cats.error) throw new Error(`categories: ${cats.error.message}`);
   const places = rows.flatMap((r): Existente[] => {
     const ll = lngLat(r.location);
-    return ll ? [{ id: r.id, name: r.name, slug: r.slug, status: r.status, lon: ll[0], lat: ll[1], city: r.municipality?.name ?? null }] : [];
+    const status = r.operational_status === 'permanently_closed' ? `${r.status}, cerrado definitivamente` : r.status;
+    return ll ? [{ id: r.id, name: r.name, slug: r.slug, status, lon: ll[0], lat: ll[1], city: r.municipality?.name ?? null }] : [];
   });
   console.log(`Comparado con Supabase: ${rows.length} lugares en cualquier estado.`);
   return {
@@ -261,6 +265,10 @@ async function procesar(input: unknown, state: State): Promise<boolean> {
     for (const p of seguros) console.log(`  ✗ Ya existe a ${Math.round(p.distance)} m: ${p.name} (${p.status}) ${link(p)}`);
     if (linked && !seguros.some((p) => p.id === linked)) console.log(`  ✗ Ese elemento de OSM ya está enlazado: ${SITE}/admin/lugares/${linked}`);
     console.log('  No se guarda.');
+    return !SAVE;
+  }
+  if (posibles.length && !DISTINTOS) {
+    console.log('  ✗ No se guarda con posibles duplicados. Si has comprobado que son otros sitios, repite con --distintos.');
     return !SAVE;
   }
   if (!SAVE) {

@@ -6,19 +6,22 @@
  *   npm run descubrir -- --zona "Navarra" [--tema cultura] fichas que ya hay, en cualquier estado
  *   npm run descubrir -- --cruzar "Kiro Sushi, Logroño" …  ¿ya existe alguna?
  *
- * Con SUPABASE_SERVICE_ROLE_KEY ve también pendientes, archivados y cerrados; sin ella, solo
- * lo publicado en nipomapa.es, y lo avisa.
+ * Cruza siempre con todos los estados (publicados, pendientes, archivados y cerrados), así que
+ * necesita SUPABASE_SERVICE_ROLE_KEY. Sin ella se para, salvo con --solo-publicados.
  */
 import { loadCategories } from '../src/lib/categories.ts';
 import { MIN_PLACES } from '../src/lib/explore.ts';
-import { connect, pages, SITE } from './lib/db.ts';
+import { connect, exigirClaves, pages, SITE } from './lib/db.ts';
 import { cruzar, cuenta, deZona, estado, huecos, type Hueco, type Sitio } from './lib/huecos.ts';
 
 const args = process.argv.slice(2);
 
 async function load(): Promise<Sitio[]> {
   const db = connect();
-  if (!db) return loadPublic();
+  if (!db) {
+    exigirClaves(args);
+    return loadPublic();
+  }
   type Row = {
     id: string; name: string; slug: string; status: string; operational_status: string; address_street: string | null;
     primary_category_id: number; municipality: { name: string; parent: { name: string } | null } | null;
@@ -44,7 +47,7 @@ async function load(): Promise<Sitio[]> {
   });
 }
 
-/** Sin claves: el GeoJSON público del mapa. */
+/** Con --solo-publicados y sin claves: el GeoJSON público del mapa. */
 async function loadPublic(): Promise<Sitio[]> {
   const res = await fetch(`${SITE}/api/map.geojson`, { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`${SITE}/api/map.geojson: HTTP ${res.status}`);
