@@ -12,15 +12,15 @@
  * los lugares publicados en nipomapa.es.
  */
 import { readFile } from 'node:fs/promises';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { lngLat } from '../src/lib/geo.ts';
 import { formatOpeningHours } from '../src/lib/opening-hours.ts';
+import { connect, pages, SITE } from './lib/db.ts';
 import { sameName } from './lib/dedupe.ts';
 import { duplicados, parecidos, revisar, slugLibre, SUBCATEGORIAS, type Existente, type Ficha } from './lib/alta.ts';
 import { IGN_ATTRIBUTION, lookupOsm, pickPortal, portalQuery, searchOsm, searchPortals, toElement, type NominatimHit } from './lib/nominatim.ts';
 import { ATTRIBUTION, fieldsFrom, slugify } from './lib/osm.ts';
 
-const SITE = 'https://nipomapa.es';
 /** Los mismos campos que protege /admin frente a una reimportación de OSM. */
 const IMPORTABLE = ['name', 'primary_category_id', 'location', 'address_street', 'address_postcode', 'phone', 'website', 'opening_hours', 'wikidata_qid'];
 const args = process.argv.slice(2);
@@ -33,23 +33,6 @@ interface State {
   slugs: Set<string>;
   /** osm_id ya enlazado → lugar. */
   byOsm: Map<string, string>;
-}
-
-function connect(): SupabaseClient | null {
-  const url = process.env['SUPABASE_URL'] ?? process.env['PUBLIC_SUPABASE_URL'];
-  const key = process.env['SUPABASE_SERVICE_ROLE_KEY'];
-  return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
-}
-
-async function pages<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await query(from, from + 999);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as T[];
-    out.push(...rows);
-    if (rows.length < 1000) return out;
-  }
 }
 
 async function loadState(): Promise<State> {

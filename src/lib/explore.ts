@@ -9,7 +9,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CategoryTree } from './categories';
 import type { Category, FeaturedType, PlaceOperational, Region } from './types';
-import { lngLat } from './geo';
+import { lngLat } from './geo.ts'; // con extensión: scripts/descubrir.ts importa este módulo desde Node
 
 export const MIN_PLACES = 3;
 
